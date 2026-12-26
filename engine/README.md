@@ -1,1 +1,19 @@
-cat: engine/README.md: No such file or directory
+# Deneysel yerleşim motoru
+
+Bu bağımsız JavaScript prototipi, milimetre cinsinden çokgen içinde seçilen taşları büyükten küçüğe yerleştirir. Web arayüzüne Web Worker üzerinden bağlanmıştır.
+
+`placeStones`: outer ve holes nokta dizileri, sizes ({id, stoneDiameter, holeDiameter}), gap, edgeGap, gapBasis ('stone' veya 'hole'), step ve seed kabul eder. Çıktı taş merkezleri ve orijinal çaplardır. gapBasis hem aralık hem sınır kontrolünde kullanılan çapı seçer; diğer çap için güvenlik garantisi vermez. Kullanıcı kararı beklenmektedir.
+
+Sınırlar: örnekleme ızgarası ve açgözlü yerleştirme kullanır; en sıkı veya elle dizilmiş görünümü garanti etmez. Kendini kesen sınırlar ve geçersiz boşluklar reddedilir; 2000 köşe sınırı vardır. SVG içe aktarma mevcuttur; ayrıntılı geometrik tolerans analizi ve fiziksel üretim kontrolü henüz tamamlanmamıştır. Büyük tasarımlarda hesaplama yavaş olabilir. Üretime hazır değildir.
+
+Test: `node --test engine/placement.test.mjs` (Node.js gerekir).
+
+İkinci, yarım adım kaydırılmış tarama varsayılan olarak kalan uygun boşlukları yeniden dener; `refine: false` ile kapatılabilir. Önceki taşlar hareket ettirilmez; en sık dolgu garanti edilmez. 30×30 mm, 4,2/3,2/2,2 mm ve 0,4 mm aralıklı tek örnekte 42 yerine 49 taş üretildi (step=1, seed=42, taş çapı esas alınarak). Daha yoğun tarama ek hesaplama gerektirir.
+
+Arayüz entegrasyonu için deneysel TypeScript tanımları `placement.d.mts` içindedir. Karmaşık sınırlar ve köşe sınırını aşan girdiler açık hata verir. Türler ve API henüz kesin değildir.
+
+## Ayrı taş ve delik aralık kontrolü
+
+`checkClearances` (`clearance.mjs`) yerleştirilmiş taş çiftlerinin gerçek taş ve delik çaplarına göre aralık ihlallerini ayrı sayar. Örnek ihlaller taş dizisindeki sıfırdan başlayan indeksleri ve ölçülen kenar aralığını içerir. Bu kontrol şekil sınırlarını, malzeme veya makine toleranslarını incelemez ve üretime uygunluk garantisi vermez. Arayüzde ihlal sayıları gösterilir.
+
+Testler: `node --test engine/placement.test.mjs engine/clearance.test.mjs`.
