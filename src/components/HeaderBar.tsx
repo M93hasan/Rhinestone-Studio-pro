@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Maximize2, RefreshCw, ZoomIn, ZoomOut } from 'lucide-react';
+import { Download, Maximize2, RefreshCw, ZoomIn, ZoomOut } from 'lucide-react';
 import type { PreviewDisplayMode, WorkerStatus } from '../types/studio';
 import { BrandGemIcon, DisplayModeIcon } from './icons/StudioIcons';
 
@@ -12,6 +12,8 @@ interface HeaderBarProps {
   onZoomOut: () => void;
   onFitView: () => void;
   onRerun: () => void;
+  canExportSvg: boolean;
+  onExportSvg: () => void;
   status: WorkerStatus;
   announcement: string;
 }
@@ -31,6 +33,8 @@ export function HeaderBar({
   onZoomOut,
   onFitView,
   onRerun,
+  canExportSvg,
+  onExportSvg,
   status,
   announcement,
 }: HeaderBarProps) {
@@ -193,6 +197,19 @@ export function HeaderBar({
               aria-hidden="true"
             />
             <span>Yeniden Diz</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (canExportSvg) onExportSvg();
+            }}
+            aria-disabled={!canExportSvg}
+            title="Delik çaplarına göre milimetre SVG dosyası indir"
+            className="studio-transition inline-flex items-center gap-1.5 rounded-lg border border-[var(--studio-border-strong)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--studio-ink)] hover:bg-[var(--studio-surface-subtle)] aria-disabled:cursor-not-allowed aria-disabled:opacity-45"
+          >
+            <Download className="h-3.5 w-3.5 text-[var(--studio-teal)]" aria-hidden="true" />
+            <span>SVG İndir</span>
           </button>
         </div>
 

@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { CircleDot, FileUp, Layers, Shapes, Sparkles } from 'lucide-react';
 import type { LayoutModeId, LayoutModeOption, ShapePreset, StoneSizeSpec } from '../types/studio';
 import { LayoutPatternIcon, ShapeThumbnail } from './icons/StudioIcons';
@@ -6,6 +7,10 @@ interface LeftSidebarProps {
   shapes: ShapePreset[];
   selectedShapeId: string;
   onSelectShape: (shapeId: string) => void;
+  onUploadSvgFile: (file: File) => void;
+  svgImportError: string | null;
+  customShapeWidthMm: number | null;
+  onChangeCustomShapeWidth: (widthMm: number) => void;
   stoneCatalog: StoneSizeSpec[];
   selectedSizeIds: string[];
   onToggleSize: (sizeId: string) => void;
@@ -18,6 +23,10 @@ export function LeftSidebar({
   shapes,
   selectedShapeId,
   onSelectShape,
+  onUploadSvgFile,
+  svgImportError,
+  customShapeWidthMm,
+  onChangeCustomShapeWidth,
   stoneCatalog,
   selectedSizeIds,
   onToggleSize,
@@ -25,6 +34,8 @@ export function LeftSidebar({
   selectedLayoutMode,
   onSelectLayoutMode,
 }: LeftSidebarProps) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   return (
     <aside
       aria-label="Şekil, taş boyu ve yerleşim seçimi"
@@ -38,13 +49,40 @@ export function LeftSidebar({
             className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--studio-muted)]"
           >
             <Shapes className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Örnek Şekil</span>
+            <span>Şekil</span>
           </h2>
-          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--studio-muted)]">
-            <FileUp className="h-3 w-3" aria-hidden="true" />
-            SVG yakında
-          </span>
+          <div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".svg,image/svg+xml"
+              aria-label="SVG dosyası seç"
+              className="visually-hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) onUploadSvgFile(file);
+                e.target.value = '';
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="studio-transition studio-interactive inline-flex items-center gap-1 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--studio-ink)]"
+            >
+              <FileUp className="h-3.5 w-3.5 text-[var(--studio-accent)]" aria-hidden="true" />
+              <span>SVG Yükle</span>
+            </button>
+          </div>
         </div>
+
+        {svgImportError && (
+          <p
+            role="alert"
+            className="mb-2.5 rounded-lg border border-red-200 bg-[var(--studio-danger-soft)] px-2.5 py-2 text-xs text-[var(--studio-danger)]"
+          >
+            {svgImportError}
+          </p>
+        )}
 
         <div className="grid grid-cols-1 gap-2">
           {shapes.map((shape) => {
@@ -87,6 +125,46 @@ export function LeftSidebar({
             );
           })}
         </div>
+
+        {selectedShapeId === 'custom-svg' && customShapeWidthMm !== null && (
+          <div className="mt-2.5 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] p-2.5">
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label htmlFor="custom-svg-width" className="text-xs font-medium text-[var(--studio-ink)]">
+                Yüklenen şekil genişliği (mm)
+              </label>
+              <span className="font-mono-num text-xs font-semibold text-[var(--studio-accent-strong)]">
+                {customShapeWidthMm.toFixed(1)} mm
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                id="custom-svg-width"
+                type="range"
+                min={20}
+                max={250}
+                step={1}
+                value={customShapeWidthMm}
+                onChange={(e) => onChangeCustomShapeWidth(Number(e.target.value))}
+                className="w-full"
+              />
+              <input
+                type="number"
+                aria-label="Yüklenen şekil genişliği sayısal değer (mm)"
+                min={10}
+                max={300}
+                step={1}
+                value={customShapeWidthMm}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  if (Number.isFinite(val) && val >= 10) {
+                    onChangeCustomShapeWidth(Math.min(300, val));
+                  }
+                }}
+                className="font-mono-num w-16 rounded-lg border border-[var(--studio-border)] bg-white px-2 py-1 text-right text-xs text-[var(--studio-ink)]"
+              />
+            </div>
+          </div>
+        )}
       </section>
 
       <hr className="border-[var(--studio-border)]" />

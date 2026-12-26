@@ -5,12 +5,15 @@ import { PreviewCanvas } from './components/PreviewCanvas';
 import { RightInspector } from './components/RightInspector';
 import { LAYOUT_MODES, SHAPE_PRESETS, STONE_SIZE_CATALOG } from './data/presets';
 import { PlacementAdapter } from './services/placementAdapter';
+import { buildCutSvgExport } from './services/svgExport';
+import { importSvgShape, scaleShapePreset } from './services/svgImport';
 import type {
   LayoutModeId,
   PlacementResult,
   PlacementSettings,
   Point2D,
   PreviewDisplayMode,
+  ShapePreset,
   WorkerStatus,
 } from './types/studio';
 
@@ -28,6 +31,8 @@ const INITIAL_SETTINGS: PlacementSettings = {
 
 export function App() {
   const [settings, setSettings] = useState<PlacementSettings>(INITIAL_SETTINGS);
+  const [customShape, setCustomShape] = useState<ShapePreset | null>(null);
+  const [svgImportError, setSvgImportError] = useState<string | null>(null);
   const [displayMode, setDisplayMode] = useState<PreviewDisplayMode>('stones');
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<Point2D>({ x: 0, y: 0 });
@@ -48,9 +53,14 @@ export function App() {
     };
   }, []);
 
+  const allShapes = useMemo(
+    () => (customShape ? [customShape, ...SHAPE_PRESETS] : SHAPE_PRESETS),
+    [customShape],
+  );
+
   const activeShape = useMemo(
-    () => SHAPE_PRESETS.find((s) => s.id === settings.shapeId) ?? SHAPE_PRESETS.find(s => s.id === 'heart')!,
-    [settings.shapeId],
+    () => allShapes.find((s) => s.id === settings.shapeId) ?? allShapes[0],
+    [allShapes, settings.shapeId],
   );
 
   const selectedSizes = useMemo(
@@ -71,7 +81,7 @@ export function App() {
         setStatus('ready');
       })
       .catch((err: unknown) => {
-        if (cancelled) return;
+        if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) return;
         setResult(null);
         setStatus('error');
         setErrorMessage(err instanceof Error ? err.message : 'Yerleşim hesaplanamadı.');
@@ -82,12 +92,50 @@ export function App() {
     };
   }, [activeShape, selectedSizes, settings, runCounter]);
 
-  const handleSelectShape = useCallback((shapeId: string) => {
-    setSettings((prev) => ({ ...prev, shapeId, layoutMode: shapeId === 'open-line' ? 'line' : prev.layoutMode }));
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-    const found = SHAPE_PRESETS.find((s) => s.id === shapeId);
-    if (found) setAnnouncement(`Şekil seçildi: ${found.name}`);
+  const handleSelectShape = useCallback(
+    (shapeId: string) => {
+      const found = allShapes.find((s) => s.id === shapeId);
+      setSettings((prev) => ({
+        ...prev,
+        shapeId,
+        layoutMode: found?.isOpen ? 'line' : prev.layoutMode,
+      }));
+      setZoom(1);
+      setPan({ x: 0, y: 0 });
+      if (found) setAnnouncement(`Şekil seçildi: ${found.name}`);
+    },
+    [allShapes],
+  );
+
+  const handleUploadSvgFile = useCallback(async (file: File) => {
+    try {
+      const text =
+        typeof file.text === 'function'
+          ? await file.text()
+          : await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result ?? ''));
+              reader.onerror = () => reject(new Error('SVG dosyası okunamadı.'));
+              reader.readAsText(file);
+            });
+      const imported = importSvgShape(text, file.name);
+      setSvgImportError(null);
+      setCustomShape(imported);
+      setSettings((prev) => ({
+        ...prev,
+        shapeId: imported.id,
+        layoutMode: imported.isOpen ? 'line' : prev.layoutMode,
+      }));
+      setZoom(1);
+      setPan({ x: 0, y: 0 });
+      setAnnouncement(`SVG şekli yüklendi: ${imported.name}`);
+    } catch (err) {
+      setSvgImportError(err instanceof Error ? err.message : 'SVG dosyası okunamadı.');
+    }
+  }, []);
+
+  const handleChangeCustomShapeWidth = useCallback((widthMm: number) => {
+    setCustomShape((prev) => (prev ? scaleShapePreset(prev, widthMm) : prev));
   }, []);
 
   const handleToggleSize = useCallback((sizeId: string) => {
@@ -100,9 +148,16 @@ export function App() {
     });
   }, []);
 
-  const handleSelectLayoutMode = useCallback((layoutMode: LayoutModeId) => {
-    setSettings((prev) => ({ ...prev, layoutMode, shapeId: layoutMode !== 'line' && prev.shapeId === 'open-line' ? 'heart' : prev.shapeId }));
-  }, []);
+  const handleSelectLayoutMode = useCallback(
+    (layoutMode: LayoutModeId) => {
+      setSettings((prev) => ({
+        ...prev,
+        layoutMode,
+        shapeId: layoutMode !== 'line' && activeShape.isOpen ? 'heart' : prev.shapeId,
+      }));
+    },
+    [activeShape.isOpen],
+  );
 
   const handleUpdateSettings = useCallback((patch: Partial<PlacementSettings>) => {
     setSettings((prev) => ({ ...prev, ...patch }));
@@ -142,6 +197,27 @@ export function App() {
     setAnnouncement('Yeni yerleşim varyasyonu üretildi.');
   }, []);
 
+  const canExportSvg = Boolean(result && result.totalStones > 0 && status === 'ready');
+
+  const handleExportSvg = useCallback(() => {
+    if (!result || result.totalStones === 0) return;
+    try {
+      const exported = buildCutSvgExport(result.stones, activeShape.name, 1);
+      const blob = new Blob([exported.svgText], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = exported.filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setAnnouncement(`Kesim SVG indirildi: ${exported.filename} (${exported.holeCount} delik).`);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'SVG dosyası oluşturulamadı.');
+    }
+  }, [result, activeShape.name]);
+
   return (
     <div className="studio-shell">
       <a href="#onizleme-alani" className="visually-hidden px-3 py-2 bg-white text-sm font-semibold">
@@ -157,15 +233,21 @@ export function App() {
         onZoomOut={handleZoomOut}
         onFitView={handleFitView}
         onRerun={handleRerun}
+        canExportSvg={canExportSvg}
+        onExportSvg={handleExportSvg}
         status={status}
         announcement={announcement}
       />
 
       <div className="studio-workspace">
         <LeftSidebar
-          shapes={SHAPE_PRESETS}
+          shapes={allShapes}
           selectedShapeId={settings.shapeId}
           onSelectShape={handleSelectShape}
+          onUploadSvgFile={handleUploadSvgFile}
+          svgImportError={svgImportError}
+          customShapeWidthMm={customShape ? customShape.widthMm : null}
+          onChangeCustomShapeWidth={handleChangeCustomShapeWidth}
           stoneCatalog={STONE_SIZE_CATALOG}
           selectedSizeIds={settings.selectedSizeIds}
           onToggleSize={handleToggleSize}
@@ -200,4 +282,3 @@ export function App() {
 }
 
 export default App;
-

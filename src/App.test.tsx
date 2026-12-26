@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 
 describe('Rhinestone Studio Pro Arayüzü', () => {
@@ -84,6 +84,46 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     expect(screen.getByRole('button', {name:/^Çizgi Takibi/i})).toHaveAttribute('aria-pressed','true');
     expect(screen.getByLabelText('Çizgide kullanılacak taş')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('img', {name:/Açık Çizgi şekli içinde [1-9]/i})).toBeInTheDocument());
+  });
+
+  it('SVG yükler, hedef genişliği gösterir ve SVG İndir butonunu yönetir', async () => {
+    const user = userEvent.setup();
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    const createMock = vi.fn(() => 'blob:mock-svg');
+    const revokeMock = vi.fn();
+    URL.createObjectURL = createMock;
+    URL.revokeObjectURL = revokeMock;
+    const anchorClickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    try {
+      render(<App />);
+
+      const exportBtn = screen.getByRole('button', { name: 'SVG İndir' });
+      await waitFor(() => {
+        expect(exportBtn).toHaveAttribute('aria-disabled', 'false');
+      });
+
+      const svgContent =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="50mm" height="50mm" viewBox="0 0 50 50"><rect x="0" y="0" width="50" height="50" /></svg>';
+      const file = new File([svgContent], 'kare-rozet.svg', { type: 'image/svg+xml' });
+      const fileInput = screen.getByLabelText('SVG dosyası seç');
+      await user.upload(fileInput, file);
+
+      await waitFor(() => {
+        expect(screen.getByRole('img', { name: /kare-rozet şekli içinde [1-9]/i })).toBeInTheDocument();
+        expect(screen.getByLabelText('Yüklenen şekil genişliği (mm)')).toBeInTheDocument();
+      });
+
+      await user.click(exportBtn);
+      expect(createMock).toHaveBeenCalledTimes(1);
+      expect(anchorClickSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('status')).toHaveTextContent(/kare-rozet-delikler\.svg/i);
+    } finally {
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+      anchorClickSpy.mockRestore();
+    }
   });
 });
 
