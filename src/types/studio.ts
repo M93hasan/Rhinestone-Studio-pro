@@ -6,20 +6,62 @@ export interface Point2D {
   x: number;
   y: number;
 }
-export interface ShapeComponent { outer: Point2D[]; holes: Point2D[][] }
+export interface ShapeComponent {
+  outer: Point2D[];
+  holes: Point2D[][];
+  layer?: string;
+  colorNumber?: number;
+}
+
+export interface ShapeDetailContour {
+  points: Point2D[];
+  layer?: string;
+  colorNumber?: number;
+  strokeHex?: string;
+}
+
+export interface ShapeOpenPath {
+  points: Point2D[];
+  layer?: string;
+  colorNumber?: number;
+  strokeHex?: string;
+}
+
+export type ShapeAuxMark =
+  | { kind: 'point'; point: Point2D; layer?: string; colorNumber?: number }
+  | {
+      kind: 'text' | 'mtext';
+      point: Point2D;
+      text: string;
+      heightMm: number;
+      rotationDeg: number;
+      layer?: string;
+      colorNumber?: number;
+    };
 
 export interface ShapePreset {
   id: string;
   name: string;
   description: string;
+  sourceFormat?: 'preset' | 'svg' | 'dxf';
   hasHoles: boolean;
   importWarning?: string;
+  importWarnings?: string[];
+  importIssues?: string[];
+  layers?: string[];
+  unitlessDxf?: boolean;
   isOpen?: boolean;
   /** Dış sınır noktaları (mm) */
   outer: Point2D[];
   /** İç boşluk halkaları (mm) */
   holes: Point2D[][];
   extraComponents?: ShapeComponent[];
+  /** Ek detay konturları (DXF/SVG iç içe veya üst üste detay çizgileri) */
+  detailContours?: ShapeDetailContour[];
+  /** Açık çizgi ve işaret yolları (LINE, ARC, POLYLINE, SPLINE vb.) */
+  openPaths?: ShapeOpenPath[];
+  /** Yardımcı CAD işaretleri (POINT, TEXT, MTEXT) */
+  auxMarks?: ShapeAuxMark[];
   widthMm: number;
   heightMm: number;
 }

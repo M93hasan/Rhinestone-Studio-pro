@@ -206,9 +206,9 @@ export const LAYOUT_MODES: LayoutModeOption[] = [
   {
     id: 'contour',
     name: 'Sınır Takibi',
-    description: 'Dış hat ve iç boşluk çevresini izleyen sıralı hat.',
-    available: false,
-    badgeText: 'Yakında',
+    description: 'Dış hat içinden ve iç boşluk çevresinden kenar payını koruyarak sıralı dizim.',
+    available: true,
+    badgeText: 'Hazır',
   },
 ];
 

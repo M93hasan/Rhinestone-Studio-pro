@@ -62,7 +62,11 @@ function validateRings(outer, holes) {
   }
 }
 
-/** Experimental greedy placement. gapBasis must be explicitly selected. */
+/**
+ * Natural mixed greedy placement with tangent-pocket gap filling.
+ * gapBasis must be explicitly selected ('stone' or 'hole').
+ * Stone diameters are never modified and previously placed stones are never moved.
+ */
 export function placeStones({ outer, holes = [], sizes, gap, edgeGap = 0, gapBasis, step = 0.5, seed = 1, refine = true }) {
   if (!Array.isArray(outer) || outer.length < 3 || !Array.isArray(holes) || holes.some(r => !Array.isArray(r) || r.length < 3)) throw new Error('Invalid polygon');
   if ([outer, ...holes].some(r => r.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y)))) throw new Error('Invalid coordinates');
@@ -85,34 +89,133 @@ export function placeStones({ outer, holes = [], sizes, gap, edgeGap = 0, gapBas
   for (let i = candidates.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [candidates[i], candidates[j]] = [candidates[j], candidates[i]]; }
   const diameter = s => gapBasis === 'stone' ? s.stoneDiameter : s.holeDiameter;
   const sorted = [...sizes].sort((a, b) => diameter(b) - diameter(a));
+  const minRadius = diameter(sorted[sorted.length - 1]) / 2;
+  const rings = [outer, ...holes];
   const stones = [];
   // One cell covers the largest possible exclusion distance. Only nearby
   // cells can contain a stone that overlaps the candidate.
   const cellSize = diameter(sorted[0]) + gap;
   const cells = new Map();
   const cellKey = (x, y) => `${x},${y}`;
-  // A shifted second grid checks spaces that fall between the initial grid
-  // points, without moving or resizing any stone already placed.
-  const passes = [candidates];
-  if (refine) passes.push(candidates.map(p => ({x: p.x + step / 2, y: p.y + step / 2})));
-  for (const pass of passes) for (const size of sorted) {
+
+  const boundaryClearance = (p) => {
+    if (p.x < minX + minRadius + edgeGap - 1e-9 || p.x > maxX - minRadius - edgeGap + 1e-9 ||
+        p.y < minY + minRadius + edgeGap - 1e-9 || p.y > maxY - minRadius - edgeGap + 1e-9) {
+      return -1;
+    }
+    if (!inside(p, outer) || holes.some(r => inside(p, r))) return -1;
+    let nearest = Infinity;
+    for (const r of rings) {
+      nearest = Math.min(nearest, edgeDistance(p, r));
+    }
+    return nearest;
+  };
+
+  const tryPlace = (p, size, knownBoundaryDist) => {
     const radius = diameter(size) / 2;
-    for (const p of pass) {
-      if (!inside(p, outer) || holes.some(r => inside(p, r))) continue;
-      if ([outer, ...holes].some(r => edgeDistance(p, r) + 1e-9 < radius + edgeGap)) continue;
-      const cx = Math.floor((p.x - minX) / cellSize), cy = Math.floor((p.y - minY) / cellSize);
-      let overlaps = false;
-      for (let dy = -1; dy <= 1 && !overlaps; dy++) for (let dx = -1; dx <= 1 && !overlaps; dx++) {
-        const neighbours = cells.get(cellKey(cx + dx, cy + dy)) ?? [];
-        overlaps = neighbours.some(s => distance(p, s) + 1e-9 < radius + diameter(s) / 2 + gap);
+    const reqEdge = radius + edgeGap;
+    const bDist = knownBoundaryDist !== undefined ? knownBoundaryDist : boundaryClearance(p);
+    if (bDist + 1e-9 < reqEdge) return false;
+    const cx = Math.floor((p.x - minX) / cellSize), cy = Math.floor((p.y - minY) / cellSize);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const neighbours = cells.get(cellKey(cx + dx, cy + dy));
+      if (!neighbours) continue;
+      for (const s of neighbours) {
+        if (distance(p, s) + 1e-9 < radius + diameter(s) / 2 + gap) return false;
       }
-      if (overlaps) continue;
-      const stone = { x: p.x, y: p.y, id: size.id, stoneDiameter: size.stoneDiameter, holeDiameter: size.holeDiameter };
-      stones.push(stone);
-      const key = cellKey(cx, cy);
-      if (!cells.has(key)) cells.set(key, []);
-      cells.get(key).push(stone);
+    }
+    const stone = { x: p.x, y: p.y, id: size.id, stoneDiameter: size.stoneDiameter, holeDiameter: size.holeDiameter };
+    stones.push(stone);
+    const key = cellKey(cx, cy);
+    let bucket = cells.get(key);
+    if (!bucket) { bucket = []; cells.set(key, bucket); }
+    bucket.push(stone);
+    return true;
+  };
+
+  const runGridPass = (pts) => {
+    // Compute interior boundary distance once per grid point instead of repeating per stone size.
+    const validPts = [];
+    for (const p of pts) {
+      const bDist = boundaryClearance(p);
+      if (bDist + 1e-9 >= minRadius + edgeGap) validPts.push({ p, bDist });
+    }
+    for (const size of sorted) {
+      for (const item of validPts) {
+        tryPlace(item.p, size, item.bDist);
+      }
+    }
+  };
+
+  // Pass 1: original shuffled grid (kept identical when refine=false).
+  runGridPass(candidates);
+
+  if (refine) {
+    // Pass 2: half-step shifted grids cover points falling between initial grid samples.
+    runGridPass(candidates.map(p => ({ x: p.x + step / 2, y: p.y + step / 2 })));
+    runGridPass(candidates.map(p => ({ x: p.x + step / 2, y: p.y })));
+    runGridPass(candidates.map(p => ({ x: p.x, y: p.y + step / 2 })));
+
+    // Pass 3: geometric tangent-pocket gap filling around already placed stones.
+    // Finds exact analytical pockets between nearby pairs of stones (especially
+    // large stones) and probes 8 tangent directions around each stone so smaller
+    // selected stones can fill suitable gaps without moving or resizing anything.
+    const epsPad = 1e-5;
+    const ringDirs = Array.from({ length: 8 }, (_, k) => {
+      const a = (k * Math.PI) / 4;
+      return [Math.cos(a), Math.sin(a)];
+    });
+    for (let round = 0; round < 2; round++) {
+      let addedInRound = 0;
+      const snapshotLen = stones.length;
+      for (const size of sorted) {
+        const r = diameter(size) / 2;
+        for (let i = 0; i < snapshotLen; i++) {
+          const a = stones[i];
+          const ra = diameter(a) / 2;
+          const da = ra + r + gap + epsPad;
+          const cx = Math.floor((a.x - minX) / cellSize);
+          const cy = Math.floor((a.y - minY) / cellSize);
+
+          // 3a. Exact two-stone tangent pockets & midpoints against nearby stones.
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const neighbours = cells.get(cellKey(cx + dx, cy + dy));
+            if (!neighbours) continue;
+            for (const b of neighbours) {
+              if (b === a) continue;
+              // Process each unordered pair once deterministically.
+              if (b.x < a.x || (b.x === a.x && b.y <= a.y)) continue;
+              const D = distance(a, b);
+              if (D <= 1e-9) continue;
+              const rb = diameter(b) / 2;
+              const db = rb + r + gap + epsPad;
+              if (D < da + db && D > Math.abs(da - db)) {
+                const x = (da * da - db * db + D * D) / (2 * D);
+                const hSq = da * da - x * x;
+                if (hSq >= 0) {
+                  const h = Math.sqrt(hSq);
+                  const ux = (b.x - a.x) / D;
+                  const uy = (b.y - a.y) / D;
+                  const mx = a.x + x * ux;
+                  const my = a.y + x * uy;
+                  if (tryPlace({ x: mx - h * uy, y: my + h * ux }, size)) addedInRound++;
+                  if (h > 1e-6 && tryPlace({ x: mx + h * uy, y: my - h * ux }, size)) addedInRound++;
+                }
+              } else if (D >= da + db && D <= da + db + diameter(size)) {
+                if (tryPlace({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, size)) addedInRound++;
+              }
+            }
+          }
+
+          // 3b. Tangent ring around stone `a` (tucks smaller stones near borders & holes).
+          for (const [ux, uy] of ringDirs) {
+            if (tryPlace({ x: a.x + ux * da, y: a.y + uy * da }, size)) addedInRound++;
+          }
+        }
+      }
+      if (addedInRound === 0) break;
     }
   }
+
   return stones;
 }

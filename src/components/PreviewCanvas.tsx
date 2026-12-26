@@ -44,9 +44,15 @@ export function PreviewCanvas({
   const [hoveredStone, setHoveredStone] = useState<PlacedStone | null>(null);
 
   const bounds = useMemo(() => {
-    const allOuter = [shape.outer, ...(shape.extraComponents ?? []).map(c=>c.outer)].flat();
-    const xs = allOuter.map((p) => p.x);
-    const ys = allOuter.map((p) => p.y);
+    const allPoints: Point2D[] = [
+      ...shape.outer,
+      ...(shape.extraComponents ?? []).flatMap((c) => c.outer),
+      ...(shape.detailContours ?? []).flatMap((d) => d.points),
+      ...(shape.openPaths ?? []).flatMap((p) => p.points),
+      ...(shape.auxMarks ?? []).map((m) => m.point),
+    ];
+    const xs = allPoints.map((p) => p.x);
+    const ys = allPoints.map((p) => p.y);
     const minX = Math.min(...xs);
     const maxX = Math.max(...xs);
     const minY = Math.min(...ys);
@@ -196,7 +202,7 @@ export function PreviewCanvas({
           ))}
 
           {/* İç boşluk vurgusu */}
-          {shape.holes.map((hole, idx) => (
+          {[...shape.holes, ...(shape.extraComponents ?? []).flatMap((c) => c.holes)].map((hole, idx) => (
             <path
               key={`hole-${idx}`}
               d={ringToPath(hole)}
@@ -206,6 +212,64 @@ export function PreviewCanvas({
               strokeDasharray="1.4 1.1"
             />
           ))}
+
+          {/* CAD detay konturları (DXF/SVG iç ve üst üste detaylar) */}
+          {(shape.detailContours ?? []).map((detail, idx) => (
+            <path
+              key={`detail-${idx}`}
+              data-detail-contour={idx}
+              d={ringToPath(detail.points)}
+              fill="none"
+              stroke={detail.strokeHex ?? '#0f766e'}
+              strokeWidth={0.36 / Math.sqrt(zoom)}
+              strokeLinejoin="round"
+            />
+          ))}
+
+          {/* Açık çizgi ve işaret yolları */}
+          {(shape.openPaths ?? []).map((openPath, idx) => (
+            <path
+              key={`open-path-${idx}`}
+              data-open-path={idx}
+              d={ringToPath(openPath.points, true)}
+              fill="none"
+              stroke={openPath.strokeHex ?? '#b45309'}
+              strokeWidth={0.42 / Math.sqrt(zoom)}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ))}
+
+          {/* Yardımcı CAD işaretleri (POINT, TEXT, MTEXT) */}
+          {(shape.auxMarks ?? []).map((mark, idx) => {
+            if (mark.kind === 'point') {
+              const r = 0.55 / Math.sqrt(zoom);
+              return (
+                <g key={`aux-${idx}`} data-aux-mark="point" stroke="#475569" strokeWidth={0.25 / Math.sqrt(zoom)}>
+                  <line x1={mark.point.x - r} y1={mark.point.y} x2={mark.point.x + r} y2={mark.point.y} />
+                  <line x1={mark.point.x} y1={mark.point.y - r} x2={mark.point.x} y2={mark.point.y + r} />
+                </g>
+              );
+            }
+            const fontSize = Math.max(1.2, mark.heightMm || 2.5);
+            return (
+              <text
+                key={`aux-${idx}`}
+                data-aux-mark={mark.kind}
+                x={mark.point.x}
+                y={mark.point.y}
+                fontSize={fontSize}
+                fill="#475569"
+                transform={
+                  mark.rotationDeg
+                    ? `rotate(${-mark.rotationDeg} ${mark.point.x} ${mark.point.y})`
+                    : undefined
+                }
+              >
+                {mark.text}
+              </text>
+            );
+          })}
 
           {/* Yerleştirilmiş taşlar ve delikler */}
           {result?.stones.map((stone) => {

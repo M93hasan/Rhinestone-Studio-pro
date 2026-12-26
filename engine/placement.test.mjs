@@ -64,3 +64,42 @@ test('accepts explicitly closed polygon rings without changing the inputs', () =
   assert.deepEqual(placeStones({...config, outer, holes}), placeStones(config));
   assert.equal(outer.length, 5);
 });
+
+test('fills suitable pockets between large stones with smaller stones while keeping exact diameters and clearances', () => {
+  const mixedSizes = [
+    { id: 'ss16', stoneDiameter: 4.0, holeDiameter: 4.2 },
+    { id: 'ss10', stoneDiameter: 2.8, holeDiameter: 3.0 },
+    { id: 'ss6', stoneDiameter: 2.0, holeDiameter: 2.2 },
+  ];
+  const opts = {
+    outer: rectangle(0, 0, 50, 40),
+    holes: [rectangle(20, 15, 30, 25)],
+    sizes: mixedSizes,
+    gap: 0.4,
+    edgeGap: 0.8,
+    gapBasis: 'hole',
+    step: 1.5,
+    seed: 7,
+  };
+  const coarse = placeStones({ ...opts, refine: false });
+  const refined = placeStones({ ...opts, refine: true });
+  const smallCoarse = coarse.filter((s) => s.id === 'ss6').length;
+  const smallRefined = refined.filter((s) => s.id === 'ss6').length;
+
+  assert(smallRefined > smallCoarse, `expected tangent pockets to increase ss6 count (${smallCoarse} -> ${smallRefined})`);
+  assert.deepEqual(refined.slice(0, coarse.length), coarse);
+  for (const [i, a] of refined.entries()) {
+    const spec = mixedSizes.find((s) => s.id === a.id);
+    assert.equal(a.stoneDiameter, spec.stoneDiameter);
+    assert.equal(a.holeDiameter, spec.holeDiameter);
+    const req = a.holeDiameter / 2 + opts.edgeGap;
+    assert(a.x >= req - 1e-8 && a.x <= 50 - req + 1e-8 && a.y >= req - 1e-8 && a.y <= 40 - req + 1e-8);
+    const dx = Math.max(20 - a.x, 0, a.x - 30);
+    const dy = Math.max(15 - a.y, 0, a.y - 25);
+    assert(Math.hypot(dx, dy) >= req - 1e-8);
+    for (const b of refined.slice(i + 1)) {
+      assert(Math.hypot(a.x - b.x, a.y - b.y) >= (a.holeDiameter + b.holeDiameter) / 2 + opts.gap - 1e-8);
+      assert(Math.hypot(a.x - b.x, a.y - b.y) >= (a.stoneDiameter + b.stoneDiameter) / 2 + opts.gap - 1e-8);
+    }
+  }
+});

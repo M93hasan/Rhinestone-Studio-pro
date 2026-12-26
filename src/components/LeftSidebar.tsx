@@ -10,8 +10,13 @@ interface LeftSidebarProps {
   onUploadSvgFile: (file: File) => void;
   svgImportError: string | null;
   svgImportWarning: string | null;
+  customShape?: ShapePreset | null;
   customShapeWidthMm: number | null;
   onChangeCustomShapeWidth: (widthMm: number) => void;
+  dxfUnitScale?: number;
+  onChangeDxfUnitScale?: (scaleMm: number) => void;
+  dxfSelectedLayers?: string[];
+  onToggleDxfLayer?: (layer: string) => void;
   stoneCatalog: StoneSizeSpec[];
   selectedSizeIds: string[];
   onToggleSize: (sizeId: string) => void;
@@ -27,8 +32,13 @@ export function LeftSidebar({
   onUploadSvgFile,
   svgImportError,
   svgImportWarning,
+  customShape,
   customShapeWidthMm,
   onChangeCustomShapeWidth,
+  dxfUnitScale = 1,
+  onChangeDxfUnitScale,
+  dxfSelectedLayers,
+  onToggleDxfLayer,
   stoneCatalog,
   selectedSizeIds,
   onToggleSize,
@@ -37,6 +47,10 @@ export function LeftSidebar({
   onSelectLayoutMode,
 }: LeftSidebarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const detailCount = customShape?.detailContours?.length ?? 0;
+  const openPathCount = (customShape?.openPaths?.length ?? 0) + (customShape?.isOpen ? 1 : 0);
+  const auxMarkCount = customShape?.auxMarks?.length ?? 0;
 
   return (
     <aside
@@ -57,8 +71,8 @@ export function LeftSidebar({
             <input
               ref={fileInputRef}
               type="file"
-              accept=".svg,image/svg+xml"
-              aria-label="SVG dosyası seç"
+              accept=".svg,.dxf,image/svg+xml,application/dxf,image/vnd.dxf"
+              aria-label="SVG veya DXF dosyası seç"
               className="visually-hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];
@@ -72,7 +86,7 @@ export function LeftSidebar({
               className="studio-transition studio-interactive inline-flex items-center gap-1 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--studio-ink)]"
             >
               <FileUp className="h-3.5 w-3.5 text-[var(--studio-accent)]" aria-hidden="true" />
-              <span>SVG Yükle</span>
+              <span>SVG / DXF Yükle</span>
             </button>
           </div>
         </div>
@@ -126,7 +140,15 @@ export function LeftSidebar({
                   </div>
                   <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[var(--studio-muted)]">
                     <span className="shrink-0 rounded bg-[var(--studio-surface-subtle)] px-1.5 py-0.5 font-medium text-[var(--studio-ink)] border border-[var(--studio-border)]">
-                      {shape.isOpen ? 'Açık çizgi' : shape.hasHoles ? 'İç boşluklu' : 'Tek parça'}
+                      {shape.sourceFormat === 'dxf'
+                        ? shape.isOpen
+                          ? 'DXF Çizgi'
+                          : 'DXF'
+                        : shape.isOpen
+                          ? 'Açık çizgi'
+                          : shape.hasHoles
+                            ? 'İç boşluklu'
+                            : 'Tek parça'}
                     </span>
                     <span className="truncate">{shape.description}</span>
                   </div>
@@ -136,42 +158,121 @@ export function LeftSidebar({
           })}
         </div>
 
-        {selectedShapeId === 'custom-svg' && customShapeWidthMm !== null && customShapeWidthMm > 0 && (
-          <div className="mt-2.5 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] p-2.5">
-            <div className="mb-1 flex items-center justify-between gap-2">
-              <label htmlFor="custom-svg-width" className="text-xs font-medium text-[var(--studio-ink)]">
-                Yüklenen şekil genişliği (mm)
-              </label>
-              <span className="font-mono-num text-xs font-semibold text-[var(--studio-accent-strong)]">
-                {customShapeWidthMm.toFixed(1)} mm
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                id="custom-svg-width"
-                type="range"
-                min={0.01}
-                max={Math.max(500, customShapeWidthMm)}
-                step={0.01}
-                value={customShapeWidthMm}
-                onChange={(e) => onChangeCustomShapeWidth(Number(e.target.value))}
-                className="w-full"
-              />
-              <input
-                type="number"
-                aria-label="Yüklenen şekil genişliği sayısal değer (mm)"
-                min={0.01}
-                step={0.01}
-                value={customShapeWidthMm}
-                onChange={(e) => {
-                  const val = Number(e.target.value);
-                  if (Number.isFinite(val) && val >= 0.01) {
-                    onChangeCustomShapeWidth(val);
-                  }
-                }}
-                className="font-mono-num w-16 rounded-lg border border-[var(--studio-border)] bg-white px-2 py-1 text-right text-xs text-[var(--studio-ink)]"
-              />
-            </div>
+        {selectedShapeId === 'custom-svg' && customShapeWidthMm !== null && (
+          <div className="mt-2.5 flex flex-col gap-2.5 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] p-2.5">
+            {customShapeWidthMm > 0 && (
+              <div>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label htmlFor="custom-svg-width" className="text-xs font-medium text-[var(--studio-ink)]">
+                    Yüklenen şekil genişliği (mm)
+                  </label>
+                  <span className="font-mono-num text-xs font-semibold text-[var(--studio-accent-strong)]">
+                    {customShapeWidthMm.toFixed(1)} mm
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="custom-svg-width"
+                    type="range"
+                    min={0.01}
+                    max={Math.max(500, customShapeWidthMm)}
+                    step={0.01}
+                    value={customShapeWidthMm}
+                    onChange={(e) => onChangeCustomShapeWidth(Number(e.target.value))}
+                    className="w-full"
+                  />
+                  <input
+                    type="number"
+                    aria-label="Yüklenen şekil genişliği sayısal değer (mm)"
+                    min={0.01}
+                    step={0.01}
+                    value={customShapeWidthMm}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (Number.isFinite(val) && val >= 0.01) {
+                        onChangeCustomShapeWidth(val);
+                      }
+                    }}
+                    className="font-mono-num w-16 rounded-lg border border-[var(--studio-border)] bg-white px-2 py-1 text-right text-xs text-[var(--studio-ink)]"
+                  />
+                </div>
+              </div>
+            )}
+
+            {(detailCount > 0 || openPathCount > 0 || auxMarkCount > 0) && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--studio-muted)]">
+                {detailCount > 0 && (
+                  <span className="rounded-md border border-teal-200 bg-teal-50 px-1.5 py-0.5 font-medium text-teal-800">
+                    {detailCount} detay kontur
+                  </span>
+                )}
+                {openPathCount > 0 && (
+                  <span className="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-medium text-amber-900">
+                    {openPathCount} açık çizgi
+                  </span>
+                )}
+                {auxMarkCount > 0 && (
+                  <span className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 font-medium text-slate-700">
+                    {auxMarkCount} CAD işaret
+                  </span>
+                )}
+              </div>
+            )}
+
+            {customShape?.sourceFormat === 'dxf' && customShape.unitlessDxf && onChangeDxfUnitScale && (
+              <div>
+                <label htmlFor="dxf-unit-scale" className="mb-1 block text-xs font-medium text-[var(--studio-ink)]">
+                  Birim ölçeği (birimsiz DXF)
+                </label>
+                <select
+                  id="dxf-unit-scale"
+                  value={dxfUnitScale}
+                  onChange={(e) => onChangeDxfUnitScale(Number(e.target.value))}
+                  className="w-full rounded-lg border border-[var(--studio-border)] bg-white px-2 py-1 text-xs text-[var(--studio-ink)]"
+                >
+                  <option value={1}>1 çizim birimi = 1 mm</option>
+                  <option value={10}>1 çizim birimi = 10 mm (cm)</option>
+                  <option value={25.4}>1 çizim birimi = 25.4 mm (inç)</option>
+                </select>
+              </div>
+            )}
+
+            {customShape?.sourceFormat === 'dxf' &&
+              customShape.layers &&
+              customShape.layers.length > 1 &&
+              onToggleDxfLayer && (
+                <div>
+                  <span className="mb-1 block text-xs font-medium text-[var(--studio-ink)]">
+                    DXF Katmanları ({customShape.layers.length})
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {customShape.layers.map((layer) => {
+                      const active = !dxfSelectedLayers?.length || dxfSelectedLayers.includes(layer);
+                      return (
+                        <button
+                          key={layer}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => onToggleDxfLayer(layer)}
+                          className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                            active
+                              ? 'border-[var(--studio-accent)] bg-white text-[var(--studio-ink)]'
+                              : 'border-[var(--studio-border)] bg-transparent text-[var(--studio-muted)] line-through opacity-65'
+                          }`}
+                        >
+                          {layer}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+            {customShape?.importIssues && customShape.importIssues.length > 0 && (
+              <div className="rounded-lg border border-amber-200 bg-white px-2 py-1.5 text-[11px] text-amber-900">
+                {customShape.importIssues.length} öğe atlandı: {customShape.importIssues[0]}
+              </div>
+            )}
           </div>
         )}
       </section>

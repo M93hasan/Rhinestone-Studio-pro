@@ -68,12 +68,16 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     });
   });
 
-  it('yakında olan yerleşim türlerini aria-disabled olarak tutar', async () => {
+  it('sınır takibi modunu etkinleştirir ve tek taş seçimiyle yerleşim üretir', async () => {
+    const user = userEvent.setup();
     render(<App />);
-    const contourBtn = screen.getByRole('button', { name: /Sınır Takibi/i });
-    expect(contourBtn).toHaveAttribute('aria-disabled', 'true');
+    const contourBtn = screen.getByRole('button', { name: /^Sınır Takibi/i });
+    expect(contourBtn).toHaveAttribute('aria-disabled', 'false');
+    await user.click(contourBtn);
+    expect(contourBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Yerleşimde kullanılacak taş')).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByRole('table')).toBeInTheDocument();
+      expect(screen.getByRole('img', { name: /Klasik Kalp şekli içinde [1-9]/i })).toBeInTheDocument();
     });
   });
 
@@ -131,7 +135,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
       const svgContent =
         '<svg xmlns="http://www.w3.org/2000/svg" width="50mm" height="50mm" viewBox="0 0 50 50"><rect x="0" y="0" width="50" height="50" /></svg>';
       const file = new File([svgContent], 'kare-rozet.svg', { type: 'image/svg+xml' });
-      const fileInput = screen.getByLabelText('SVG dosyası seç');
+      const fileInput = screen.getByLabelText('SVG veya DXF dosyası seç');
       await user.upload(fileInput, file);
 
       await waitFor(() => {
@@ -145,6 +149,54 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
         expect(createMock).toHaveBeenCalledTimes(1);
         expect(anchorClickSpy).toHaveBeenCalledTimes(1);
         expect(screen.getByRole('status')).toHaveTextContent(/kare-rozet-delikler\.svg/i);
+      });
+    } finally {
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+      anchorClickSpy.mockRestore();
+    }
+  });
+
+  it('DXF yükler, detay/çizgi rozetlerini gösterir ve DXF İndir butonunu çalıştırır', async () => {
+    const user = userEvent.setup();
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    const createMock = vi.fn(() => 'blob:mock-dxf');
+    const revokeMock = vi.fn();
+    URL.createObjectURL = createMock;
+    URL.revokeObjectURL = revokeMock;
+    const anchorClickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    try {
+      render(<App />);
+      await user.click(screen.getByRole('radio', { name: /Delik çapı/i }));
+
+      const dxfContent = [
+        '0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '4', '0', 'ENDSEC',
+        '0', 'SECTION', '2', 'ENTITIES',
+        '0', 'LWPOLYLINE', '8', 'CUT', '90', '4', '70', '1',
+        '10', '0', '20', '0', '10', '60', '20', '0', '10', '60', '20', '40', '10', '0', '20', '40',
+        '0', 'LINE', '8', 'STITCH', '10', '10', '20', '20', '11', '50', '21', '20',
+        '0', 'ENDSEC', '0', 'EOF',
+      ].join('\n');
+      const dxfFile = new File([dxfContent], 'kalip-ornek.dxf', { type: 'application/dxf' });
+      const fileInput = screen.getByLabelText('SVG veya DXF dosyası seç');
+      await user.upload(fileInput, dxfFile);
+
+      await waitFor(() => {
+        expect(screen.getByRole('img', { name: /kalip-ornek şekli içinde [1-9]/i })).toBeInTheDocument();
+        expect(screen.getByText('1 açık çizgi')).toBeInTheDocument();
+        expect(screen.getByText(/DXF Katmanları \(2\)/i)).toBeInTheDocument();
+      });
+
+      const dxfExportBtn = screen.getByRole('button', { name: 'DXF İndir' });
+      await waitFor(() => expect(dxfExportBtn).toHaveAttribute('aria-disabled', 'false'));
+      await user.click(dxfExportBtn);
+
+      await waitFor(() => {
+        expect(createMock).toHaveBeenCalledTimes(1);
+        expect(anchorClickSpy).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('status')).toHaveTextContent(/kalip-ornek-delikler\.dxf/i);
       });
     } finally {
       URL.createObjectURL = origCreate;

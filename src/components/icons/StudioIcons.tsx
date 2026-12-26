@@ -144,25 +144,41 @@ export function ShapeThumbnail({
   shape: ShapePreset;
   className?: string;
 }) {
-  const allOuter = [shape.outer, ...(shape.extraComponents ?? []).map(c=>c.outer)].flat();
-  const xs = allOuter.map((p) => p.x);
-  const ys = allOuter.map((p) => p.y);
+  const allPts = [
+    ...shape.outer,
+    ...(shape.extraComponents ?? []).flatMap((c) => c.outer),
+    ...(shape.detailContours ?? []).flatMap((d) => d.points),
+    ...(shape.openPaths ?? []).flatMap((p) => p.points),
+  ];
+  const xs = allPts.map((p) => p.x);
+  const ys = allPts.map((p) => p.y);
   const minX = Math.min(...xs);
   const maxX = Math.max(...xs);
   const minY = Math.min(...ys);
   const maxY = Math.max(...ys);
-  const pad = Math.max(maxX - minX, maxY - minY) * 0.12;
+  const span = Math.max(1, maxX - minX, maxY - minY);
+  const pad = span * 0.12;
 
   const toPath = (ring: { x: number; y: number }[], open = false) =>
     ring.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p.x} ${p.y}`).join(' ') + (open ? '' : ' Z');
 
-  const d = [toPath(shape.outer, shape.isOpen), ...shape.holes.map(hole => toPath(hole)),
-    ...(shape.extraComponents ?? []).flatMap(c=>[toPath(c.outer),...c.holes.map(hole=>toPath(hole))])].join(' ');
+  const d = [
+    toPath(shape.outer, shape.isOpen),
+    ...shape.holes.map((hole) => toPath(hole)),
+    ...(shape.extraComponents ?? []).flatMap((c) => [toPath(c.outer), ...c.holes.map((hole) => toPath(hole))]),
+  ].join(' ');
+
+  const detailD = [
+    ...(shape.detailContours ?? []).map((detail) => toPath(detail.points)),
+    ...(shape.openPaths ?? []).map((openPath) => toPath(openPath.points, true)),
+  ].join(' ');
+
+  const strokeWidth = Math.max(1.2, span * 0.035);
 
   return (
     <svg
       aria-hidden="true"
-      viewBox={`${minX - pad} ${minY - pad} ${maxX - minX + pad * 2} ${maxY - minY + pad * 2}`}
+      viewBox={`${minX - pad} ${minY - pad} ${Math.max(1, maxX - minX) + pad * 2} ${Math.max(1, maxY - minY) + pad * 2}`}
       className={className}
     >
       <path
@@ -171,9 +187,20 @@ export function ShapeThumbnail({
         fillOpacity="0.14"
         fillRule="evenodd"
         stroke="currentColor"
-        strokeWidth={Math.max(1.5, (maxX - minX) * 0.035)}
+        strokeWidth={strokeWidth}
         strokeLinejoin="round"
       />
+      {detailD && (
+        <path
+          d={detailD}
+          fill="none"
+          stroke="currentColor"
+          strokeOpacity="0.65"
+          strokeWidth={strokeWidth * 0.75}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+      )}
     </svg>
   );
 }

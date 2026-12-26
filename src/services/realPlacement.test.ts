@@ -76,5 +76,68 @@ describe('Gerçek motor bağlantısı', () => {
     expect(gridResult.clearance?.stone.violations).toBe(0);
     expect(hexResult.clearance?.stone.violations).toBe(0);
   });
+
+  it('çizgi takibi modunda çoklu açık çizgilere ve detay konturlarına taş yerleştirir', () => {
+    const shape = importSvgShape(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="60mm" viewBox="0 0 80 60">
+        <rect x="0" y="0" width="80" height="60" fill="#fff" stroke="#000"/>
+        <rect x="20" y="15" width="40" height="30" fill="none" stroke="#0f766e"/>
+        <line x1="10" y1="30" x2="70" y2="30" stroke="#b45309"/>
+      </svg>`,
+    );
+    const result = calculatePlacement(shape, STONE_SIZE_CATALOG.slice(0, 3), {
+      ...settings,
+      layoutMode: 'line',
+      lineSizeId: 'ss10',
+      gapBasis: 'hole',
+    });
+    expect(result.totalStones).toBeGreaterThan(20);
+    // Orta çizgi (y≈30) boyunca taşlar yerleşmiş olmalı
+    expect(result.stones.some((s) => Math.abs(s.y - 30) < 0.2 && s.x > 25 && s.x < 55)).toBe(true);
+    expect(result.clearance?.hole.violations).toBe(0);
+  });
+
+  it('sınır takibi (contour) modunda dış hat ve iç boşluk kenar paylarını ihlalsiz korur', () => {
+    const shape = SHAPE_PRESETS.find((s) => s.id === 'ring')!;
+    const result = calculatePlacement(shape, STONE_SIZE_CATALOG.slice(0, 3), {
+      ...settings,
+      layoutMode: 'contour',
+      lineSizeId: 'ss10',
+      gapBasis: 'hole',
+    });
+    expect(result.totalStones).toBeGreaterThan(30);
+    expect(result.stones.every((s) => s.sizeId === 'ss10')).toBe(true);
+    expect(result.clearance?.stone.violations).toBe(0);
+    expect(result.clearance?.hole.violations).toBe(0);
+    expect(result.boundary?.stoneViolations).toBe(0);
+    expect(result.boundary?.holeViolations).toBe(0);
+  });
+
+  it('iç boşluklu SVG şeklinin tüm kapalı dizim modlarında taş/delik aralığı ve sınır ihlali sıfırdır', () => {
+    const shape = importSvgShape(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="60mm" viewBox="0 0 60 60">
+        <path fill-rule="evenodd" d="M 0 0 H 60 V 60 H 0 Z M 22 22 H 38 V 38 H 22 Z" />
+      </svg>`,
+      'delikli-60mm.svg',
+    );
+    expect(shape.widthMm).toBeCloseTo(60, 4);
+    expect(shape.heightMm).toBeCloseTo(60, 4);
+    const sizes = STONE_SIZE_CATALOG.filter((s) => ['ss16', 'ss10', 'ss6'].includes(s.id));
+    for (const layoutMode of ['natural-mixed', 'contour', 'grid', 'honeycomb'] as const) {
+      const result = calculatePlacement(shape, sizes, {
+        ...settings,
+        layoutMode,
+        lineSizeId: 'ss10',
+        gap: 0.4,
+        edgeGap: 0.8,
+        gapBasis: 'hole',
+      });
+      expect(result.totalStones).toBeGreaterThan(0);
+      expect(result.clearance?.stone.violations).toBe(0);
+      expect(result.clearance?.hole.violations).toBe(0);
+      expect(result.boundary?.stoneViolations).toBe(0);
+      expect(result.boundary?.holeViolations).toBe(0);
+    }
+  });
 });
 

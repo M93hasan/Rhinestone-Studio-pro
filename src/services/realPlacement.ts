@@ -1,5 +1,6 @@
 import { placeStones } from '../../engine/placement.mjs';
 import { checkClearances } from '../../engine/clearance.mjs';
+import { placeContourStones } from '../../engine/contour-placement.mjs';
 import { placeAlongLine } from '../../engine/line-placement.mjs';
 import { placeGridStones } from '../../engine/grid-placement.mjs';
 import { checkBoundaries } from './boundaryCheck';
@@ -13,14 +14,33 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
   let placed;
   if (settings.layoutMode === 'line') {
     const size = sizes.find(s => s.id === settings.lineSizeId) ?? sizes[0];
-    const rings = components.flatMap((c,index) => [
-      {points:c.outer, closed:index === 0 ? !shape.isOpen : true},
-      ...c.holes.map(points => ({points, closed:true})),
-    ]);
+    const rings: Array<{ points: typeof shape.outer; closed: boolean }> = [
+      ...components.flatMap((c, index) => [
+        { points: c.outer, closed: index === 0 ? !shape.isOpen : true },
+        ...c.holes.map(points => ({ points, closed: true })),
+      ]),
+      ...(shape.detailContours ?? []).map(detail => ({ points: detail.points, closed: true })),
+      ...(shape.openPaths ?? []).map(openPath => ({ points: openPath.points, closed: false })),
+    ];
     const diameter = settings.gapBasis === 'stone' ? size.stoneDiameter : size.holeDiameter;
     const minDistance = diameter + settings.gap;
     const cells = new Map<string, EngineStone[]>();
-    placed = rings.flatMap(r => placeAlongLine({...r,size,gap:settings.gap,gapBasis:settings.gapBasis}).stones)
+    const cleanLinePoints = (pts: typeof shape.outer, closed: boolean) => {
+      const cleaned: typeof shape.outer = [];
+      for (const p of pts) {
+        const prev = cleaned[cleaned.length - 1];
+        if (!prev || Math.hypot(p.x - prev.x, p.y - prev.y) > 1e-6) cleaned.push(p);
+      }
+      if (closed && cleaned.length > 2 && Math.hypot(cleaned[0].x - cleaned[cleaned.length - 1].x, cleaned[0].y - cleaned[cleaned.length - 1].y) <= 1e-6) {
+        cleaned.pop();
+      }
+      return cleaned;
+    };
+    placed = rings.flatMap(r => {
+      const pts = cleanLinePoints(r.points, r.closed);
+      if (r.closed ? pts.length < 3 : pts.length < 2) return [];
+      return placeAlongLine({ points: pts, closed: r.closed, size, gap: settings.gap, gapBasis: settings.gapBasis }).stones;
+    })
       .reduce<EngineStone[]>((kept, stone) => {
         const x = Math.floor(stone.x/minDistance), y = Math.floor(stone.y/minDistance);
         let collision = false;
@@ -36,6 +56,17 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
         }
         return kept;
       }, []);
+  } else if (settings.layoutMode === 'contour') {
+    if (shape.isOpen) throw new Error('Açık çizgiler için çizgi takibini seçin.');
+    const size = sizes.find(s => s.id === settings.lineSizeId) ?? sizes[0];
+    placed = components.flatMap(component => placeContourStones({
+      outer: component.outer,
+      holes: component.holes,
+      size,
+      gap: settings.gap,
+      edgeGap: settings.edgeGap,
+      gapBasis: settings.gapBasis,
+    }));
   } else if (settings.layoutMode === 'grid' || settings.layoutMode === 'honeycomb') {
     if (shape.isOpen) throw new Error('Açık çizgiler için çizgi takibini seçin.');
     const size = sizes.find(s => s.id === settings.lineSizeId) ?? sizes[0];

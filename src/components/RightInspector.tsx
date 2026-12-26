@@ -43,6 +43,7 @@ export function RightInspector({
 
         <div className="flex flex-col gap-4">
           {(settings.layoutMode === 'line' ||
+            settings.layoutMode === 'contour' ||
             settings.layoutMode === 'grid' ||
             settings.layoutMode === 'honeycomb') && (
             <div>
@@ -60,9 +61,11 @@ export function RightInspector({
               <p className="mt-1 text-xs text-[var(--studio-muted)]">
                 {settings.layoutMode === 'line'
                   ? 'Tek boy kullanılır; taş merkezleri çizgiyi izler. Kenar payı çizgi modunda uygulanmaz.'
-                  : settings.layoutMode === 'honeycomb'
-                    ? 'Tek boy kullanılır; kaydırmalı altıgen satırlarla sıkı dolgu yapar ve kenar payını korur.'
-                    : 'Tek boy kullanılır; eşit satır ve sütunlarla hizalı dolgu yapar ve kenar payını korur.'}
+                  : settings.layoutMode === 'contour'
+                    ? 'Tek boy kullanılır; dış sınır içinden ve iç boşluk çevresinden kenar payını koruyarak tek sıra dizer.'
+                    : settings.layoutMode === 'honeycomb'
+                      ? 'Tek boy kullanılır; kaydırmalı altıgen satırlarla sıkı dolgu yapar ve kenar payını korur.'
+                      : 'Tek boy kullanılır; eşit satır ve sütunlarla hizalı dolgu yapar ve kenar payını korur.'}
               </p>
             </div>
           )}

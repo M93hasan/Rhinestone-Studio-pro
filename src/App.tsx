@@ -16,6 +16,8 @@ import {
   verifyLicense,
 } from './services/licenseClient';
 import { PlacementAdapter } from './services/placementAdapter';
+import { buildCutDxfExport, cutDxfFilename } from './services/dxfExport';
+import { importDxfShape, isDxfContent } from './services/dxfImport';
 import { buildCutSvgExport, cutSvgFilename } from './services/svgExport';
 import { importSvgShape, scaleShapePreset } from './services/svgImport';
 import type { BackendMode, EvaluatedLicense } from './types/license';
@@ -52,6 +54,12 @@ function isAdminLocation(): boolean {
 export function App() {
   const [settings, setSettings] = useState<PlacementSettings>(INITIAL_SETTINGS);
   const [customShape, setCustomShape] = useState<ShapePreset | null>(null);
+  const [rawDxfSource, setRawDxfSource] = useState<{
+    text: string;
+    fileName: string;
+    scale: number;
+    selectedLayers: string[];
+  } | null>(null);
   const [svgImportError, setSvgImportError] = useState<string | null>(null);
   const [displayMode, setDisplayMode] = useState<PreviewDisplayMode>('stones');
   const [zoom, setZoom] = useState<number>(1);
@@ -244,12 +252,23 @@ export function App() {
           : await new Promise<string>((resolve, reject) => {
               const reader = new FileReader();
               reader.onload = () => resolve(String(reader.result ?? ''));
-              reader.onerror = () => reject(new Error('SVG dosyası okunamadı.'));
+              reader.onerror = () => reject(new Error('Dosya okunamadı.'));
               reader.readAsText(file);
             });
-      const imported = importSvgShape(text, file.name);
+      const isDxf = isDxfContent(text, file.name);
+      const imported = isDxf ? importDxfShape(text, file.name, { scale: 1 }) : importSvgShape(text, file.name);
       setSvgImportError(null);
       setCustomShape(imported);
+      setRawDxfSource(
+        isDxf
+          ? {
+              text,
+              fileName: file.name,
+              scale: 1,
+              selectedLayers: imported.layers ?? [],
+            }
+          : null,
+      );
       setSettings((prev) => ({
         ...prev,
         shapeId: imported.id,
@@ -257,11 +276,57 @@ export function App() {
       }));
       setZoom(1);
       setPan({ x: 0, y: 0 });
-      setAnnouncement(`SVG şekli yüklendi: ${imported.name}`);
+      setAnnouncement(`${isDxf ? 'DXF' : 'SVG'} şekli yüklendi: ${imported.name}`);
     } catch (err) {
-      setSvgImportError(err instanceof Error ? err.message : 'SVG dosyası okunamadı.');
+      setSvgImportError(err instanceof Error ? err.message : 'Dosya okunamadı.');
     }
   }, []);
+
+  const handleChangeDxfUnitScale = useCallback(
+    (scaleMm: number) => {
+      if (!rawDxfSource || !Number.isFinite(scaleMm) || scaleMm <= 0) return;
+      try {
+        const imported = importDxfShape(rawDxfSource.text, rawDxfSource.fileName, {
+          scale: scaleMm,
+          layers: rawDxfSource.selectedLayers.length > 0 ? rawDxfSource.selectedLayers : undefined,
+        });
+        setRawDxfSource((prev) => (prev ? { ...prev, scale: scaleMm } : prev));
+        setCustomShape(imported);
+        setSvgImportError(null);
+        setAnnouncement(`DXF ölçeği güncellendi: 1 birim = ${scaleMm} mm`);
+      } catch (err) {
+        setSvgImportError(err instanceof Error ? err.message : 'DXF ölçeği uygulanamadı.');
+      }
+    },
+    [rawDxfSource],
+  );
+
+  const handleToggleDxfLayer = useCallback(
+    (layer: string) => {
+      if (!rawDxfSource || !customShape?.layers) return;
+      const allLayers = customShape.layers;
+      const current = rawDxfSource.selectedLayers.length > 0 ? rawDxfSource.selectedLayers : allLayers;
+      const exists = current.includes(layer);
+      const next = exists ? current.filter((l) => l !== layer) : [...current, layer];
+      if (next.length === 0) return;
+      try {
+        const imported = importDxfShape(rawDxfSource.text, rawDxfSource.fileName, {
+          scale: rawDxfSource.scale,
+          layers: next,
+        });
+        setRawDxfSource((prev) => (prev ? { ...prev, selectedLayers: next } : prev));
+        setCustomShape(imported);
+        setSettings((prev) => ({
+          ...prev,
+          layoutMode: imported.isOpen ? 'line' : prev.layoutMode,
+        }));
+        setSvgImportError(null);
+      } catch (err) {
+        setSvgImportError(err instanceof Error ? err.message : 'DXF katman filtresi uygulanamadı.');
+      }
+    },
+    [rawDxfSource, customShape?.layers],
+  );
 
   const handleChangeCustomShapeWidth = useCallback((widthMm: number) => {
     setCustomShape((prev) => (prev ? scaleShapePreset(prev, widthMm) : prev));
@@ -376,6 +441,63 @@ export function App() {
     } finally { exporting.current = false; }
   }, [result, activeLicense, backendMode, activeShape.name, refreshActiveLicense, canExportSvg, settings.gap]);
 
+  const handleExportDxf = useCallback(async () => {
+    if (!canExportSvg || !result || exporting.current) return;
+    if (!activeLicense) {
+      setErrorMessage('DXF indirmek için giriş yap.');
+      setLicenseDialogOpen(true);
+      return;
+    }
+
+    exporting.current = true;
+    try {
+      let dxfText: string;
+      let updatedLicense: EvaluatedLicense;
+      if (backendMode === 'cloudflare') {
+        const response = await fetch('/api/export/dxf', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ stones: result.stones, gap: settings.gap, heightMm: activeShape.heightMm }),
+        });
+        if (response.status === 404) {
+          throw new Error('Sunucu DXF uç noktası (/api/export/dxf) henüz Worker tarafında etkinleştirilmedi; şimdilik SVG İndir kullanın.');
+        }
+        const data = (await response.json()) as { dxf?: string; license?: EvaluatedLicense; error?: string };
+        if (!response.ok || !data.dxf || !data.license) throw new Error(data.error || 'DXF indirilemedi.');
+        dxfText = data.dxf;
+        updatedLicense = data.license;
+      } else {
+        dxfText = buildCutDxfExport(result.stones, activeShape.name, {
+          heightMm: activeShape.heightMm,
+          includeReference: true,
+          shape: activeShape,
+        }).dxfText;
+        updatedLicense = await consumeOneDownload(backendMode, activeLicense.licenseKey);
+      }
+      setActiveLicense(updatedLicense);
+      const blob = new Blob([dxfText], { type: 'application/dxf;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = cutDxfFilename(activeShape.name);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setErrorMessage(null);
+      setAnnouncement(
+        `Kesim DXF indirildi: ${cutDxfFilename(activeShape.name)} (${result.stones.length} delik). ${formatLicenseBadge(updatedLicense)}`,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'DXF dosyası oluşturulamadı.';
+      setErrorMessage(msg);
+      await refreshActiveLicense();
+      setLicenseDialogOpen(true);
+    } finally {
+      exporting.current = false;
+    }
+  }, [result, activeLicense, backendMode, activeShape, refreshActiveLicense, canExportSvg, settings.gap]);
+
   return (
     <div className="studio-shell">
       <a href="#onizleme-alani" className="visually-hidden px-3 py-2 bg-white text-sm font-semibold">
@@ -394,6 +516,7 @@ export function App() {
         canExportSvg={canExportSvg}
         exportReason={exportReason}
         onExportSvg={() => void handleExportSvg()}
+        onExportDxf={() => void handleExportDxf()}
         licenseLabel={activeLicense ? formatLicenseBadge(activeLicense) : 'Hesap'}
         licenseActive={Boolean(activeLicense?.canDownload)}
         onOpenLicenseDialog={() => setLicenseDialogOpen(true)}
@@ -409,8 +532,13 @@ export function App() {
           onUploadSvgFile={handleUploadSvgFile}
           svgImportError={svgImportError}
           svgImportWarning={settings.shapeId === 'custom-svg' ? customShape?.importWarning ?? null : null}
+          customShape={customShape}
           customShapeWidthMm={customShape ? customShape.widthMm : null}
           onChangeCustomShapeWidth={handleChangeCustomShapeWidth}
+          dxfUnitScale={rawDxfSource?.scale ?? 1}
+          onChangeDxfUnitScale={handleChangeDxfUnitScale}
+          dxfSelectedLayers={rawDxfSource?.selectedLayers}
+          onToggleDxfLayer={handleToggleDxfLayer}
           stoneCatalog={STONE_SIZE_CATALOG}
           selectedSizeIds={settings.selectedSizeIds}
           onToggleSize={handleToggleSize}
