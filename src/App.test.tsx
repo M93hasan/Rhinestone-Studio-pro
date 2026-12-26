@@ -1,0 +1,77 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import { App } from './App';
+
+describe('Rhinestone Studio Pro Arayüzü', () => {
+  it('Türkçe ana başlıkları, görünüm araç çubuğunu ve taş özeti tablosunu gösterir', async () => {
+    render(<App />);
+
+    expect(screen.getByRole('heading', { level: 1, name: /Rhinestone Studio Pro/i })).toBeInTheDocument();
+    expect(screen.getByRole('toolbar', { name: /Önizleme ve tuval araçları/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Taşlar' })).toHaveAttribute('aria-pressed', 'true');
+
+    await waitFor(() => {
+      expect(screen.getByRole('table')).toBeInTheDocument();
+      expect(screen.getByText(/Boya göre taş adet dağılımı/i)).toBeInTheDocument();
+    });
+  });
+
+  it('şekil değiştirildiğinde önizleme başlığını günceller ve iç boşluklu şekli destekler', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const ringButton = screen.getByRole('button', { name: /Çift Halka/i });
+    await user.click(ringButton);
+
+    expect(ringButton).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => {
+      expect(
+        screen.getByRole('img', { name: /Çift Halka şekli içinde .* taş önizlemesi/i }),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('görünüm modu ve mesafe esası seçimlerini günceller', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const holesBtn = screen.getByRole('button', { name: 'Delikler' });
+    await user.click(holesBtn);
+    expect(holesBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Taşlar' })).toHaveAttribute('aria-pressed', 'false');
+
+    const holeBasisRadio = screen.getByRole('radio', { name: /Delik çapı/i });
+    await user.click(holeBasisRadio);
+    expect(holeBasisRadio).toBeChecked();
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Mesafe kontrolü delik çapına göredir; gerçek taş çapları için çakışma güvencesi vermez/i),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('hiç taş boyu seçilmediğinde uyarı gösterir', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByLabelText(/SS16/i));
+    await user.click(screen.getByLabelText(/SS10/i));
+    await user.click(screen.getByLabelText(/SS6/i));
+
+    await waitFor(() => {
+      expect(screen.getAllByRole('alert').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByText(/Önizleme için en az bir taş boyu seçin/i)).toBeInTheDocument();
+    });
+  });
+
+  it('yakında olan yerleşim türlerini aria-disabled olarak tutar', async () => {
+    render(<App />);
+    const gridBtn = screen.getByRole('button', { name: /Düzenli Izgara/i });
+    expect(gridBtn).toHaveAttribute('aria-disabled', 'true');
+    await waitFor(() => {
+      expect(screen.getByRole('table')).toBeInTheDocument();
+    });
+  });
+});

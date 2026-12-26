@@ -1,0 +1,159 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --studio-bg: #f6f4ef;
+  --studio-surface: #ffffff;
+  --studio-surface-subtle: #faf8f4;
+  --studio-canvas: #fcfbf8;
+  --studio-border: #e4e0d8;
+  --studio-border-strong: #cfc9bd;
+  --studio-ink: #1a1917;
+  --studio-muted: #5c5850;
+  --studio-accent: #b45309;
+  --studio-accent-soft: #fef3c7;
+  --studio-accent-strong: #92400e;
+  --studio-teal: #0f766e;
+  --studio-teal-soft: #ccfbf1;
+  --studio-danger: #b91c1c;
+  --studio-danger-soft: #fef2f2;
+  --studio-focus: #b45309;
+  font-family: 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-block-size: 100dvb;
+  background-color: var(--studio-bg);
+  color: var(--studio-ink);
+  accent-color: var(--studio-accent);
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+:where(button, a, input, select, summary, [tabindex]):focus-visible {
+  outline: 2.5px solid var(--studio-focus);
+  outline-offset: 2px;
+}
+
+button {
+  min-block-size: 2rem;
+  min-inline-size: 2rem;
+}
+
+@media (pointer: coarse) {
+  button,
+  [role="toolbar"] button {
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+  }
+}
+
+/* Studio layout grid */
+.studio-shell {
+  display: grid;
+  min-block-size: 100dvb;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: 1fr;
+}
+
+.studio-workspace {
+  display: grid;
+  min-block-size: 0;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+  padding: 0.75rem;
+}
+
+@media (min-width: 1024px) {
+  .studio-shell {
+    block-size: 100dvb;
+    overflow: hidden;
+  }
+
+  .studio-workspace {
+    grid-template-columns: 19.5rem minmax(0, 1fr) 20.5rem;
+    overflow: hidden;
+  }
+}
+
+.studio-panel {
+  background-color: var(--studio-surface);
+  border: 1px solid var(--studio-border);
+  border-radius: 0.875rem;
+  min-inline-size: 0;
+  box-shadow: 0 1px 2px rgba(26, 25, 23, 0.04);
+}
+
+@media (min-width: 1024px) {
+  .studio-panel-scroll {
+    overflow-y: auto;
+    block-size: 100%;
+  }
+}
+
+.studio-canvas-frame {
+  background-color: var(--studio-canvas);
+  background-image: radial-gradient(#ddd7cc 1px, transparent 1px);
+  background-size: 18px 18px;
+  border: 1px solid var(--studio-border);
+  border-radius: 0.875rem;
+  min-inline-size: 0;
+  min-block-size: 24rem;
+}
+
+/* Toolbar & pressed states bound to ARIA attributes */
+[role="toolbar"] button[aria-pressed="true"] {
+  background-color: var(--studio-ink);
+  color: #ffffff;
+  border-color: var(--studio-ink);
+}
+
+@media (hover: hover) {
+  .studio-interactive:hover:not(:disabled):not([aria-disabled="true"]) {
+    border-color: var(--studio-border-strong);
+    background-color: var(--studio-surface-subtle);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .studio-transition {
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+  }
+}
+
+@media (forced-colors: active) {
+  [role="toolbar"] button[aria-pressed="true"] {
+    background-color: Highlight;
+    color: HighlightText;
+    border: 1px solid ButtonText;
+  }
+
+  [role="separator"] {
+    border-inline-start: 1px solid ButtonText;
+  }
+}

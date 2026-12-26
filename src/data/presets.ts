@@ -1,0 +1,195 @@
+import type { LayoutModeOption, Point2D, ShapePreset, StoneSizeSpec } from '../types/studio';
+
+function buildHeartPolygon(scale = 1): Point2D[] {
+  const pts: Point2D[] = [];
+  const steps = 48;
+  for (let i = 0; i < steps; i++) {
+    const t = (i / steps) * Math.PI * 2;
+    const x = 16 * Math.pow(Math.sin(t), 3);
+    const y = -(
+      13 * Math.cos(t) -
+      5 * Math.cos(2 * t) -
+      2 * Math.cos(3 * t) -
+      Math.cos(4 * t)
+    );
+    pts.push({
+      x: Number(((x + 18) * scale).toFixed(2)),
+      y: Number(((y + 16) * scale).toFixed(2)),
+    });
+  }
+  return pts;
+}
+
+function buildStarPolygon(cx: number, cy: number, outerR: number, innerR: number, spikes = 5): Point2D[] {
+  const pts: Point2D[] = [];
+  for (let i = 0; i < spikes * 2; i++) {
+    const angle = (i * Math.PI) / spikes - Math.PI / 2;
+    const r = i % 2 === 0 ? outerR : innerR;
+    pts.push({
+      x: Number((cx + Math.cos(angle) * r).toFixed(2)),
+      y: Number((cy + Math.sin(angle) * r).toFixed(2)),
+    });
+  }
+  return pts;
+}
+
+function buildCirclePolygon(cx: number, cy: number, r: number, segments = 40): Point2D[] {
+  const pts: Point2D[] = [];
+  for (let i = 0; i < segments; i++) {
+    const a = (i / segments) * Math.PI * 2;
+    pts.push({
+      x: Number((cx + Math.cos(a) * r).toFixed(2)),
+      y: Number((cy + Math.sin(a) * r).toFixed(2)),
+    });
+  }
+  return pts;
+}
+
+function computeBounds(pts: Point2D[]): { widthMm: number; heightMm: number } {
+  const xs = pts.map((p) => p.x);
+  const ys = pts.map((p) => p.y);
+  return {
+    widthMm: Number((Math.max(...xs) - Math.min(...xs)).toFixed(1)),
+    heightMm: Number((Math.max(...ys) - Math.min(...ys)).toFixed(1)),
+  };
+}
+
+const heartOuter = buildHeartPolygon(2.1);
+const heartBounds = computeBounds(heartOuter);
+
+const ringOuter = buildCirclePolygon(42, 42, 40, 48);
+const ringHole = buildCirclePolygon(42, 42, 18, 36).reverse();
+const ringBounds = computeBounds(ringOuter);
+
+const starOuter = buildStarPolygon(45, 45, 43, 19, 5);
+const starBounds = computeBounds(starOuter);
+
+const letterAOuter: Point2D[] = [
+  { x: 38, y: 4 },
+  { x: 46, y: 4 },
+  { x: 80, y: 88 },
+  { x: 64, y: 88 },
+  { x: 56, y: 66 },
+  { x: 28, y: 66 },
+  { x: 20, y: 88 },
+  { x: 4, y: 88 },
+];
+const letterAHole: Point2D[] = [
+  { x: 42, y: 24 },
+  { x: 33, y: 51 },
+  { x: 51, y: 51 },
+];
+const letterABounds = computeBounds(letterAOuter);
+
+export const SHAPE_PRESETS: ShapePreset[] = [
+  {
+    id: 'heart',
+    name: 'Klasik Kalp',
+    description: 'Eğrisel hatlı tek parça örnek şekil',
+    hasHoles: false,
+    outer: heartOuter,
+    holes: [],
+    ...heartBounds,
+  },
+  {
+    id: 'ring',
+    name: 'Çift Halka',
+    description: 'İç boşluklu dairesel çerçeve',
+    hasHoles: true,
+    outer: ringOuter,
+    holes: [ringHole],
+    ...ringBounds,
+  },
+  {
+    id: 'letter-a',
+    name: 'Harf "A" (Delikli)',
+    description: 'Keskin köşeli ve iç boşluklu test formu',
+    hasHoles: true,
+    outer: letterAOuter,
+    holes: [letterAHole],
+    ...letterABounds,
+  },
+  {
+    id: 'star',
+    name: 'Beşgen Yıldız',
+    description: 'Dar uçlu bölgelerde küçük taş testi',
+    hasHoles: false,
+    outer: starOuter,
+    holes: [],
+    ...starBounds,
+  },
+];
+
+export const STONE_SIZE_CATALOG: StoneSizeSpec[] = [
+  {
+    id: 'ss6',
+    ssCode: 'SS6',
+    label: 'Çok Küçük',
+    stoneDiameter: 2.0,
+    holeDiameter: 2.2,
+    colorHex: '#0284c7',
+  },
+  {
+    id: 'ss10',
+    ssCode: 'SS10',
+    label: 'Küçük',
+    stoneDiameter: 2.8,
+    holeDiameter: 3.0,
+    colorHex: '#0f766e',
+  },
+  {
+    id: 'ss16',
+    ssCode: 'SS16',
+    label: 'Orta',
+    stoneDiameter: 4.0,
+    holeDiameter: 4.2,
+    colorHex: '#d97706',
+  },
+  {
+    id: 'ss20',
+    ssCode: 'SS20',
+    label: 'Büyük',
+    stoneDiameter: 4.8,
+    holeDiameter: 5.0,
+    colorHex: '#c2410c',
+  },
+  {
+    id: 'ss30',
+    ssCode: 'SS30',
+    label: 'Ekstra Büyük',
+    stoneDiameter: 6.4,
+    holeDiameter: 6.6,
+    colorHex: '#be123c',
+  },
+];
+
+export const LAYOUT_MODES: LayoutModeOption[] = [
+  {
+    id: 'natural-mixed',
+    name: 'Doğal Karışık',
+    description: 'Önce büyük taşlar, aralardaki boşluklara küçük taşlar denenir.',
+    available: true,
+    badgeText: 'İlk Hedef',
+  },
+  {
+    id: 'grid',
+    name: 'Düzenli Izgara',
+    description: 'Eşit satır ve sütun aralıklı klasik dizilim.',
+    available: false,
+    badgeText: 'Yakında',
+  },
+  {
+    id: 'honeycomb',
+    name: 'Bal Peteği',
+    description: 'Kaydırmalı satırlarla sıkı altıgen dolgu.',
+    available: false,
+    badgeText: 'Yakında',
+  },
+  {
+    id: 'contour',
+    name: 'Sınır Takibi',
+    description: 'Dış hat ve iç boşluk çevresini izleyen sıralı hat.',
+    available: false,
+    badgeText: 'Yakında',
+  },
+];
