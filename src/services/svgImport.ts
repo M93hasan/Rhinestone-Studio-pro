@@ -1,10 +1,11 @@
-import type { Point2D, ShapePreset } from '../types/studio';
+import type { Point2D, ShapeComponent, ShapePreset } from '../types/studio';
 
 type Matrix = [number, number, number, number, number, number];
 
 interface RawSubpath {
   points: Point2D[];
   closed: boolean;
+  owner?: Element;
 }
 
 const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
@@ -92,6 +93,8 @@ function toMm(parsed: { value: number; unit: string }): number | null {
       return (parsed.value * 25.4) / 72;
     case 'pc':
       return (parsed.value * 25.4) / 6;
+    case 'px':
+      return (parsed.value * 25.4) / 96;
     default:
       return null;
   }
@@ -402,21 +405,26 @@ function pointInRing(pt: Point2D, ring: Point2D[]): boolean {
   return inside;
 }
 
-function downsampleRing(points: Point2D[], maxPoints: number): Point2D[] {
-  if (points.length <= maxPoints) return points;
-  const step = points.length / maxPoints;
-  const reduced: Point2D[] = [];
-  for (let i = 0; i < maxPoints; i++) {
-    reduced.push(points[Math.floor(i * step)]);
+function boundariesTouch(a: Point2D[], b: Point2D[]): boolean {
+  const cross = (p:Point2D,q:Point2D,r:Point2D) => (q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
+  const on = (p:Point2D,q:Point2D,r:Point2D) => Math.abs(cross(p,q,r)) < 1e-10 &&
+    r.x >= Math.min(p.x,q.x)-1e-10 && r.x <= Math.max(p.x,q.x)+1e-10 &&
+    r.y >= Math.min(p.y,q.y)-1e-10 && r.y <= Math.max(p.y,q.y)+1e-10;
+  for (let i=0;i<a.length;i++) for (let j=0;j<b.length;j++) {
+    const p=a[i],q=a[(i+1)%a.length],r=b[j],s=b[(j+1)%b.length];
+    if (on(p,q,r)||on(p,q,s)||on(r,s,p)||on(r,s,q)) return true;
+    if ((cross(p,q,r)>0)!==(cross(p,q,s)>0) && (cross(r,s,p)>0)!==(cross(r,s,q)>0)) return true;
   }
-  return reduced;
+  return false;
 }
 
 function collectSubpaths(el: Element, parentMatrix: Matrix, out: RawSubpath[]) {
   const tag = el.tagName.toLowerCase();
   if (['defs', 'clippath', 'mask', 'pattern', 'symbol', 'title', 'desc'].includes(tag)) return;
+  if (el.getAttribute('display') === 'none' || /(?:^|;)\s*display\s*:\s*none\b/i.test(el.getAttribute('style') ?? '')) return;
 
   const matrix = mulMatrix(parentMatrix, parseTransform(el.getAttribute('transform')));
+  const firstAdded = out.length;
 
   if (tag === 'path') {
     const d = el.getAttribute('d');
@@ -438,7 +446,14 @@ function collectSubpaths(el: Element, parentMatrix: Matrix, out: RawSubpath[]) {
     if (pts.length >= 2) {
       out.push({ closed: false, points: pts.map((p) => applyMatrix(matrix, p)) });
     }
+  } else if (tag === 'line') {
+    const pts = [{x:Number(el.getAttribute('x1') ?? 0),y:Number(el.getAttribute('y1') ?? 0)},
+      {x:Number(el.getAttribute('x2') ?? 0),y:Number(el.getAttribute('y2') ?? 0)}];
+    out.push({closed:false,points:pts.map(p => applyMatrix(matrix,p))});
   } else if (tag === 'rect') {
+    if (Number(el.getAttribute('rx') ?? 0) > 0 || Number(el.getAttribute('ry') ?? 0) > 0) {
+      throw new Error('Yuvarlatılmış dikdörtgen henüz desteklenmiyor; çizgiye dönüştürün.');
+    }
     const x = Number(el.getAttribute('x') ?? 0);
     const y = Number(el.getAttribute('y') ?? 0);
     const w = Number(el.getAttribute('width') ?? 0);
@@ -469,6 +484,10 @@ function collectSubpaths(el: Element, parentMatrix: Matrix, out: RawSubpath[]) {
     }
   }
 
+  if (['path','polygon','polyline','line','rect','circle','ellipse'].includes(tag) && out.length === firstAdded) {
+    throw new Error('Bir SVG çizimi okunamadı; eksik veya desteklenmeyen ölçüleri kontrol edin.');
+  }
+  for (let index = firstAdded; index < out.length; index++) out[index].owner = el;
   for (const child of Array.from(el.children)) {
     collectSubpaths(child, matrix, out);
   }
@@ -478,7 +497,7 @@ export function scaleShapePreset(shape: ShapePreset, targetWidthMm: number): Sha
   if (!Number.isFinite(targetWidthMm) || targetWidthMm <= 0) {
     throw new Error('Hedef genişlik sıfırdan büyük olmalıdır.');
   }
-  const allPts = [shape.outer, ...shape.holes].flat();
+  const allPts = [shape.outer, ...shape.holes, ...(shape.extraComponents ?? []).flatMap(c => [c.outer,...c.holes])].flat();
   const xs = allPts.map((p) => p.x);
   const ys = allPts.map((p) => p.y);
   const minX = Math.min(...xs);
@@ -491,19 +510,21 @@ export function scaleShapePreset(shape: ShapePreset, targetWidthMm: number): Sha
   const scale = targetWidthMm / currentW;
   const mapRing = (ring: Point2D[]) =>
     ring.map((p) => ({
-      x: Number(((p.x - minX) * scale).toFixed(3)),
-      y: Number(((p.y - minY) * scale).toFixed(3)),
+      x: Number(((p.x - minX) * scale).toFixed(6)),
+      y: Number(((p.y - minY) * scale).toFixed(6)),
     }));
 
   const outer = mapRing(shape.outer);
   const holes = shape.holes.map(mapRing);
-  const newHeight = Number(((maxY - minY) * scale).toFixed(1));
+  const extraComponents = shape.extraComponents?.map(c => ({outer:mapRing(c.outer),holes:c.holes.map(mapRing)}));
+  const newHeight = Number(((maxY - minY) * scale).toFixed(6));
   return {
     ...shape,
     outer,
     holes,
-    widthMm: Number(targetWidthMm.toFixed(1)),
-    heightMm: Math.max(0.1, newHeight),
+    extraComponents,
+    widthMm: Number(targetWidthMm.toFixed(6)),
+    heightMm: newHeight,
   };
 }
 
@@ -518,6 +539,10 @@ export function importSvgShape(svgText: string, fileName = 'yuklenen-sekil.svg')
   if (parserError || !svgEl || svgEl.tagName.toLowerCase() !== 'svg') {
     throw new Error('Geçerli bir SVG dosyası okunamadı.');
   }
+  if (svgEl.querySelector('use, text, image, svg, clipPath, mask, style') ||
+      svgEl.querySelector('[clip-path], [mask]')) {
+    throw new Error('Bu SVG desteklenmeyen yazı, bağlantı, kırpma veya stil içeriyor; önce basit çizgilere dönüştürün.');
+  }
 
   const rawSubpaths: RawSubpath[] = [];
   collectSubpaths(svgEl, IDENTITY, rawSubpaths);
@@ -525,7 +550,7 @@ export function importSvgShape(svgText: string, fileName = 'yuklenen-sekil.svg')
     throw new Error('SVG içinde desteklenen çizim öğesi (path, polygon, polyline, rect, circle) bulunamadı.');
   }
 
-  const closedRings: Point2D[][] = [];
+  const closedRings: {points: Point2D[]; owner?: Element}[] = [];
   const openPaths: Point2D[][] = [];
 
   for (const sp of rawSubpaths) {
@@ -537,7 +562,7 @@ export function importSvgShape(svgText: string, fileName = 'yuklenen-sekil.svg')
     if (treatClosed) {
       const ring = endsMatch && !sp.closed ? cleaned.slice(0, -1) : cleaned;
       if (ring.length >= 3 && Math.abs(signedArea(ring)) > 1e-6) {
-        closedRings.push(ring);
+        closedRings.push({points:ring, owner:sp.owner});
       }
     } else if (cleaned.length >= 2) {
       openPaths.push(cleaned);
@@ -546,13 +571,49 @@ export function importSvgShape(svgText: string, fileName = 'yuklenen-sekil.svg')
 
   let outer: Point2D[];
   let holes: Point2D[][] = [];
+  let extraComponents: ShapeComponent[] = [];
   let isOpen = false;
 
   if (closedRings.length > 0) {
-    const sorted = [...closedRings].sort((a, b) => Math.abs(signedArea(b)) - Math.abs(signedArea(a)));
-    outer = sorted[0];
-    holes = sorted.slice(1).filter((ring) => ring.some((pt) => pointInRing(pt, outer)));
+    if (openPaths.length) throw new Error('Açık ve kapalı çizgileri birlikte içeren SVG henüz desteklenmiyor.');
+    const groups = new Map<Element | undefined, Point2D[][]>();
+    for (const ring of closedRings) {
+      const list = groups.get(ring.owner) ?? [];
+      list.push(ring.points);
+      groups.set(ring.owner,list);
+    }
+    const components: ShapeComponent[] = [];
+    for (const [owner, rings] of groups) {
+      const sorted = [...rings].sort((a,b)=>Math.abs(signedArea(b))-Math.abs(signedArea(a)));
+      const rule = owner?.getAttribute('fill-rule') ?? owner?.getAttribute('style')?.match(/fill-rule\s*:\s*(evenodd|nonzero)/)?.[1];
+      const groupComponents: ShapeComponent[] = [];
+      for (const ring of sorted) {
+        const parent = groupComponents.find(c => ring.every(pt=>pointInRing(pt,c.outer)));
+        if (!parent) { groupComponents.push({outer:ring,holes:[]}); continue; }
+        if (parent.holes.some(h=>ring.some(pt=>pointInRing(pt,h)))) {
+          throw new Error('İç içe çok katmanlı SVG şekli henüz desteklenmiyor.');
+        }
+        if (rule !== 'evenodd' && Math.sign(signedArea(ring)) === Math.sign(signedArea(parent.outer))) {
+          throw new Error('İç içe çizgilerin dolgu yönü belirsiz; SVG dolgu kuralını düzenleyin.');
+        }
+        parent.holes.push(ring);
+      }
+      components.push(...groupComponents);
+    }
+    // Overlapping independent filled elements require boolean union before nesting.
+    // Refuse containment for now instead of treating another solid as a hole.
+    for (let i=0;i<components.length;i++) for (let j=0;j<i;j++) {
+      if (boundariesTouch(components[i].outer,components[j].outer) ||
+          components[i].outer.some(p=>pointInRing(p,components[j].outer)) ||
+          components[j].outer.some(p=>pointInRing(p,components[i].outer))) {
+        throw new Error('Birbiriyle örtüşen SVG şekillerini önce birleştirin.');
+      }
+    }
+    outer = components[0].outer;
+    holes = components[0].holes;
+    extraComponents = components.slice(1);
   } else if (openPaths.length > 0) {
+    if (openPaths.length > 1) throw new Error('Birden fazla açık çizgi henüz desteklenmiyor; çizgileri ayrı dosyalara ayırın.');
     isOpen = true;
     const pathLen = (pts: Point2D[]) =>
       pts.slice(1).reduce((acc, p, idx) => acc + Math.hypot(p.x - pts[idx].x, p.y - pts[idx].y), 0);
@@ -563,47 +624,72 @@ export function importSvgShape(svgText: string, fileName = 'yuklenen-sekil.svg')
   }
 
   const totalBudget = 1200;
-  const ringCount = 1 + holes.length;
+  const ringCount = 1 + holes.length + extraComponents.reduce((n,c)=>n+1+c.holes.length,0);
   const perRingBudget = Math.max(24, Math.floor(totalBudget / ringCount));
-  outer = downsampleRing(outer, perRingBudget);
-  holes = holes.map((h) => downsampleRing(h, perRingBudget));
+  if ([outer, ...holes, ...extraComponents.flatMap(c=>[c.outer,...c.holes])].some(ring => ring.length > perRingBudget)) {
+    throw new Error('SVG çizgisi çok fazla nokta içeriyor; dosyayı sadeleştirip yeniden yükleyin.');
+  }
 
-  const allPts = [outer, ...holes].flat();
+  const allPts = [outer, ...holes, ...extraComponents.flatMap(c=>[c.outer,...c.holes])].flat();
   const minX = Math.min(...allPts.map((p) => p.x));
   const maxX = Math.max(...allPts.map((p) => p.x));
   const minY = Math.min(...allPts.map((p) => p.y));
   const maxY = Math.max(...allPts.map((p) => p.y));
-  const rawW = Math.max(1e-6, maxX - minX);
+  const rawW = maxX - minX;
   const rawH = maxY - minY;
 
-  // Fiziksel mm/cm/in birimi varsa koru; birimsizse 80 mm genişliğe ölçekle
+  // Preserve the SVG viewport's physical dimensions rather than clamping.
   const widthAttr = parseLengthWithUnit(svgEl.getAttribute('width'));
+  const heightAttr = parseLengthWithUnit(svgEl.getAttribute('height'));
   const viewBoxParts = (svgEl.getAttribute('viewBox') ?? '')
     .trim()
     .split(/[\s,]+/)
     .map(Number);
-  const hasValidViewBox = viewBoxParts.length === 4 && viewBoxParts.every(Number.isFinite) && viewBoxParts[2] > 0;
+  const hasValidViewBox = viewBoxParts.length === 4 && viewBoxParts.every(Number.isFinite) && viewBoxParts[2] > 0 && viewBoxParts[3] > 0;
+  if (svgEl.hasAttribute('viewBox') && !hasValidViewBox) throw new Error('SVG viewBox ölçüsü geçersiz.');
   const physicalW = widthAttr ? toMm(widthAttr) : null;
-
-  let targetWidthMm = 80;
-  if (physicalW && hasValidViewBox) {
-    targetWidthMm = (rawW / viewBoxParts[2]) * physicalW;
-  } else if (physicalW) {
-    targetWidthMm = physicalW;
+  const physicalH = heightAttr ? toMm(heightAttr) : null;
+  const aspect = svgEl.getAttribute('preserveAspectRatio')?.trim() ?? 'xMidYMid meet';
+  if (/\bslice\b/i.test(aspect)) throw new Error('SVG slice kırpması henüz desteklenmiyor.');
+  let sx: number, sy: number;
+  let importWarning: string | undefined;
+  if (hasValidViewBox && (physicalW || physicalH)) {
+    sx = physicalW ? physicalW / viewBoxParts[2] : physicalH! / viewBoxParts[3];
+    sy = physicalH ? physicalH / viewBoxParts[3] : sx;
+    if (!/^none(?:\s|$)/i.test(aspect)) sx = sy = Math.min(sx, sy);
+  } else if (!hasValidViewBox && (physicalW || physicalH)) {
+    sx = sy = 25.4 / 96;
+  } else {
+    if (rawW <= 1e-6) throw new Error('Fiziksel ölçüsü olmayan dikey çizginin ölçeği belirlenemedi.');
+    sx = sy = 80 / rawW;
+    importWarning = 'SVG fiziksel ölçü içermiyor; genişlik geçici olarak 80 mm kabul edildi. Ölçüyü kontrol edin.';
   }
+  if (svgEl.querySelector('circle, ellipse') || Array.from(svgEl.querySelectorAll('path'))
+      .some(el => /[cCsSqQtTaA]/.test(el.getAttribute('d') ?? ''))) {
+    importWarning = [importWarning, 'SVG eğrileri yaklaşık çizgilerle temsil edilir; kesim öncesi ölçüyü kontrol edin.'].filter(Boolean).join(' ');
+  }
+  const mapToMm = (ring: Point2D[]) => ring.map(p => ({
+    x:Number(((p.x-minX)*sx).toFixed(6)), y:Number(((p.y-minY)*sy).toFixed(6)),
+  }));
+  outer = mapToMm(outer);
+  holes = holes.map(mapToMm);
+  extraComponents = extraComponents.map(c=>({outer:mapToMm(c.outer),holes:c.holes.map(mapToMm)}));
 
   const baseName = fileName.replace(/\.svg$/i, '').trim() || 'Yüklenen Şekil';
   const baseShape: ShapePreset = {
     id: 'custom-svg',
     name: baseName,
     description: isOpen ? 'Yüklenen açık SVG çizgisi' : holes.length > 0 ? 'Yüklenen iç boşluklu SVG' : 'Yüklenen SVG şekli',
-    hasHoles: holes.length > 0,
+    hasHoles: holes.length > 0 || extraComponents.some(c=>c.holes.length>0),
     isOpen,
+    importWarning,
     outer,
     holes,
-    widthMm: Number(rawW.toFixed(1)),
-    heightMm: Number(rawH.toFixed(1)),
+    extraComponents,
+    widthMm: Number((rawW*sx).toFixed(6)),
+    heightMm: Number((rawH*sy).toFixed(6)),
   };
 
-  return scaleShapePreset(baseShape, Math.max(10, Math.min(300, Number(targetWidthMm.toFixed(1)))));
+  return baseShape;
 }
+

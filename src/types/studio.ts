@@ -6,17 +6,20 @@ export interface Point2D {
   x: number;
   y: number;
 }
+export interface ShapeComponent { outer: Point2D[]; holes: Point2D[][] }
 
 export interface ShapePreset {
   id: string;
   name: string;
   description: string;
   hasHoles: boolean;
+  importWarning?: string;
   isOpen?: boolean;
   /** Dış sınır noktaları (mm) */
   outer: Point2D[];
   /** İç boşluk halkaları (mm) */
   holes: Point2D[][];
+  extraComponents?: ShapeComponent[];
   widthMm: number;
   heightMm: number;
 }
@@ -88,6 +91,7 @@ export interface PlacementResult {
     stone: { requiredGap: number; violations: number };
     hole: { requiredGap: number; violations: number };
   };
+  boundary?: {stoneViolations:number;holeViolations:number};
   warningMessage?: string;
 }
 
@@ -106,4 +110,5 @@ export interface PlacementWorkerResponse {
   result?: PlacementResult;
   error?: string;
 }
+
 

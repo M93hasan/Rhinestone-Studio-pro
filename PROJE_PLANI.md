@@ -55,3 +55,6 @@ Bir şeklin içinde seçilen farklı boy taşları, çaplarını değiştirmeden
   - PR #9 (`antigravity/izgara-balpetegi` → PR #8): `Düzenli Izgara` ve `Bal Peteği` motoru (`engine/grid-placement.mjs`) + arayüzü (`20/20` Vitest, `23/23` Node, Chromium preview doğrulandı).
   - PR #10 (`antigravity/cloudflare-admin-lisans` → PR #9): Cloudflare Workers + D1 kullanıcı/lisans API'si (`wrangler.jsonc`, `migrations/0001_licenses.sql`, `worker/`), yeni kullanıcılar için 5 indirme hakkı, süreli/süresiz lisans yönetimi ve Türkçe Admin Paneli (`27/27` Vitest, `23/23` Node, `wrangler deploy --dry-run`, Chromium preview doğrulandı).
 - Sonraki adım: Codex incelemesi sonrasında PR zincirinin (`#3 → #4 → #6 → #8 → #9 → #10`) sırayla `main` dalına birleştirilmesi ve D1 veritabanı oluşturulup `wrangler secret put ADMIN_API_TOKEN` sonrası canlıya alınması.
+
+
+- Birleşik inceleme: SVG birimleri, ayrı şekiller ve taş/delik sınır kontrolleri düzeltildi. Lisans prototipinde e-posta doğrulaması ve sunucu tarafında zorunlu çıktı üretilmesi henüz yoktur; kota güçlü erişim güvencesi sağlamaz.

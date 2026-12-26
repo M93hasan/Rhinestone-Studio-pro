@@ -9,6 +9,7 @@ interface LeftSidebarProps {
   onSelectShape: (shapeId: string) => void;
   onUploadSvgFile: (file: File) => void;
   svgImportError: string | null;
+  svgImportWarning: string | null;
   customShapeWidthMm: number | null;
   onChangeCustomShapeWidth: (widthMm: number) => void;
   stoneCatalog: StoneSizeSpec[];
@@ -25,6 +26,7 @@ export function LeftSidebar({
   onSelectShape,
   onUploadSvgFile,
   svgImportError,
+  svgImportWarning,
   customShapeWidthMm,
   onChangeCustomShapeWidth,
   stoneCatalog,
@@ -83,6 +85,11 @@ export function LeftSidebar({
             {svgImportError}
           </p>
         )}
+        {svgImportWarning && (
+          <p className="mb-2.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs text-amber-900">
+            {svgImportWarning}
+          </p>
+        )}
 
         <div className="grid grid-cols-1 gap-2">
           {shapes.map((shape) => {
@@ -126,7 +133,7 @@ export function LeftSidebar({
           })}
         </div>
 
-        {selectedShapeId === 'custom-svg' && customShapeWidthMm !== null && (
+        {selectedShapeId === 'custom-svg' && customShapeWidthMm !== null && customShapeWidthMm > 0 && (
           <div className="mt-2.5 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] p-2.5">
             <div className="mb-1 flex items-center justify-between gap-2">
               <label htmlFor="custom-svg-width" className="text-xs font-medium text-[var(--studio-ink)]">
@@ -140,9 +147,9 @@ export function LeftSidebar({
               <input
                 id="custom-svg-width"
                 type="range"
-                min={20}
-                max={250}
-                step={1}
+                min={0.01}
+                max={Math.max(500, customShapeWidthMm)}
+                step={0.01}
                 value={customShapeWidthMm}
                 onChange={(e) => onChangeCustomShapeWidth(Number(e.target.value))}
                 className="w-full"
@@ -150,14 +157,13 @@ export function LeftSidebar({
               <input
                 type="number"
                 aria-label="Yüklenen şekil genişliği sayısal değer (mm)"
-                min={10}
-                max={300}
-                step={1}
+                min={0.01}
+                step={0.01}
                 value={customShapeWidthMm}
                 onChange={(e) => {
                   const val = Number(e.target.value);
-                  if (Number.isFinite(val) && val >= 10) {
-                    onChangeCustomShapeWidth(Math.min(300, val));
+                  if (Number.isFinite(val) && val >= 0.01) {
+                    onChangeCustomShapeWidth(val);
                   }
                 }}
                 className="font-mono-num w-16 rounded-lg border border-[var(--studio-border)] bg-white px-2 py-1 text-right text-xs text-[var(--studio-ink)]"
@@ -305,4 +311,5 @@ export function LeftSidebar({
     </aside>
   );
 }
+
 

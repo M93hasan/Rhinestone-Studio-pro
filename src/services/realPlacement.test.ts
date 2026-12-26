@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { placeStones } from '../../engine/placement.mjs';
 import { SHAPE_PRESETS, STONE_SIZE_CATALOG } from '../data/presets';
 import { calculatePlacement } from './realPlacement';
+import { importSvgShape } from './svgImport';
 import type { PlacementSettings } from '../types/studio';
 
 const settings: PlacementSettings = {
@@ -9,6 +10,16 @@ const settings: PlacementSettings = {
   gap: 0.4, edgeGap: 0.8, gapBasis: 'hole', step: 1.5, seed: 1,
 };
 describe('Gerçek motor bağlantısı', () => {
+  it('ayrı SVG parçalarının her ikisine de yerleşim yapar', () => {
+    const shape=importSvgShape('<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100"><rect width="20" height="20"/><rect x="60" width="20" height="20"/></svg>');
+    const sizes=STONE_SIZE_CATALOG.filter(s=>s.id==='ss10');
+    for (const layoutMode of ['natural-mixed','grid','honeycomb','line'] as const) {
+      const result=calculatePlacement(shape,sizes,{...settings,layoutMode});
+      expect(result.stones.some(s=>s.x<20)).toBe(true);
+      expect(result.stones.some(s=>s.x>60)).toBe(true);
+      expect(result.clearance?.hole.violations).toBe(0);
+    }
+  });
   it('delikli şekil için motorun taşlarını ve taş boyu sayılarını aktarır', () => {
     const shape = SHAPE_PRESETS.find(s => s.id === 'ring')!;
     const sizes = STONE_SIZE_CATALOG.filter(s => settings.selectedSizeIds.includes(s.id));
@@ -66,3 +77,4 @@ describe('Gerçek motor bağlantısı', () => {
     expect(hexResult.clearance?.stone.violations).toBe(0);
   });
 });
+

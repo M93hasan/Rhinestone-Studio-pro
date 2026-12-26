@@ -275,7 +275,7 @@ export async function registerTrialUser(
     .bind(email)
     .first<LicenseJoinedRow>();
   if (existing) {
-    return evaluateLicense(existing, now);
+    throw new Error('Bu e-posta zaten kayıtlı. Lisans anahtarınız için yöneticiye başvurun.');
   }
 
   return createUserAndLicense(
@@ -491,3 +491,4 @@ export async function consumeLicenseDownload(
   if (!updated) throw new Error('Lisans güncellenemedi.');
   return { allowed: true, license: updated };
 }
+
