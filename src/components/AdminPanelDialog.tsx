@@ -17,7 +17,6 @@ import {
   X,
 } from 'lucide-react';
 import type { BackendMode, EvaluatedLicense, LicenseType } from '../types/license';
-import { GoogleSignIn } from './GoogleSignIn';
 import {
   STARTER_DOWNLOAD_LIMIT,
   createAdminUserLicense,
@@ -59,7 +58,6 @@ export function AdminPanelDialog({
   const [adminAccount, setAdminAccount] = useState('');
   const [adminToken, setAdminToken] = useState('');
   const [authenticatedAccount, setAuthenticatedAccount] = useState<string | null>(null);
-  const [googleAdmin, setGoogleAdmin] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
@@ -92,31 +90,16 @@ export function AdminPanelDialog({
     }
   }, [open]);
 
-  const acceptGoogleAdmin = useCallback(async () => {
-    const response = await fetch('/api/auth/me');
-    const session = await response.json() as { isAdmin?: boolean; license?: EvaluatedLicense };
-    if (!response.ok || !session.isAdmin || !session.license) throw new Error('Bu Google hesabının yönetici yetkisi yok.');
-    setAdminToken('');
-    setGoogleAdmin(true);
-    setAuthenticatedAccount(session.license.fullName);
-    setLoginError(null);
-    await onRefreshActiveLicense();
-  }, [onRefreshActiveLicense]);
-
   useEffect(() => {
     if (!open || backendMode !== 'cloudflare') return;
     let cancelled = false;
     void (async () => {
       try {
-        const response = await fetch('/api/auth/me');
+        const response = await fetch('/api/admin/me');
         if (!response.ok) return;
-        const session = await response.json() as { isAdmin?: boolean; license?: EvaluatedLicense };
-        if (!cancelled && session.isAdmin && session.license) {
-          setGoogleAdmin(true);
-          setAdminToken('');
-          setAuthenticatedAccount(session.license.fullName);
-        }
-      } catch { /* Oturum henüz açılmamış olabilir. */ }
+        const data = await response.json() as { account?: string };
+        if (!cancelled && data.account) setAuthenticatedAccount(data.account);
+      } catch { /* Oturum açılmamış olabilir. */ }
     })();
     return () => { cancelled = true; };
   }, [open, backendMode]);
@@ -147,7 +130,7 @@ export function AdminPanelDialog({
     setLoginLoading(true);
     try {
       const session = await loginAdmin(backendMode, adminAccount, adminToken);
-      setGoogleAdmin(false);
+      if (backendMode === 'cloudflare') setAdminToken('');
       setAuthenticatedAccount(session.account);
       setError(null);
     } catch (err) {
@@ -157,9 +140,11 @@ export function AdminPanelDialog({
     }
   };
 
-  const handleAdminLogout = () => {
-    if (googleAdmin) void fetch('/api/auth/logout', { method: 'POST' }).then(() => onRefreshActiveLicense());
-    setGoogleAdmin(false);
+  const handleAdminLogout = async () => {
+    if (backendMode === 'cloudflare') {
+      try { const response = await fetch('/api/admin/logout', { method: 'POST' }); if (!response.ok) throw new Error('Çıkış yapılamadı.'); }
+      catch { setError('Çıkış yapılamadı. Lütfen yeniden deneyin.'); return; }
+    }
     setAuthenticatedAccount(null);
     setAdminToken('');
     setLicenses([]);
@@ -285,7 +270,7 @@ export function AdminPanelDialog({
                 Admin Girişi
               </h2>
               <p className="text-xs text-[var(--studio-muted)]">
-                Yönetici Google hesabınızla veya yönetici şifrenizle giriş yapın
+                Belirlediğiniz yönetici e-postası ve şifrenizle giriş yapın
               </p>
             </div>
           </div>
@@ -298,8 +283,6 @@ export function AdminPanelDialog({
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
-
-        {backendMode === 'cloudflare' && <div className="px-5 pt-4 text-sm"><GoogleSignIn onSignedIn={acceptGoogleAdmin} /></div>}
 
         <form onSubmit={handleAdminLogin} className="flex flex-col gap-3.5 p-5 text-sm">
           {import.meta.env.DEV && (
@@ -342,11 +325,11 @@ export function AdminPanelDialog({
               <User className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[var(--studio-muted)]" aria-hidden="true" />
               <input
                 id="admin-login-account"
-                type="text"
+                type="email"
                 autoComplete="username"
                 value={adminAccount}
                 onChange={(e) => setAdminAccount(e.target.value)}
-                placeholder="Örn. admin veya yonetici@alanadi.com"
+                placeholder="Yönetici e-posta adresi"
                 className="w-full rounded-xl border border-[var(--studio-border)] bg-white py-2 pl-9 pr-3 text-sm focus:border-[var(--studio-teal)] focus:outline-none"
                 required
               />
@@ -365,7 +348,7 @@ export function AdminPanelDialog({
                 autoComplete="current-password"
                 value={adminToken}
                 onChange={(e) => setAdminToken(e.target.value)}
-                placeholder="ADMIN_API_TOKEN şifrenizi girin"
+                placeholder="Yönetici şifrenizi girin"
                 className="w-full rounded-xl border border-[var(--studio-border)] bg-white py-2 pl-9 pr-3 text-sm focus:border-[var(--studio-teal)] focus:outline-none"
                 required
               />
@@ -428,7 +411,7 @@ export function AdminPanelDialog({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={handleAdminLogout}
+            onClick={() => void handleAdminLogout()}
             className="inline-flex items-center gap-1 rounded-lg border border-[var(--studio-border)] bg-white px-2.5 py-1.5 text-xs font-medium text-[var(--studio-ink)] hover:bg-[var(--studio-surface-subtle)]"
           >
             <LogOut className="h-3.5 w-3.5" aria-hidden="true" />

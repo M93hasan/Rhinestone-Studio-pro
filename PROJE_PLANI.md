@@ -49,9 +49,11 @@ Bir şeklin içinde seçilen farklı boy taşları, çaplarını değiştirmeden
 ## Durum
 - Motor, arayüz, SVG giriş/çıkış, ızgara, bal peteği ve yönetim prototipi birleşik PR #11 üzerinden main dalına alındı ve Cloudflare Workers üzerinde yayınlandı.
 - Eski PR'ların kodları birleşik sürüme dahil edildi; eski PR kayıtları kapatıldı.
-- Google hesabıyla giriş, hesap başına beş indirme ve yönetici hesabı ile lisans yönetimi yayınlandı; D1 oturum tabloları ve Worker ayarları oluşturuldu. Canlı denemede Google `no registered origin` hatası verdi: OAuth istemcisine uygulamanın HTTPS kaynağı eklenmeden giriş ve indirme çalışmaz.
+- Google hesabıyla giriş, hesap başına beş indirme ve lisans yönetimi yayınlandı; D1 oturum tabloları ve Worker ayarları oluşturuldu. Canlı denemede Google `no registered origin` hatası verdi: OAuth istemcisine uygulamanın HTTPS kaynağı eklenmeden giriş ve indirme çalışmaz.
 - SVG sunucuda üretilir; önizleme koordinatları tarayıcıda da bulunduğundan kota mutlak kopyalama engeli değildir.
 - Gerçek lazer ölçüsü, doğal karışık dizimin referansla görsel kalitesi ve sınır takibi geliştirmesi tamamlanmayı bekliyor.
 
 
 - Normal kullanıcılar için e-posta ve şifreyle kayıt/giriş ile Google girişi desteklenir. E-posta doğrulama ve şifre sıfırlama beklemektedir; kullanıcı şifre oturumları yönetici yetkisi vermez.
+
+- Yönetici girişi /admin adresinde ayrı e-posta ve şifre oturumu kullanır; ADMIN_EMAIL ve ADMIN_PASSWORD Worker ayarları gerekir. Normal kullanıcı oturumları yönetici yetkisi vermez.

@@ -54,7 +54,7 @@ describe('Yönetim Paneli ve 5 İndirme Hakkı Akışı', () => {
       expect(screen.getByRole('heading', { name: 'Admin Girişi' })).toBeInTheDocument();
       expect(screen.queryByLabelText('Ad Soyad')).not.toBeInTheDocument();
 
-      await user.type(screen.getByLabelText('Yönetici Hesabı'), 'hasan-admin');
+      await user.type(screen.getByLabelText('Yönetici Hesabı'), 'admin@example.test');
       await user.type(screen.getByLabelText('Yönetici Şifresi'), 'gizli-admin-123');
       await user.click(screen.getByRole('button', { name: 'Giriş Yap' }));
 
@@ -92,4 +92,5 @@ describe('Yönetim Paneli ve 5 İndirme Hakkı Akışı', () => {
     }
   }, 15000);
 });
+
 

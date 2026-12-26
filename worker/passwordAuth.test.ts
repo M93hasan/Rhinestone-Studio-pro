@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { getSession } from './googleAuth';
-import { passwordLogin, passwordRegister } from './passwordAuth';
+import { limitAdminLogin, passwordLogin, passwordRegister } from './passwordAuth';
 
 function database() {
   const raw = new DatabaseSync(':memory:');
@@ -30,6 +30,13 @@ describe('E-posta ve şifre oturumu', () => {
     await expect(passwordLogin(db, {email:'test@example.test',password:'yanlis-uzun-sifre'}, 'test-ip')).rejects.toThrow(/hatalı/);
     raw.close();
   }, 30000);
+  it('aynı ağdan çok sayıda yönetici giriş denemesini durdurur', async () => {
+    const {raw, db} = database();
+    for (let i=0; i<10; i++) await limitAdminLogin(db, 'example-ip');
+    await expect(limitAdminLogin(db, 'example-ip')).rejects.toThrow(/Çok fazla/);
+    await expect(limitAdminLogin(db, 'other-ip')).resolves.toBeUndefined();
+    raw.close();
+  });
   it('yönetici adresiyle şifre hesabı oluşturmaz', async () => {
     const {raw, db} = database();
     await expect(passwordRegister(db, {email:'owner@example.test',password:'ornek-uzun-sifre-123'}, 'owner@example.test', 'test-ip')).rejects.toThrow();
