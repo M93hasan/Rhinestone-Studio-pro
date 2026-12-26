@@ -48,3 +48,19 @@ test('shifted grid fills more gaps without moving previously placed stones', () 
     assert(Math.hypot(a.x-b.x,a.y-b.y) >= (a.stoneDiameter+b.stoneDiameter)/2+settings.gap-1e-8);
   }
 });
+
+test('rejects invalid self crossing, touching and overlapping boundaries', () => {
+  const bow = [{x:0,y:0},{x:20,y:20},{x:0,y:20},{x:20,y:0}];
+  assert.throws(() => placeStones({...config, outer:bow, holes:[]}));
+  assert.throws(() => placeStones({...config, holes:[rectangle(18,8,22,12)]}));
+  assert.throws(() => placeStones({...config, holes:[rectangle(4,4,10,10),rectangle(8,8,12,12)]}));
+  assert.throws(() => placeStones({...config, holes:[rectangle(4,4,15,15),rectangle(6,6,8,8)]}));
+  assert.throws(() => placeStones({...config, holes:[rectangle(30,30,35,35)]}));
+});
+
+test('accepts explicitly closed polygon rings without changing the inputs', () => {
+  const outer = [...config.outer, {...config.outer[0]}];
+  const holes = config.holes.map(r => [...r, {...r[0]}]);
+  assert.deepEqual(placeStones({...config, outer, holes}), placeStones(config));
+  assert.equal(outer.length, 5);
+});
