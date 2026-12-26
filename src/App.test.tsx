@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -117,8 +117,16 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
 
       const exportBtn = screen.getByRole('button', { name: 'SVG İndir' });
       await waitFor(() => {
-        expect(exportBtn).toHaveAttribute('aria-disabled', 'false');
+        expect(exportBtn).toHaveAttribute('aria-disabled', 'true');
       });
+      await waitFor(() => expect(screen.getByText(/aralığı ihlallerini giderin/i)).toBeInTheDocument());
+      await user.click(exportBtn);
+      expect(createMock).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('radio', { name: /Delik çapı/i }));
+      await waitFor(() => expect(exportBtn).toHaveAttribute('aria-disabled', 'false'));
+      fireEvent.change(screen.getByLabelText('Taşlar arası boşluk sayısal değer (mm)'), {target:{value:'0.9'}});
+      expect(exportBtn).toHaveAttribute('aria-disabled','true');
+      await waitFor(() => expect(exportBtn).toHaveAttribute('aria-disabled', 'false'));
 
       const svgContent =
         '<svg xmlns="http://www.w3.org/2000/svg" width="50mm" height="50mm" viewBox="0 0 50 50"><rect x="0" y="0" width="50" height="50" /></svg>';
@@ -129,6 +137,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
       await waitFor(() => {
         expect(screen.getByRole('img', { name: /kare-rozet şekli içinde [1-9]/i })).toBeInTheDocument();
         expect(screen.getByLabelText('Yüklenen şekil genişliği (mm)')).toBeInTheDocument();
+        expect(exportBtn).toHaveAttribute('aria-disabled', 'false');
       });
 
       await user.click(exportBtn);
@@ -142,4 +151,5 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     }
   });
 });
+
 

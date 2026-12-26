@@ -47,10 +47,12 @@ Bir şeklin içinde seçilen farklı boy taşları, çaplarını değiştirmeden
 - Doğal karışık dizimin görsel kabul ölçütleri, referans örneklerle karşılaştırma ve `Sınır Takibi` (`contour`) modu açık kalmıştır.
 
 ## Durum
-- Tüm işler PR zincirinde hazırlandı (`main` dalına henüz birleştirilmedi):
+- İlk uygulama ve SVG doğrulama düzeltmeleri birleşik sürümde hazırlandı:
   - PR #3 (`codex/motor-arayuz-entegrasyonu` → `main`): Kalıcı Web Worker + gerçek motor arayüz bağlantısı (Chromium dev ve preview doğrulandı).
   - PR #4 (`codex/tas-delik-kontrolu` → PR #3): Taş ve delik aralığı ihlal göstergesi (Chromium preview doğrulandı).
   - PR #6 (`codex/cizgi-arayuz-entegrasyonu` → PR #4): Çizgi takipli yerleştirme motoru ve arayüzü (Chromium preview doğrulandı).
   - PR #8 (`antigravity/svg-ice-disa-aktar` → PR #6): SVG şekil içe aktarma + PR #7 `svg-export` kesim çıktısı entegrasyonu (`18/18` Vitest, `19/19` Node, Chromium preview doğrulandı).
   - PR #9 (`antigravity/izgara-balpetegi` → PR #8): `Düzenli Izgara` ve `Bal Peteği` motoru (`engine/grid-placement.mjs`) + arayüzü (`20/20` Vitest, `23/23` Node, Chromium preview doğrulandı).
-- Sonraki adım: Codex incelemesi sonrasında PR zincirinin (`#3 → #4 → #6 → #8 → #9`) sırayla `main` dalına birleştirilmesi (veya birleşik tek PR hazırlanması).
+- SVG'de ayrı kapalı şekiller korunur; desteklenmeyen örtüşme ve karışık yol durumları sessizce değiştirilmek yerine açık hata verir. Taş/delik aralıkları indirmeden önce kontrol edilir.
+- Üretim öncesinde fiziksel lazer ölçüsü ve elle dizilmiş referansla görsel kalite doğrulanmalıdır. Kullanıcı hesapları, yönetici paneli ve kota sistemi bu statik sürümde yoktur.
+

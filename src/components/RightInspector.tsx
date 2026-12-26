@@ -262,8 +262,11 @@ export function RightInspector({
           <p className="text-xs text-[var(--studio-ink)]">
             Delik aralığı ihlali: <strong>{result.clearance.hole.violations}</strong> çift
           </p>
+          {result.boundary && <p className="text-xs text-[var(--studio-ink)]">
+            Kenar ihlali: <strong>{result.boundary.stoneViolations}</strong> taş, <strong>{result.boundary.holeViolations}</strong> delik
+          </p>}
           <p className="mt-2 text-[11px] text-[var(--studio-muted)]">
-            Bu kontrol şekil kenarlarını veya makine toleranslarını doğrulamaz.
+            {result.boundary ? 'Makine toleransları bu kontrolde değerlendirilmez.' : 'Çizgi modunda kenar kontrolü uygulanmaz; makine toleransları değerlendirilmez.'}
           </p>
         </section>
       )}
@@ -340,4 +343,5 @@ export function RightInspector({
     </aside>
   );
 }
+
 

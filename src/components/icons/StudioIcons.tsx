@@ -144,8 +144,9 @@ export function ShapeThumbnail({
   shape: ShapePreset;
   className?: string;
 }) {
-  const xs = shape.outer.map((p) => p.x);
-  const ys = shape.outer.map((p) => p.y);
+  const allOuter = [shape.outer, ...(shape.extraComponents ?? []).map(c=>c.outer)].flat();
+  const xs = allOuter.map((p) => p.x);
+  const ys = allOuter.map((p) => p.y);
   const minX = Math.min(...xs);
   const maxX = Math.max(...xs);
   const minY = Math.min(...ys);
@@ -155,7 +156,8 @@ export function ShapeThumbnail({
   const toPath = (ring: { x: number; y: number }[], open = false) =>
     ring.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p.x} ${p.y}`).join(' ') + (open ? '' : ' Z');
 
-  const d = [toPath(shape.outer, shape.isOpen), ...shape.holes.map(hole => toPath(hole))].join(' ');
+  const d = [toPath(shape.outer, shape.isOpen), ...shape.holes.map(hole => toPath(hole)),
+    ...(shape.extraComponents ?? []).flatMap(c=>[toPath(c.outer),...c.holes.map(hole=>toPath(hole))])].join(' ');
 
   return (
     <svg
@@ -175,4 +177,5 @@ export function ShapeThumbnail({
     </svg>
   );
 }
+
 

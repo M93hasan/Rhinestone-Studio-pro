@@ -41,6 +41,7 @@ export function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState<string>('');
   const [runCounter, setRunCounter] = useState<number>(0);
+  const completedKey = useRef<string | null>(null);
 
   const adapterRef = useRef<PlacementAdapter | null>(null);
   if (!adapterRef.current) {
@@ -67,6 +68,7 @@ export function App() {
     () => STONE_SIZE_CATALOG.filter((s) => settings.selectedSizeIds.includes(s.id)),
     [settings.selectedSizeIds],
   );
+  const requestKey = JSON.stringify([activeShape, settings, runCounter]);
 
   useEffect(() => {
     let cancelled = false;
@@ -77,6 +79,7 @@ export function App() {
       ?.runPreview(activeShape, selectedSizes, settings)
       .then((nextResult) => {
         if (cancelled) return;
+        completedKey.current = requestKey;
         setResult(nextResult);
         setStatus('ready');
       })
@@ -90,7 +93,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [activeShape, selectedSizes, settings, runCounter]);
+  }, [activeShape, selectedSizes, settings, runCounter, requestKey]);
 
   const handleSelectShape = useCallback(
     (shapeId: string) => {
@@ -197,10 +200,19 @@ export function App() {
     setAnnouncement('Yeni yerleşim varyasyonu üretildi.');
   }, []);
 
-  const canExportSvg = Boolean(result && result.totalStones > 0 && status === 'ready');
+  const exportReason = status !== 'ready' || !result || completedKey.current !== requestKey
+    ? 'Güncel yerleşimin tamamlanmasını bekleyin.'
+    : result.totalStones === 0
+      ? 'Önce en az bir taş yerleştirin.'
+      : !result.clearance || result.clearance.stone.violations > 0 || result.clearance.hole.violations > 0
+        ? 'İndirmek için taş ve delik aralığı ihlallerini giderin.'
+        : settings.layoutMode !== 'line' && (!result.boundary || result.boundary.stoneViolations > 0 || result.boundary.holeViolations > 0)
+          ? 'İndirmek için taş ve delik sınır ihlallerini giderin.'
+          : null;
+  const canExportSvg = exportReason === null;
 
   const handleExportSvg = useCallback(() => {
-    if (!result || result.totalStones === 0) return;
+    if (!canExportSvg || !result) return;
     try {
       const exported = buildCutSvgExport(result.stones, activeShape.name, 1);
       const blob = new Blob([exported.svgText], { type: 'image/svg+xml;charset=utf-8' });
@@ -211,12 +223,13 @@ export function App() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
+      const revoke = URL.revokeObjectURL.bind(URL);
+      window.setTimeout(() => revoke(url), 1000);
       setAnnouncement(`Kesim SVG indirildi: ${exported.filename} (${exported.holeCount} delik).`);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'SVG dosyası oluşturulamadı.');
     }
-  }, [result, activeShape.name]);
+  }, [result, activeShape.name, canExportSvg]);
 
   return (
     <div className="studio-shell">
@@ -234,6 +247,7 @@ export function App() {
         onFitView={handleFitView}
         onRerun={handleRerun}
         canExportSvg={canExportSvg}
+        exportReason={exportReason}
         onExportSvg={handleExportSvg}
         status={status}
         announcement={announcement}
@@ -246,6 +260,7 @@ export function App() {
           onSelectShape={handleSelectShape}
           onUploadSvgFile={handleUploadSvgFile}
           svgImportError={svgImportError}
+          svgImportWarning={settings.shapeId === 'custom-svg' ? customShape?.importWarning ?? null : null}
           customShapeWidthMm={customShape ? customShape.widthMm : null}
           onChangeCustomShapeWidth={handleChangeCustomShapeWidth}
           stoneCatalog={STONE_SIZE_CATALOG}
@@ -282,3 +297,4 @@ export function App() {
 }
 
 export default App;
+
