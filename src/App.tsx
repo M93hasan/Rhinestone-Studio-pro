@@ -394,7 +394,7 @@ export function App() {
         canExportSvg={canExportSvg}
         exportReason={exportReason}
         onExportSvg={() => void handleExportSvg()}
-        licenseLabel={activeLicense ? formatLicenseBadge(activeLicense) : 'Giriş Yap'}
+        licenseLabel={activeLicense ? formatLicenseBadge(activeLicense) : 'Hesap'}
         licenseActive={Boolean(activeLicense?.canDownload)}
         onOpenLicenseDialog={() => setLicenseDialogOpen(true)}
         status={status}

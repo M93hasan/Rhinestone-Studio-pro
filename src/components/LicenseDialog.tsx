@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { GoogleSignIn } from './GoogleSignIn';
 import { PasswordSignIn } from './PasswordSignIn';
 import { CheckCircle2, KeyRound, UserPlus, X } from 'lucide-react';
 import type { BackendMode, EvaluatedLicense } from '../types/license';
@@ -106,7 +105,7 @@ export function LicenseDialog({
         <div className="flex items-center gap-2">
           <KeyRound className="h-4 w-4 text-[var(--studio-accent)]" aria-hidden="true" />
           <h2 id="license-dialog-title" className="text-base font-semibold">
-            Giriş Yap
+            Hesap
           </h2>
         </div>
         <button
@@ -176,7 +175,7 @@ export function LicenseDialog({
 
         {backendMode === 'cloudflare' ? (
           activeLicense ? <button type="button" onClick={() => void onSignedOut()} className="rounded-lg border px-3 py-2">Google hesabından çıkış yap</button>
-            : <div className="space-y-4"><GoogleSignIn onSignedIn={onSignedIn} /><PasswordSignIn onSignedIn={onSignedIn} /></div>
+            : <PasswordSignIn onSignedIn={onSignedIn} />
         ) : <>
         <form onSubmit={handleActivate} className="space-y-2 rounded-xl border border-[var(--studio-border)] p-3.5">
           <label htmlFor="license-key-input" className="block text-xs font-semibold text-[var(--studio-ink)]">
