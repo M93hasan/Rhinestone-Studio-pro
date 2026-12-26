@@ -24,7 +24,7 @@ function edgeDistance(p, ring) {
 }
 
 /** Experimental greedy placement. gapBasis must be explicitly selected. */
-export function placeStones({ outer, holes = [], sizes, gap, edgeGap = 0, gapBasis, step = 0.5, seed = 1 }) {
+export function placeStones({ outer, holes = [], sizes, gap, edgeGap = 0, gapBasis, step = 0.5, seed = 1, refine = true }) {
   if (!Array.isArray(outer) || outer.length < 3 || !Array.isArray(holes) || holes.some(r => !Array.isArray(r) || r.length < 3)) throw new Error('Invalid polygon');
   if ([outer, ...holes].some(r => r.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y)))) throw new Error('Invalid coordinates');
   if (!Array.isArray(sizes) || sizes.length === 0 || sizes.some(s => !s.id || !Number.isFinite(s.stoneDiameter) || s.stoneDiameter <= 0 || !Number.isFinite(s.holeDiameter) || s.holeDiameter <= 0)) throw new Error('Invalid sizes');
@@ -47,9 +47,13 @@ export function placeStones({ outer, holes = [], sizes, gap, edgeGap = 0, gapBas
   const cellSize = diameter(sorted[0]) + gap;
   const cells = new Map();
   const cellKey = (x, y) => `${x},${y}`;
-  for (const size of sorted) {
+  // A shifted second grid checks spaces that fall between the initial grid
+  // points, without moving or resizing any stone already placed.
+  const passes = [candidates];
+  if (refine) passes.push(candidates.map(p => ({x: p.x + step / 2, y: p.y + step / 2})));
+  for (const pass of passes) for (const size of sorted) {
     const radius = diameter(size) / 2;
-    for (const p of candidates) {
+    for (const p of pass) {
       if (!inside(p, outer) || holes.some(r => inside(p, r))) continue;
       if ([outer, ...holes].some(r => edgeDistance(p, r) + 1e-9 < radius + edgeGap)) continue;
       const cx = Math.floor((p.x - minX) / cellSize), cy = Math.floor((p.y - minY) / cellSize);
