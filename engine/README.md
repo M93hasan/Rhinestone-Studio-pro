@@ -17,3 +17,7 @@ Arayüz entegrasyonu için deneysel TypeScript tanımları `placement.d.mts` iç
 `checkClearances` (`clearance.mjs`) yerleştirilmiş taş çiftlerinin gerçek taş ve delik çaplarına göre aralık ihlallerini ayrı sayar. Örnek ihlaller taş dizisindeki sıfırdan başlayan indeksleri ve ölçülen kenar aralığını içerir. Bu kontrol şekil sınırlarını, malzeme veya makine toleranslarını incelemez ve üretime uygunluk garantisi vermez. Arayüze henüz bağlanmamıştır.
 
 Testler: `node --test engine/placement.test.mjs engine/clearance.test.mjs`.
+
+## Deneysel çizgi takipli dizim
+
+`placeAlongLine`, açık veya kapalı çok parçalı çizgiye tek seçilmiş boyda taş dizmeyi dener. Seçilen taş ya da delik çapına göre çakışmaları kontrol eder; keskin dönüşlerde çakışacak adaylar atlanır ve `rejected` sayısı döner. Diğer çap için `checkClearances` ayrıca kullanılmalıdır. Eğri veya SVG içe aktarımı, otomatik dönemeç optimizasyonu ve arayüz bağlantısı henüz yoktur. Çıktı üretime hazır değildir.
