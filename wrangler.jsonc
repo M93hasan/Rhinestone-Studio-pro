@@ -15,7 +15,7 @@
     {
       "binding": "DB",
       "database_name": "rhinestone-studio-licenses",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "f664bcec-3271-4a5e-a01f-dc9b3392e2f6",
       "migrations_dir": "migrations"
     }
   ],
