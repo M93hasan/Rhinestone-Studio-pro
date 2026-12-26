@@ -331,7 +331,7 @@ export async function fetchAdminLicenses(
 ): Promise<EvaluatedLicense[]> {
   if (mode === 'cloudflare') {
     const res = await fetch('/api/admin/overview', {
-      headers: { Authorization: `Bearer ${adminToken.trim()}` },
+      headers: adminToken.trim() ? { Authorization: `Bearer ${adminToken.trim()}` } : {},
     });
     const data = (await res.json()) as { licenses?: EvaluatedLicense[]; error?: string };
     if (!res.ok || !data.licenses) throw new Error(data.error || 'Yönetici verileri alınamadı.');
@@ -350,7 +350,7 @@ export async function createAdminUserLicense(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${adminToken.trim()}`,
+        ...(adminToken.trim() ? { Authorization: `Bearer ${adminToken.trim()}` } : {}),
       },
       body: JSON.stringify(payload),
     });
@@ -418,7 +418,7 @@ export async function updateAdminLicense(
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${adminToken.trim()}`,
+        ...(adminToken.trim() ? { Authorization: `Bearer ${adminToken.trim()}` } : {}),
       },
       body: JSON.stringify(patch),
     });
@@ -491,7 +491,7 @@ export async function updateAdminUserStatus(
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${adminToken.trim()}`,
+        ...(adminToken.trim() ? { Authorization: `Bearer ${adminToken.trim()}` } : {}),
       },
       body: JSON.stringify({ status }),
     });
@@ -540,3 +540,4 @@ export async function loginAdmin(
 
   return { account: cleanAccount };
 }
+

@@ -133,9 +133,9 @@ export function App() {
   }, []);
 
   const refreshActiveLicense = useCallback(async () => {
-    if (!activeLicense) return;
     try {
-      if (backendMode === 'cloudflare') { const response = await fetch('/api/auth/me'); if (response.ok) { const data = await response.json() as {license: EvaluatedLicense}; setActiveLicense(data.license); } return; }
+      if (backendMode === 'cloudflare') { const response = await fetch('/api/auth/me'); if (response.ok) { const data = await response.json() as {license: EvaluatedLicense}; setActiveLicense(data.license); } else { setActiveLicense(null); } return; }
+      if (!activeLicense) return;
       const verified = await verifyLicense(backendMode, activeLicense.licenseKey);
       setActiveLicense(verified.license);
     } catch {
@@ -472,4 +472,5 @@ export function App() {
 }
 
 export default App;
+
 

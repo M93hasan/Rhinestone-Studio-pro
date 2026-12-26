@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import type { BackendMode, EvaluatedLicense, LicenseType } from '../types/license';
+import { GoogleSignIn } from './GoogleSignIn';
 import {
   STARTER_DOWNLOAD_LIMIT,
   createAdminUserLicense,
@@ -58,6 +59,7 @@ export function AdminPanelDialog({
   const [adminAccount, setAdminAccount] = useState('');
   const [adminToken, setAdminToken] = useState('');
   const [authenticatedAccount, setAuthenticatedAccount] = useState<string | null>(null);
+  const [googleAdmin, setGoogleAdmin] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
@@ -90,6 +92,35 @@ export function AdminPanelDialog({
     }
   }, [open]);
 
+  const acceptGoogleAdmin = useCallback(async () => {
+    const response = await fetch('/api/auth/me');
+    const session = await response.json() as { isAdmin?: boolean; license?: EvaluatedLicense };
+    if (!response.ok || !session.isAdmin || !session.license) throw new Error('Bu Google hesabının yönetici yetkisi yok.');
+    setAdminToken('');
+    setGoogleAdmin(true);
+    setAuthenticatedAccount(session.license.fullName);
+    setLoginError(null);
+    await onRefreshActiveLicense();
+  }, [onRefreshActiveLicense]);
+
+  useEffect(() => {
+    if (!open || backendMode !== 'cloudflare') return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch('/api/auth/me');
+        if (!response.ok) return;
+        const session = await response.json() as { isAdmin?: boolean; license?: EvaluatedLicense };
+        if (!cancelled && session.isAdmin && session.license) {
+          setGoogleAdmin(true);
+          setAdminToken('');
+          setAuthenticatedAccount(session.license.fullName);
+        }
+      } catch { /* Oturum henüz açılmamış olabilir. */ }
+    })();
+    return () => { cancelled = true; };
+  }, [open, backendMode]);
+
   const loadList = useCallback(async () => {
     if (!authenticatedAccount) return;
     setLoading(true);
@@ -116,6 +147,7 @@ export function AdminPanelDialog({
     setLoginLoading(true);
     try {
       const session = await loginAdmin(backendMode, adminAccount, adminToken);
+      setGoogleAdmin(false);
       setAuthenticatedAccount(session.account);
       setError(null);
     } catch (err) {
@@ -126,6 +158,8 @@ export function AdminPanelDialog({
   };
 
   const handleAdminLogout = () => {
+    if (googleAdmin) void fetch('/api/auth/logout', { method: 'POST' }).then(() => onRefreshActiveLicense());
+    setGoogleAdmin(false);
     setAuthenticatedAccount(null);
     setAdminToken('');
     setLicenses([]);
@@ -251,7 +285,7 @@ export function AdminPanelDialog({
                 Admin Girişi
               </h2>
               <p className="text-xs text-[var(--studio-muted)]">
-                Yönetici hesabınız ve şifreniz ile oturum açın
+                Yönetici Google hesabınızla veya yönetici şifrenizle giriş yapın
               </p>
             </div>
           </div>
@@ -264,6 +298,8 @@ export function AdminPanelDialog({
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
+
+        {backendMode === 'cloudflare' && <div className="px-5 pt-4 text-sm"><GoogleSignIn onSignedIn={acceptGoogleAdmin} /></div>}
 
         <form onSubmit={handleAdminLogin} className="flex flex-col gap-3.5 p-5 text-sm">
           {import.meta.env.DEV && (
@@ -814,4 +850,5 @@ export function AdminPanelDialog({
     </dialog>
   );
 }
+
 
