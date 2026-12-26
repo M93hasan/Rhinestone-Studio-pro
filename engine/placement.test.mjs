@@ -37,3 +37,14 @@ test('mixed sizes remain separated across spatial cell boundaries', () => {
     assert(Math.hypot(a.x-b.x,a.y-b.y) >= (a.stoneDiameter+b.stoneDiameter)/2+config.gap-1e-8);
   }
 });
+
+test('shifted grid fills more gaps without moving previously placed stones', () => {
+  const settings = {...config, outer:rectangle(0,0,30,30), holes:[], step:1, gapBasis:'stone'};
+  const first = placeStones({...settings, refine:false});
+  const refined = placeStones(settings);
+  assert(refined.length > first.length);
+  assert.deepEqual(refined.slice(0, first.length), first);
+  for (const [i, a] of refined.entries()) for (const b of refined.slice(i+1)) {
+    assert(Math.hypot(a.x-b.x,a.y-b.y) >= (a.stoneDiameter+b.stoneDiameter)/2+settings.gap-1e-8);
+  }
+});
