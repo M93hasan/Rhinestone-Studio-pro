@@ -53,8 +53,9 @@ export function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState<string>('');
   const [runCounter, setRunCounter] = useState<number>(0);
+  const completedKey = useRef<string | null>(null);
 
-  const [backendMode, setBackendMode] = useState<BackendMode>('local');
+  const [backendMode, setBackendMode] = useState<BackendMode>(import.meta.env.DEV ? 'local' : 'cloudflare');
   const [activeLicense, setActiveLicense] = useState<EvaluatedLicense | null>(null);
   const [licenseDialogOpen, setLicenseDialogOpen] = useState(false);
   const [adminDialogOpen, setAdminDialogOpen] = useState(false);
@@ -74,7 +75,7 @@ export function App() {
     let cancelled = false;
     void (async () => {
       const hasCloudflare = await detectCloudflareBackend();
-      const mode: BackendMode = hasCloudflare ? 'cloudflare' : 'local';
+      const mode: BackendMode = hasCloudflare || !import.meta.env.DEV ? 'cloudflare' : 'local';
       if (cancelled) return;
       setBackendMode(mode);
 
@@ -144,6 +145,7 @@ export function App() {
     () => STONE_SIZE_CATALOG.filter((s) => settings.selectedSizeIds.includes(s.id)),
     [settings.selectedSizeIds],
   );
+  const requestKey = JSON.stringify([activeShape, settings, runCounter]);
 
   useEffect(() => {
     let cancelled = false;
@@ -154,6 +156,7 @@ export function App() {
       ?.runPreview(activeShape, selectedSizes, settings)
       .then((nextResult) => {
         if (cancelled) return;
+        completedKey.current = requestKey;
         setResult(nextResult);
         setStatus('ready');
       })
@@ -167,7 +170,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [activeShape, selectedSizes, settings, runCounter]);
+  }, [activeShape, selectedSizes, settings, runCounter, requestKey]);
 
   const handleSelectShape = useCallback(
     (shapeId: string) => {
@@ -274,10 +277,17 @@ export function App() {
     setAnnouncement('Yeni yerleşim varyasyonu üretildi.');
   }, []);
 
-  const canExportSvg = Boolean(result && result.totalStones > 0 && status === 'ready');
+  const exportReason = status !== 'ready' || !result || completedKey.current !== requestKey
+    ? 'Güncel yerleşimin tamamlanmasını bekleyin.'
+    : result.totalStones === 0 ? 'Önce en az bir taş yerleştirin.'
+    : !result.clearance || result.clearance.stone.violations > 0 || result.clearance.hole.violations > 0
+      ? 'İndirmek için taş ve delik aralığı ihlallerini giderin.'
+      : settings.layoutMode !== 'line' && (!result.boundary || result.boundary.stoneViolations > 0 || result.boundary.holeViolations > 0)
+        ? 'İndirmek için taş ve delik sınır ihlallerini giderin.' : null;
+  const canExportSvg = exportReason === null;
 
   const handleExportSvg = useCallback(async () => {
-    if (!result || result.totalStones === 0) return;
+    if (!canExportSvg || !result) return;
     if (!activeLicense) {
       setErrorMessage('SVG indirmek için lisans anahtarı girin veya 5 ücretsiz hak ile kayıt olun.');
       setLicenseDialogOpen(true);
@@ -285,10 +295,9 @@ export function App() {
     }
 
     try {
+      const exported = buildCutSvgExport(result.stones, activeShape.name, 1);
       const updatedLicense = await consumeOneDownload(backendMode, activeLicense.licenseKey);
       setActiveLicense(updatedLicense);
-
-      const exported = buildCutSvgExport(result.stones, activeShape.name, 1);
       const blob = new Blob([exported.svgText], { type: 'image/svg+xml;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -297,7 +306,7 @@ export function App() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setErrorMessage(null);
       setAnnouncement(
         `Kesim SVG indirildi: ${exported.filename} (${exported.holeCount} delik). ${formatLicenseBadge(updatedLicense)}`,
@@ -308,7 +317,7 @@ export function App() {
       await refreshActiveLicense();
       setLicenseDialogOpen(true);
     }
-  }, [result, activeLicense, backendMode, activeShape.name, refreshActiveLicense]);
+  }, [result, activeLicense, backendMode, activeShape.name, refreshActiveLicense, canExportSvg]);
 
   return (
     <div className="studio-shell">
@@ -326,6 +335,7 @@ export function App() {
         onFitView={handleFitView}
         onRerun={handleRerun}
         canExportSvg={canExportSvg}
+        exportReason={exportReason}
         onExportSvg={() => void handleExportSvg()}
         licenseLabel={formatLicenseBadge(activeLicense)}
         licenseActive={Boolean(activeLicense?.canDownload)}
@@ -342,6 +352,7 @@ export function App() {
           onSelectShape={handleSelectShape}
           onUploadSvgFile={handleUploadSvgFile}
           svgImportError={svgImportError}
+          svgImportWarning={settings.shapeId === 'custom-svg' ? customShape?.importWarning ?? null : null}
           customShapeWidthMm={customShape ? customShape.widthMm : null}
           onChangeCustomShapeWidth={handleChangeCustomShapeWidth}
           stoneCatalog={STONE_SIZE_CATALOG}
@@ -398,3 +409,4 @@ export function App() {
 }
 
 export default App;
+

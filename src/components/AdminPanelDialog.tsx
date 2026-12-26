@@ -239,7 +239,7 @@ export function AdminPanelDialog({
               <Cloud className="h-4 w-4 text-[var(--studio-accent)]" aria-hidden="true" />
               Veri Kaynağı:
             </span>
-            <button
+            {import.meta.env.DEV && <button
               type="button"
               aria-pressed={backendMode === 'local'}
               onClick={() => onChangeBackendMode('local')}
@@ -250,7 +250,7 @@ export function AdminPanelDialog({
               }`}
             >
               Yerel Önizleme
-            </button>
+            </button>}
             <button
               type="button"
               aria-pressed={backendMode === 'cloudflare'}
@@ -666,3 +666,4 @@ npm run build && npx wrangler deploy`}
     </dialog>
   );
 }
+

@@ -44,8 +44,9 @@ export function PreviewCanvas({
   const [hoveredStone, setHoveredStone] = useState<PlacedStone | null>(null);
 
   const bounds = useMemo(() => {
-    const xs = shape.outer.map((p) => p.x);
-    const ys = shape.outer.map((p) => p.y);
+    const allOuter = [shape.outer, ...(shape.extraComponents ?? []).map(c=>c.outer)].flat();
+    const xs = allOuter.map((p) => p.x);
+    const ys = allOuter.map((p) => p.y);
     const minX = Math.min(...xs);
     const maxX = Math.max(...xs);
     const minY = Math.min(...ys);
@@ -188,6 +189,11 @@ export function PreviewCanvas({
             strokeWidth={0.45 / Math.sqrt(zoom)}
             strokeLinejoin="round"
           />
+          {(shape.extraComponents ?? []).map((component, index) => (
+            <path key={index} d={[ringToPath(component.outer),...component.holes.map(h=>ringToPath(h))].join(' ')}
+              fill="#ffffff" fillOpacity="0.92" fillRule="evenodd" stroke="#5c5850"
+              strokeWidth={0.45 / Math.sqrt(zoom)} strokeLinejoin="round" />
+          ))}
 
           {/* İç boşluk vurgusu */}
           {shape.holes.map((hole, idx) => (
@@ -281,4 +287,5 @@ export function PreviewCanvas({
     </main>
   );
 }
+
 

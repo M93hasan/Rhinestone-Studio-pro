@@ -13,6 +13,7 @@ interface HeaderBarProps {
   onFitView: () => void;
   onRerun: () => void;
   canExportSvg: boolean;
+  exportReason: string | null;
   onExportSvg: () => void;
   licenseLabel: string;
   licenseActive: boolean;
@@ -38,6 +39,7 @@ export function HeaderBar({
   onFitView,
   onRerun,
   canExportSvg,
+  exportReason,
   onExportSvg,
   licenseLabel,
   licenseActive,
@@ -213,7 +215,8 @@ export function HeaderBar({
               if (canExportSvg) onExportSvg();
             }}
             aria-disabled={!canExportSvg}
-            title="Delik çaplarına göre milimetre SVG dosyası indir"
+            title={exportReason ?? 'Delik çaplarına göre milimetre SVG dosyası indir'}
+            aria-describedby="svg-export-reason"
             className="studio-transition inline-flex items-center gap-1.5 rounded-lg border border-[var(--studio-border-strong)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--studio-ink)] hover:bg-[var(--studio-surface-subtle)] aria-disabled:cursor-not-allowed aria-disabled:opacity-45"
           >
             <Download className="h-3.5 w-3.5 text-[var(--studio-teal)]" aria-hidden="true" />
@@ -247,6 +250,9 @@ export function HeaderBar({
           </button>
         </div>
 
+        <span id="svg-export-reason" className="text-xs text-[var(--studio-muted)]">
+          {exportReason ?? 'Kesim öncesi ölçü ve makine ayarlarını doğrulayın.'}
+        </span>
         <p role="status" aria-live="polite" className="visually-hidden">
           {announcement}
         </p>
@@ -254,4 +260,5 @@ export function HeaderBar({
     </header>
   );
 }
+
 
