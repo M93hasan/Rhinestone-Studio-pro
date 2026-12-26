@@ -53,3 +53,5 @@ Bir şeklin içinde seçilen farklı boy taşları, çaplarını değiştirmeden
 - SVG sunucuda üretilir; önizleme koordinatları tarayıcıda da bulunduğundan kota mutlak kopyalama engeli değildir.
 - Gerçek lazer ölçüsü, doğal karışık dizimin referansla görsel kalitesi ve sınır takibi geliştirmesi tamamlanmayı bekliyor.
 
+
+- Normal kullanıcılar için e-posta ve şifreyle kayıt/giriş ile Google girişi desteklenir. E-posta doğrulama ve şifre sıfırlama beklemektedir; kullanıcı şifre oturumları yönetici yetkisi vermez.

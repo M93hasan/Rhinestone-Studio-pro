@@ -16,13 +16,24 @@ export function cookieValue(request: Request): string | null {
   return part ? part.slice(cookieName.length + 1) : null;
 }
 
-export async function getSession(db: D1Database, request: Request): Promise<{ userId: string; email: string } | null> {
+export interface Session { userId: string; email: string; authMethod: 'google' | 'password' }
+export async function getSession(db: D1Database, request: Request): Promise<Session | null> {
   const token = cookieValue(request);
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
-  return db.prepare(`SELECT s.user_id AS userId, g.email AS email FROM user_sessions s
-    JOIN google_identities g ON g.user_id=s.user_id JOIN users u ON u.id=s.user_id
-    WHERE s.token_hash=? AND s.expires_at>? AND u.status='active' LIMIT 1`)
-    .bind(await digest(token), new Date().toISOString()).first<{ userId: string; email: string }>();
+  return db.prepare(`SELECT s.user_id AS userId, CASE WHEN s.auth_method='google' THEN g.email ELSE u.email END AS email, s.auth_method AS authMethod
+    FROM user_sessions s JOIN users u ON u.id=s.user_id LEFT JOIN google_identities g ON g.user_id=s.user_id
+    WHERE s.token_hash=? AND s.expires_at>? AND u.status='active'
+      AND (s.auth_method != 'google' OR g.google_sub IS NOT NULL) LIMIT 1`)
+    .bind(await digest(token), new Date().toISOString()).first<Session>();
+}
+
+export async function createUserSession(db: D1Database, userId: string, authMethod: 'google' | 'password'): Promise<string> {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  const token = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  const now = new Date();
+  await db.prepare('INSERT INTO user_sessions (token_hash,user_id,expires_at,created_at,auth_method) VALUES (?,?,?,?,?)')
+    .bind(await digest(token), userId, new Date(now.getTime() + maxAge * 1000).toISOString(), now.toISOString(), authMethod).run();
+  return `${cookieName}=${token}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
 }
 
 export async function googleLogin(db: D1Database, credential: string, clientId: string): Promise<{ userId: string; cookie: string }> {
@@ -53,12 +64,7 @@ export async function googleLogin(db: D1Database, credential: string, clientId: 
       if (!identity) throw error;
     }
   }
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  const token = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-  const now = new Date();
-  await db.prepare('INSERT INTO user_sessions (token_hash,user_id,expires_at,created_at) VALUES (?,?,?,?)')
-    .bind(await digest(token), identity.userId, new Date(now.getTime() + maxAge * 1000).toISOString(), now.toISOString()).run();
-  return { userId: identity.userId, cookie: `${cookieName}=${token}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${maxAge}` };
+  return { userId: identity.userId, cookie: await createUserSession(db, identity.userId, 'google') };
 }
 
 export async function logout(db: D1Database, request: Request): Promise<string> {

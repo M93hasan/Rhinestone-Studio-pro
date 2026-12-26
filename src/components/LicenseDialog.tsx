@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { GoogleSignIn } from './GoogleSignIn';
+import { PasswordSignIn } from './PasswordSignIn';
 import { CheckCircle2, KeyRound, UserPlus, X } from 'lucide-react';
 import type { BackendMode, EvaluatedLicense } from '../types/license';
 import { getLicenseBlockedMessage } from '../services/licenseClient';
@@ -105,7 +106,7 @@ export function LicenseDialog({
         <div className="flex items-center gap-2">
           <KeyRound className="h-4 w-4 text-[var(--studio-accent)]" aria-hidden="true" />
           <h2 id="license-dialog-title" className="text-base font-semibold">
-            Lisans ve İndirme Hakkım
+            Giriş Yap
           </h2>
         </div>
         <button
@@ -122,7 +123,7 @@ export function LicenseDialog({
         <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-[var(--studio-muted)]">
-              Aktif Oturum ({backendMode === 'cloudflare' ? 'Cloudflare D1' : 'Yerel Önizleme'})
+              Hesap Durumu
             </span>
             <span
               className={`rounded-md px-2 py-0.5 text-xs font-semibold ${
@@ -175,7 +176,7 @@ export function LicenseDialog({
 
         {backendMode === 'cloudflare' ? (
           activeLicense ? <button type="button" onClick={() => void onSignedOut()} className="rounded-lg border px-3 py-2">Google hesabından çıkış yap</button>
-            : <GoogleSignIn onSignedIn={onSignedIn} />
+            : <div className="space-y-4"><GoogleSignIn onSignedIn={onSignedIn} /><PasswordSignIn onSignedIn={onSignedIn} /></div>
         ) : <>
         <form onSubmit={handleActivate} className="space-y-2 rounded-xl border border-[var(--studio-border)] p-3.5">
           <label htmlFor="license-key-input" className="block text-xs font-semibold text-[var(--studio-ink)]">

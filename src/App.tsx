@@ -338,7 +338,7 @@ export function App() {
   const handleExportSvg = useCallback(async () => {
     if (!canExportSvg || !result || exporting.current) return;
     if (!activeLicense) {
-      setErrorMessage('SVG indirmek için Google hesabınla giriş yap.');
+      setErrorMessage('SVG indirmek için giriş yap.');
       setLicenseDialogOpen(true);
       return;
     }
@@ -394,7 +394,7 @@ export function App() {
         canExportSvg={canExportSvg}
         exportReason={exportReason}
         onExportSvg={() => void handleExportSvg()}
-        licenseLabel={formatLicenseBadge(activeLicense)}
+        licenseLabel={activeLicense ? formatLicenseBadge(activeLicense) : 'Giriş Yap'}
         licenseActive={Boolean(activeLicense?.canDownload)}
         onOpenLicenseDialog={() => setLicenseDialogOpen(true)}
         status={status}

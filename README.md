@@ -15,4 +15,8 @@ Türkçe, tarayıcıda çalışan deneysel taş dizim uygulaması. Doğal karı�
 
 ## Bilinen sınırlar
 
-Lazer yazılımında ve makinede gerçek ölçü kontrolü henüz yapılmadı. Doğal karışık dizimin elle dizilmiş referansla görsel kalite karşılaştırması ve diğer yerleşim türleri tamamlanmadı. Google hesabı başına beş başlangıç indirme hakkı tanımlanır; yönetici süreli veya sınırsız yetki verebilir. Farklı Google hesapları farklı kullanıcılardır; gerçek kişi başına tek hesap garantisi yoktur. Önizleme koordinatları tarayıcıya gönderildiğinden SVG yeniden oluşturulabilir; kota tam bir kopyalama engeli değildir. Üretimde D1 geçişleri ve GOOGLE_CLIENT_ID ile ADMIN_GOOGLE_EMAIL Worker ayarları gerekir. Google OAuth istemcisinde site kaynağı yetkilendirilmelidir.
+Lazer yazılımında ve makinede gerçek ölçü kontrolü henüz yapılmadı. Doğal karışık dizimin elle dizilmiş referansla görsel kalite karşılaştırması ve diğer yerleşim türleri tamamlanmadı. Google veya e-posta ve şifre hesabı başına beş başlangıç indirme hakkı tanımlanır; yönetici süreli veya sınırsız yetki verebilir. Farklı hesaplar farklı kullanıcılardır; gerçek kişi başına tek hesap garantisi yoktur. Önizleme koordinatları tarayıcıya gönderildiğinden SVG yeniden oluşturulabilir; kota tam bir kopyalama engeli değildir. Üretimde D1 geçişleri ve GOOGLE_CLIENT_ID ile ADMIN_GOOGLE_EMAIL Worker ayarları gerekir. Google OAuth istemcisinde site kaynağı yetkilendirilmelidir.
+
+## Hesaplar
+
+Ana ekrandaki Giriş Yap düğmesinden Google veya e-posta ve şifreyle giriş yapılabilir. Şifre hesaplarında e-posta sahipliği doğrulaması ve şifre sıfırlama henüz yoktur; aynı e-posta ile farklı giriş yöntemleri otomatik birleştirilmez. Yönetim erişimi yalnızca yapılandırılan yönetici Google hesabı veya aynı yönetici için yapılandırılmış ayrı yönetici şifresi ile sağlanır. Google OAuth istemcisinde https://tas.serula.site kaynağının izinli olması gerekir.

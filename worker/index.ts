@@ -1,5 +1,6 @@
 import { getSession, googleLogin, logout } from './googleAuth';
 import { prepareCutExport } from './cutExport';
+import { passwordLogin, passwordRegister } from './passwordAuth';
 import {
   findLicenseByUserId,
   consumeLicenseDownload,
@@ -18,7 +19,6 @@ export type WorkerEnv = Env & {
   GOOGLE_CLIENT_ID?: string;
   ADMIN_GOOGLE_EMAIL?: string;
   ADMIN_API_TOKEN?: string;
-  ADMIN_USERNAME?: string;
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -67,6 +67,15 @@ export default {
         const session = await googleLogin(env.DB, body.credential, env.GOOGLE_CLIENT_ID);
         return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Set-Cookie': session.cookie } });
       }
+      if ((pathname === '/api/auth/password/register' || pathname === '/api/auth/password/login') && request.method === 'POST') {
+        if (Number(request.headers.get('Content-Length') || 0) > 16384) return jsonResponse({ error: 'İstek çok büyük.' }, 413);
+        const body = await readJson<{ email: unknown; password: unknown; fullName?: unknown }>(request);
+        const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+        const cookie = pathname.endsWith('/register')
+          ? await passwordRegister(env.DB, body, env.ADMIN_GOOGLE_EMAIL, ip)
+          : await passwordLogin(env.DB, body, ip);
+        return new Response(JSON.stringify({ ok: true }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Set-Cookie': cookie } });
+      }
       if (pathname === '/api/auth/logout' && request.method === 'POST') {
         const cookie = await logout(env.DB, request);
         return new Response(JSON.stringify({ ok: true }), { headers: { 'Content-Type': 'application/json', 'Set-Cookie': cookie } });
@@ -75,11 +84,11 @@ export default {
         const session = await getSession(env.DB, request);
         if (!session) return jsonResponse({ error: 'Giriş gerekli.' }, 401);
         const license = await findLicenseByUserId(env.DB, session.userId);
-        return jsonResponse({ license, isAdmin: Boolean(env.ADMIN_GOOGLE_EMAIL && session.email === env.ADMIN_GOOGLE_EMAIL.toLowerCase()) });
+        return jsonResponse({ license, isAdmin: Boolean(session.authMethod === 'google' && env.ADMIN_GOOGLE_EMAIL && session.email === env.ADMIN_GOOGLE_EMAIL.toLowerCase()) });
       }
       if (pathname === '/api/export/svg' && request.method === 'POST') {
         const session = await getSession(env.DB, request);
-        if (!session) return jsonResponse({ error: 'Google ile giriş yapın.' }, 401);
+        if (!session) return jsonResponse({ error: 'Giriş yapın.' }, 401);
         const body = await readJson<{ stones: Array<{ x: number; y: number; stoneDiameter: number; holeDiameter: number }>; gap: number }>(request);
         const svg = prepareCutExport(body.stones, body.gap);
         const license = await findLicenseByUserId(env.DB, session.userId);
@@ -92,30 +101,21 @@ export default {
       if (pathname.startsWith('/api/license/')) return jsonResponse({ error: 'Google ile giriş yapın.' }, 410);
 
       if (pathname === '/api/admin/login' && request.method === 'POST') {
+        if (!env.ADMIN_GOOGLE_EMAIL) return jsonResponse({ error: 'Yönetici hesabı yapılandırılmamış.' }, 503);
         const body = await readJson<{ account?: string; password?: string }>(request);
-        const login = await verifyAdminCredentials(
-          body.account,
-          body.password,
-          env.ADMIN_API_TOKEN,
-          env.ADMIN_USERNAME,
-        );
-        if (!login.ok) {
-          return jsonResponse({ error: login.error }, login.status);
-        }
+        const login = await verifyAdminCredentials(body.account, body.password, env.ADMIN_API_TOKEN, env.ADMIN_GOOGLE_EMAIL);
+        if (!login.ok) return jsonResponse({ error: login.error }, login.status);
         return jsonResponse({ ok: true, account: login.account });
       }
-
       if (pathname.startsWith('/api/admin/')) {
-        const authHeader = request.headers.get('Authorization');
-        if (authHeader?.startsWith('Bearer ')) {
-          const auth = await verifyAdminToken(authHeader, env.ADMIN_API_TOKEN);
-          if (!auth.ok) {
-            return jsonResponse({ error: auth.error }, auth.status);
-          }
+        const header = request.headers.get('Authorization');
+        if (header?.startsWith('Bearer ')) {
+          const auth = await verifyAdminToken(header, env.ADMIN_API_TOKEN);
+          if (!auth.ok) return jsonResponse({ error: auth.error }, auth.status);
         } else {
           const session = await getSession(env.DB, request);
-          if (!session || !env.ADMIN_GOOGLE_EMAIL || session.email !== env.ADMIN_GOOGLE_EMAIL.toLowerCase()) {
-            return jsonResponse({ error: 'Yönetici Google hesabıyla giriş gerekli.' }, 403);
+          if (!session || session.authMethod !== 'google' || !env.ADMIN_GOOGLE_EMAIL || session.email !== env.ADMIN_GOOGLE_EMAIL.toLowerCase()) {
+            return jsonResponse({ error: 'Yönetici hesabıyla giriş gerekli.' }, 403);
           }
         }
 
@@ -154,10 +154,10 @@ export default {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Beklenmeyen sunucu hatası.';
       console.error(JSON.stringify({ event: 'api_error', path: pathname, error: message }));
-      const status =
-        message.includes('bulunamadı') ? 404 : message.includes('Geçersiz') ? 400 : 500;
+      const status = message.includes('Çok fazla deneme') ? 429 : message.includes('E-posta veya şifre hatalı') ? 401 : message.includes('kayıt oluşturulamıyor') ? 409 : message.includes('bulunamadı') ? 404 : message.includes('Geçersiz') || message.includes('Geçerli e-posta') ? 400 : 500;
       return jsonResponse({ error: message }, status);
     }
   },
 } satisfies ExportedHandler<WorkerEnv>;
+
 
