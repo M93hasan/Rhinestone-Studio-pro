@@ -20,19 +20,29 @@ class TestWorker extends EventTarget {
 afterEach(() => { vi.unstubAllGlobals(); TestWorker.instances = []; });
 
 describe('Worker hesaplama yönetimi', () => {
-  it('yeni ayar gelince önceki hesabı iptal eder ve yeni sonucu gösterir', async () => {
+  it('eski sonuçları atar, son ayarı çalıştırır ve workerı yeniden kullanır', async () => {
     vi.stubGlobal('Worker', TestWorker);
     const adapter = new PlacementAdapter();
     const previous = adapter.runPreview(SHAPE_PRESETS[0], [STONE_SIZE_CATALOG[0]], settings);
     const rejected = expect(previous).rejects.toMatchObject({name:'AbortError'});
+    const superseded = adapter.runPreview(SHAPE_PRESETS[0], [STONE_SIZE_CATALOG[0]], {...settings, gap:0.6});
+    const supersededRejection = expect(superseded).rejects.toMatchObject({name:'AbortError'});
     const next = adapter.runPreview(SHAPE_PRESETS[0], [STONE_SIZE_CATALOG[0]], {...settings, gap:0.8});
-    expect(TestWorker.instances[0].terminated).toBe(true);
-    expect(TestWorker.instances[1].request?.settings.gap).toBe(0.8);
+    expect(TestWorker.instances).toHaveLength(1);
+    expect(TestWorker.instances[0].request?.settings.gap).toBe(0.4);
     const result = {stones:[], countsBySize:{}, totalStones:0, elapsedMs:1, isMockPreview:false};
-    TestWorker.instances[1].respond(result);
+    TestWorker.instances[0].respond(result);
+    expect(TestWorker.instances[0].request?.settings.gap).toBe(0.8);
+    TestWorker.instances[0].respond(result);
     await rejected;
+    await supersededRejection;
     await expect(next).resolves.toEqual(result);
-    expect(TestWorker.instances[1].terminated).toBe(true);
+    expect(TestWorker.instances[0].terminated).toBe(false);
+    const third = adapter.runPreview(SHAPE_PRESETS[0], [STONE_SIZE_CATALOG[0]], settings);
+    TestWorker.instances[0].respond(result);
+    await expect(third).resolves.toEqual(result);
+    adapter.dispose();
+    expect(TestWorker.instances[0].terminated).toBe(true);
   });
 
   it('worker başlatma hatasını kullanıcıya iletir', async () => {

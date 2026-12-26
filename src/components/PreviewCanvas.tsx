@@ -264,11 +264,14 @@ export function PreviewCanvas({
             )}
           </div>
 
-          <div className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface)]/95 px-2.5 py-1.5 text-[11px] font-medium text-[var(--studio-muted)] shadow-sm">
-            {result?.isMockPreview ? 'Örnek Önizleme Verisi' : 'Motor Çıktısı'}
-          </div>
+          {status === 'ready' && result && (
+            <div className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface)]/95 px-2.5 py-1.5 text-[11px] font-medium text-[var(--studio-muted)] shadow-sm">
+              {result.isMockPreview ? 'Örnek Önizleme Verisi' : 'Motor Çıktısı'}
+            </div>
+          )}
         </div>
       </div>
     </main>
   );
 }
+
