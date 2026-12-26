@@ -47,14 +47,8 @@ Bir şeklin içinde seçilen farklı boy taşları, çaplarını değiştirmeden
 - Doğal karışık dizimin görsel kabul ölçütleri, referans örneklerle karşılaştırma ve `Sınır Takibi` (`contour`) modu açık kalmıştır.
 
 ## Durum
-- Tüm işler PR zincirinde hazırlandı (`main` dalına henüz birleştirilmedi):
-  - PR #3 (`codex/motor-arayuz-entegrasyonu` → `main`): Kalıcı Web Worker + gerçek motor arayüz bağlantısı (Chromium dev ve preview doğrulandı).
-  - PR #4 (`codex/tas-delik-kontrolu` → PR #3): Taş ve delik aralığı ihlal göstergesi (Chromium preview doğrulandı).
-  - PR #6 (`codex/cizgi-arayuz-entegrasyonu` → PR #4): Çizgi takipli yerleştirme motoru ve arayüzü (Chromium preview doğrulandı).
-  - PR #8 (`antigravity/svg-ice-disa-aktar` → PR #6): SVG şekil içe aktarma + PR #7 `svg-export` kesim çıktısı entegrasyonu (`18/18` Vitest, `19/19` Node, Chromium preview doğrulandı).
-  - PR #9 (`antigravity/izgara-balpetegi` → PR #8): `Düzenli Izgara` ve `Bal Peteği` motoru (`engine/grid-placement.mjs`) + arayüzü (`20/20` Vitest, `23/23` Node, Chromium preview doğrulandı).
-  - PR #10 (`antigravity/cloudflare-admin-lisans` → PR #9): Cloudflare Workers + D1 kullanıcı/lisans API'si (`wrangler.jsonc`, `migrations/0001_licenses.sql`, `worker/`), yeni kullanıcılar için 5 indirme hakkı, süreli/süresiz lisans yönetimi ve Türkçe Admin Paneli (`27/27` Vitest, `23/23` Node, `wrangler deploy --dry-run`, Chromium preview doğrulandı).
-- Sonraki adım: Codex incelemesi sonrasında PR zincirinin (`#3 → #4 → #6 → #8 → #9 → #10`) sırayla `main` dalına birleştirilmesi ve D1 veritabanı oluşturulup `wrangler secret put ADMIN_API_TOKEN` sonrası canlıya alınması.
-
-
-- Birleşik inceleme: SVG birimleri, ayrı şekiller ve taş/delik sınır kontrolleri düzeltildi. Lisans prototipinde e-posta doğrulaması ve sunucu tarafında zorunlu çıktı üretilmesi henüz yoktur; kota güçlü erişim güvencesi sağlamaz.
+- Motor, arayüz, SVG giriş/çıkış, ızgara, bal peteği ve yönetim prototipi birleşik PR #11 üzerinden main dalına alındı ve Cloudflare Workers üzerinde yayınlandı.
+- Eski PR'ların kodları birleşik sürüme dahil edildi; eski PR kayıtları kapatıldı.
+- D1 veritabanı oluşturuldu ve bağlandı. Yönetici anahtarı ADMIN_API_TOKEN henüz yapılandırılmadı.
+- E-posta doğrulaması ve sunucu tarafında zorunlu SVG üretimi henüz yoktur; kota güvenilir erişim güvencesi sağlamaz.
+- Gerçek lazer ölçüsü, doğal karışık dizimin referansla görsel kalitesi ve sınır takibi geliştirmesi tamamlanmayı bekliyor.
