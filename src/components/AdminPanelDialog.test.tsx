@@ -41,11 +41,14 @@ describe('Yönetim Paneli ve 5 İndirme Hakkı Akışı', () => {
         expect(screen.getAllByText(/5 indirme hakkınız doldu/i).length).toBeGreaterThan(0);
       });
 
-      // Lisans penceresini kapatıp Yönetim panelini aç
+      // Ana ekranda normal kullanıcılar için Yönetim butonu görünmemeli
+      expect(screen.queryByRole('button', { name: 'Yönetim' })).not.toBeInTheDocument();
+
+      // Lisans penceresini kapatıp Yönetim panelini yönetici kısayoluyla (/yonetim veya Ctrl+Shift+Y) aç
       const closeLic = screen.getByRole('button', { name: 'Lisans penceresini kapat' });
       await user.click(closeLic);
 
-      await user.click(screen.getByRole('button', { name: 'Yönetim' }));
+      await user.keyboard('{Control>}{Shift>}y{/Shift}{/Control}');
       expect(
         screen.getByRole('heading', { name: /Yönetim Paneli — Kullanıcılar, 5 İndirme Hakkı/i }),
       ).toBeInTheDocument();

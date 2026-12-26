@@ -41,6 +41,14 @@ const INITIAL_SETTINGS: PlacementSettings = {
   seed: 1,
 };
 
+function isAdminLocation(): boolean {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname.replace(/\/+$/, '');
+  const hash = window.location.hash.toLowerCase();
+  const search = new URLSearchParams(window.location.search);
+  return path === '/yonetim' || hash === '#yonetim' || search.has('yonetim');
+}
+
 export function App() {
   const [settings, setSettings] = useState<PlacementSettings>(INITIAL_SETTINGS);
   const [customShape, setCustomShape] = useState<ShapePreset | null>(null);
@@ -58,7 +66,7 @@ export function App() {
   const [backendMode, setBackendMode] = useState<BackendMode>(import.meta.env.DEV ? 'local' : 'cloudflare');
   const [activeLicense, setActiveLicense] = useState<EvaluatedLicense | null>(null);
   const [licenseDialogOpen, setLicenseDialogOpen] = useState(false);
-  const [adminDialogOpen, setAdminDialogOpen] = useState(false);
+  const [adminDialogOpen, setAdminDialogOpen] = useState(() => isAdminLocation());
 
   const adapterRef = useRef<PlacementAdapter | null>(null);
   if (!adapterRef.current) {
@@ -68,6 +76,26 @@ export function App() {
   useEffect(() => {
     return () => {
       adapterRef.current?.dispose();
+    };
+  }, []);
+
+  useEffect(() => {
+    const syncFromLocation = () => {
+      if (isAdminLocation()) setAdminDialogOpen(true);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'y') {
+        event.preventDefault();
+        setAdminDialogOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('popstate', syncFromLocation);
+    window.addEventListener('hashchange', syncFromLocation);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('popstate', syncFromLocation);
+      window.removeEventListener('hashchange', syncFromLocation);
+      window.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
 
@@ -340,7 +368,6 @@ export function App() {
         licenseLabel={formatLicenseBadge(activeLicense)}
         licenseActive={Boolean(activeLicense?.canDownload)}
         onOpenLicenseDialog={() => setLicenseDialogOpen(true)}
-        onOpenAdminPanel={() => setAdminDialogOpen(true)}
         status={status}
         announcement={announcement}
       />
@@ -397,7 +424,12 @@ export function App() {
 
       <AdminPanelDialog
         open={adminDialogOpen}
-        onClose={() => setAdminDialogOpen(false)}
+        onClose={() => {
+          setAdminDialogOpen(false);
+          if (isAdminLocation()) {
+            window.history.replaceState(null, '', '/');
+          }
+        }}
         backendMode={backendMode}
         onChangeBackendMode={setBackendMode}
         activeLicenseKey={activeLicense?.licenseKey ?? null}
