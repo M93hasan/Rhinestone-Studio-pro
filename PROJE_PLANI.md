@@ -53,4 +53,5 @@ Bir şeklin içinde seçilen farklı boy taşları, çaplarını değiştirmeden
   - PR #6 (`codex/cizgi-arayuz-entegrasyonu` → PR #4): Çizgi takipli yerleştirme motoru ve arayüzü (Chromium preview doğrulandı).
   - PR #8 (`antigravity/svg-ice-disa-aktar` → PR #6): SVG şekil içe aktarma + PR #7 `svg-export` kesim çıktısı entegrasyonu (`18/18` Vitest, `19/19` Node, Chromium preview doğrulandı).
   - PR #9 (`antigravity/izgara-balpetegi` → PR #8): `Düzenli Izgara` ve `Bal Peteği` motoru (`engine/grid-placement.mjs`) + arayüzü (`20/20` Vitest, `23/23` Node, Chromium preview doğrulandı).
-- Sonraki adım: Codex incelemesi sonrasında PR zincirinin (`#3 → #4 → #6 → #8 → #9`) sırayla `main` dalına birleştirilmesi (veya birleşik tek PR hazırlanması).
+  - PR #10 (`antigravity/cloudflare-admin-lisans` → PR #9): Cloudflare Workers + D1 kullanıcı/lisans API'si (`wrangler.jsonc`, `migrations/0001_licenses.sql`, `worker/`), yeni kullanıcılar için 5 indirme hakkı, süreli/süresiz lisans yönetimi ve Türkçe Admin Paneli (`27/27` Vitest, `23/23` Node, `wrangler deploy --dry-run`, Chromium preview doğrulandı).
+- Sonraki adım: Codex incelemesi sonrasında PR zincirinin (`#3 → #4 → #6 → #8 → #9 → #10`) sırayla `main` dalına birleştirilmesi ve D1 veritabanı oluşturulup `wrangler secret put ADMIN_API_TOKEN` sonrası canlıya alınması.

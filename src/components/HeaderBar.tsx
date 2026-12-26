@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Download, Maximize2, RefreshCw, ZoomIn, ZoomOut } from 'lucide-react';
+import { Download, KeyRound, Maximize2, RefreshCw, ShieldCheck, ZoomIn, ZoomOut } from 'lucide-react';
 import type { PreviewDisplayMode, WorkerStatus } from '../types/studio';
 import { BrandGemIcon, DisplayModeIcon } from './icons/StudioIcons';
 
@@ -14,6 +14,10 @@ interface HeaderBarProps {
   onRerun: () => void;
   canExportSvg: boolean;
   onExportSvg: () => void;
+  licenseLabel: string;
+  licenseActive: boolean;
+  onOpenLicenseDialog: () => void;
+  onOpenAdminPanel: () => void;
   status: WorkerStatus;
   announcement: string;
 }
@@ -35,6 +39,10 @@ export function HeaderBar({
   onRerun,
   canExportSvg,
   onExportSvg,
+  licenseLabel,
+  licenseActive,
+  onOpenLicenseDialog,
+  onOpenAdminPanel,
   status,
   announcement,
 }: HeaderBarProps) {
@@ -210,6 +218,32 @@ export function HeaderBar({
           >
             <Download className="h-3.5 w-3.5 text-[var(--studio-teal)]" aria-hidden="true" />
             <span>SVG İndir</span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onOpenLicenseDialog}
+            title="Lisans durumunu görüntüle veya anahtar gir"
+            className={`studio-transition inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold ${
+              licenseActive
+                ? 'border-emerald-200 bg-emerald-50/80 text-emerald-900 hover:bg-emerald-100/70'
+                : 'border-red-200 bg-red-50 text-[var(--studio-danger)] hover:bg-red-100/70'
+            }`}
+          >
+            <KeyRound className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{licenseLabel}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenAdminPanel}
+            title="Kullanıcı ve lisans yönetim panelini aç"
+            className="studio-transition studio-interactive inline-flex items-center gap-1.5 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] px-2.5 py-1.5 text-xs font-semibold text-[var(--studio-ink)]"
+          >
+            <ShieldCheck className="h-3.5 w-3.5 text-[var(--studio-teal)]" aria-hidden="true" />
+            <span>Yönetim</span>
           </button>
         </div>
 

@@ -1,12 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AdminPanelDialog } from './components/AdminPanelDialog';
 import { HeaderBar } from './components/HeaderBar';
 import { LeftSidebar } from './components/LeftSidebar';
+import { LicenseDialog } from './components/LicenseDialog';
 import { PreviewCanvas } from './components/PreviewCanvas';
 import { RightInspector } from './components/RightInspector';
 import { LAYOUT_MODES, SHAPE_PRESETS, STONE_SIZE_CATALOG } from './data/presets';
+import {
+  consumeOneDownload,
+  detectCloudflareBackend,
+  formatLicenseBadge,
+  getSavedLicenseKey,
+  registerNewUserTrial,
+  saveActiveLicenseKey,
+  verifyLicense,
+} from './services/licenseClient';
 import { PlacementAdapter } from './services/placementAdapter';
 import { buildCutSvgExport } from './services/svgExport';
 import { importSvgShape, scaleShapePreset } from './services/svgImport';
+import type { BackendMode, EvaluatedLicense } from './types/license';
 import type {
   LayoutModeId,
   PlacementResult,
@@ -42,6 +54,11 @@ export function App() {
   const [announcement, setAnnouncement] = useState<string>('');
   const [runCounter, setRunCounter] = useState<number>(0);
 
+  const [backendMode, setBackendMode] = useState<BackendMode>('local');
+  const [activeLicense, setActiveLicense] = useState<EvaluatedLicense | null>(null);
+  const [licenseDialogOpen, setLicenseDialogOpen] = useState(false);
+  const [adminDialogOpen, setAdminDialogOpen] = useState(false);
+
   const adapterRef = useRef<PlacementAdapter | null>(null);
   if (!adapterRef.current) {
     adapterRef.current = new PlacementAdapter();
@@ -52,6 +69,66 @@ export function App() {
       adapterRef.current?.dispose();
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const hasCloudflare = await detectCloudflareBackend();
+      const mode: BackendMode = hasCloudflare ? 'cloudflare' : 'local';
+      if (cancelled) return;
+      setBackendMode(mode);
+
+      const savedKey = getSavedLicenseKey();
+      try {
+        const verified = await verifyLicense(mode, savedKey);
+        if (!cancelled) setActiveLicense(verified.license);
+      } catch {
+        if (mode === 'local') {
+          try {
+            const fallback = await verifyLicense('local', 'RSP-DEMO-0005-HKK1');
+            if (!cancelled) setActiveLicense(fallback.license);
+          } catch {
+            // Başlangıç demo kaydı yoksa boş bırak
+          }
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const refreshActiveLicense = useCallback(async () => {
+    if (!activeLicense) return;
+    try {
+      const verified = await verifyLicense(backendMode, activeLicense.licenseKey);
+      setActiveLicense(verified.license);
+    } catch {
+      // yoksay
+    }
+  }, [activeLicense, backendMode]);
+
+  const handleActivateLicenseKey = useCallback(
+    async (licenseKey: string) => {
+      const verified = await verifyLicense(backendMode, licenseKey);
+      saveActiveLicenseKey(verified.license.licenseKey);
+      setActiveLicense(verified.license);
+      setErrorMessage(null);
+      setAnnouncement(`Lisans etkinleştirildi: ${formatLicenseBadge(verified.license)}`);
+    },
+    [backendMode],
+  );
+
+  const handleRegisterTrial = useCallback(
+    async (input: { fullName: string; email: string; company?: string }) => {
+      const created = await registerNewUserTrial(backendMode, input);
+      saveActiveLicenseKey(created.licenseKey);
+      setActiveLicense(created);
+      setErrorMessage(null);
+      setAnnouncement(`Yeni kullanıcı 5 indirme hakkı tanımlandı: ${created.licenseKey}`);
+    },
+    [backendMode],
+  );
 
   const allShapes = useMemo(
     () => (customShape ? [customShape, ...SHAPE_PRESETS] : SHAPE_PRESETS),
@@ -199,9 +276,18 @@ export function App() {
 
   const canExportSvg = Boolean(result && result.totalStones > 0 && status === 'ready');
 
-  const handleExportSvg = useCallback(() => {
+  const handleExportSvg = useCallback(async () => {
     if (!result || result.totalStones === 0) return;
+    if (!activeLicense) {
+      setErrorMessage('SVG indirmek için lisans anahtarı girin veya 5 ücretsiz hak ile kayıt olun.');
+      setLicenseDialogOpen(true);
+      return;
+    }
+
     try {
+      const updatedLicense = await consumeOneDownload(backendMode, activeLicense.licenseKey);
+      setActiveLicense(updatedLicense);
+
       const exported = buildCutSvgExport(result.stones, activeShape.name, 1);
       const blob = new Blob([exported.svgText], { type: 'image/svg+xml;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -212,11 +298,17 @@ export function App() {
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      setAnnouncement(`Kesim SVG indirildi: ${exported.filename} (${exported.holeCount} delik).`);
+      setErrorMessage(null);
+      setAnnouncement(
+        `Kesim SVG indirildi: ${exported.filename} (${exported.holeCount} delik). ${formatLicenseBadge(updatedLicense)}`,
+      );
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'SVG dosyası oluşturulamadı.');
+      const msg = err instanceof Error ? err.message : 'SVG dosyası oluşturulamadı.';
+      setErrorMessage(msg);
+      await refreshActiveLicense();
+      setLicenseDialogOpen(true);
     }
-  }, [result, activeShape.name]);
+  }, [result, activeLicense, backendMode, activeShape.name, refreshActiveLicense]);
 
   return (
     <div className="studio-shell">
@@ -234,7 +326,11 @@ export function App() {
         onFitView={handleFitView}
         onRerun={handleRerun}
         canExportSvg={canExportSvg}
-        onExportSvg={handleExportSvg}
+        onExportSvg={() => void handleExportSvg()}
+        licenseLabel={formatLicenseBadge(activeLicense)}
+        licenseActive={Boolean(activeLicense?.canDownload)}
+        onOpenLicenseDialog={() => setLicenseDialogOpen(true)}
+        onOpenAdminPanel={() => setAdminDialogOpen(true)}
         status={status}
         announcement={announcement}
       />
@@ -277,6 +373,25 @@ export function App() {
           result={result}
         />
       </div>
+
+      <LicenseDialog
+        open={licenseDialogOpen}
+        onClose={() => setLicenseDialogOpen(false)}
+        backendMode={backendMode}
+        activeLicense={activeLicense}
+        onActivateKey={handleActivateLicenseKey}
+        onRegisterTrial={handleRegisterTrial}
+      />
+
+      <AdminPanelDialog
+        open={adminDialogOpen}
+        onClose={() => setAdminDialogOpen(false)}
+        backendMode={backendMode}
+        onChangeBackendMode={setBackendMode}
+        activeLicenseKey={activeLicense?.licenseKey ?? null}
+        onUseLicenseKey={handleActivateLicenseKey}
+        onRefreshActiveLicense={refreshActiveLicense}
+      />
     </div>
   );
 }

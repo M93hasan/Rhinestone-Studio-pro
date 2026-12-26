@@ -132,9 +132,11 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
       });
 
       await user.click(exportBtn);
-      expect(createMock).toHaveBeenCalledTimes(1);
-      expect(anchorClickSpy).toHaveBeenCalledTimes(1);
-      expect(screen.getByRole('status')).toHaveTextContent(/kare-rozet-delikler\.svg/i);
+      await waitFor(() => {
+        expect(createMock).toHaveBeenCalledTimes(1);
+        expect(anchorClickSpy).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('status')).toHaveTextContent(/kare-rozet-delikler\.svg/i);
+      });
     } finally {
       URL.createObjectURL = origCreate;
       URL.revokeObjectURL = origRevoke;

@@ -1,0 +1,75 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../App';
+
+describe('Yönetim Paneli ve 5 İndirme Hakkı Akışı', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('yeni kullanıcıyı 5 indirme hakkıyla başlatır, 5 indirme sonrası engeller ve admin süresiz/süreli yapabilir', async () => {
+    const user = userEvent.setup();
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:mock-svg');
+    URL.revokeObjectURL = vi.fn();
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    try {
+      render(<App />);
+
+      const licenseBtn = await screen.findByRole('button', { name: /Hak: 5\/5/i });
+      expect(licenseBtn).toBeInTheDocument();
+
+      const exportBtn = screen.getByRole('button', { name: 'SVG İndir' });
+      await waitFor(() => expect(exportBtn).toHaveAttribute('aria-disabled', 'false'));
+
+      // 5 indirme hakkını tüket
+      for (let i = 0; i < 5; i++) {
+        await user.click(exportBtn);
+      }
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /Hak Doldu \(0\/5\)/i })).toBeInTheDocument();
+      });
+
+      // 6. indirme engellenmeli
+      await user.click(exportBtn);
+      await waitFor(() => {
+        expect(screen.getAllByText(/5 indirme hakkınız doldu/i).length).toBeGreaterThan(0);
+      });
+
+      // Lisans penceresini kapatıp Yönetim panelini aç
+      const closeLic = screen.getByRole('button', { name: 'Lisans penceresini kapat' });
+      await user.click(closeLic);
+
+      await user.click(screen.getByRole('button', { name: 'Yönetim' }));
+      expect(
+        screen.getByRole('heading', { name: /Yönetim Paneli — Kullanıcılar, 5 İndirme Hakkı/i }),
+      ).toBeInTheDocument();
+
+      // Yeni kullanıcı ekle (varsayılan 5 hak)
+      await user.type(screen.getByLabelText('Ad Soyad'), 'Caner Öztürk');
+      await user.type(screen.getByLabelText('E-posta'), 'caner@ornek.com');
+      await user.click(screen.getByRole('button', { name: 'Kullanıcı Ekle' }));
+
+      await waitFor(() => {
+        expect(screen.getByText('Caner Öztürk')).toBeInTheDocument();
+      });
+
+      // Deneme Kullanıcısını (ilk satır veya arama ile) Süresiz Yap
+      const search = screen.getByLabelText('Kullanıcı veya lisans anahtarı ara');
+      await user.type(search, 'Deneme Kullanıcısı');
+      await user.click(screen.getByRole('button', { name: 'Süresiz Yap' }));
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /Süresiz Lisans/i })).toBeInTheDocument();
+      });
+    } finally {
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+      clickSpy.mockRestore();
+    }
+  }, 15000);
+});
