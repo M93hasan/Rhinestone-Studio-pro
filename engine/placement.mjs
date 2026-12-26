@@ -42,13 +42,28 @@ export function placeStones({ outer, holes = [], sizes, gap, edgeGap = 0, gapBas
   const diameter = s => gapBasis === 'stone' ? s.stoneDiameter : s.holeDiameter;
   const sorted = [...sizes].sort((a, b) => diameter(b) - diameter(a));
   const stones = [];
+  // One cell covers the largest possible exclusion distance. Only nearby
+  // cells can contain a stone that overlaps the candidate.
+  const cellSize = diameter(sorted[0]) + gap;
+  const cells = new Map();
+  const cellKey = (x, y) => `${x},${y}`;
   for (const size of sorted) {
     const radius = diameter(size) / 2;
     for (const p of candidates) {
       if (!inside(p, outer) || holes.some(r => inside(p, r))) continue;
       if ([outer, ...holes].some(r => edgeDistance(p, r) + 1e-9 < radius + edgeGap)) continue;
-      if (stones.some(s => distance(p, s) + 1e-9 < radius + diameter(s) / 2 + gap)) continue;
-      stones.push({ x: p.x, y: p.y, id: size.id, stoneDiameter: size.stoneDiameter, holeDiameter: size.holeDiameter });
+      const cx = Math.floor((p.x - minX) / cellSize), cy = Math.floor((p.y - minY) / cellSize);
+      let overlaps = false;
+      for (let dy = -1; dy <= 1 && !overlaps; dy++) for (let dx = -1; dx <= 1 && !overlaps; dx++) {
+        const neighbours = cells.get(cellKey(cx + dx, cy + dy)) ?? [];
+        overlaps = neighbours.some(s => distance(p, s) + 1e-9 < radius + diameter(s) / 2 + gap);
+      }
+      if (overlaps) continue;
+      const stone = { x: p.x, y: p.y, id: size.id, stoneDiameter: size.stoneDiameter, holeDiameter: size.holeDiameter };
+      stones.push(stone);
+      const key = cellKey(cx, cy);
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(stone);
     }
   }
   return stones;
