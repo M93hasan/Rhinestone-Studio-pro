@@ -113,7 +113,7 @@ export function HeaderBar({
             </span>
           </div>
           <p className="text-xs text-[var(--studio-muted)]">
-            Deneysel yerleşim motoru
+            Milimetre hassasiyetli taş dizim ve kesim şablonu stüdyosu
           </p>
         </div>
       </div>

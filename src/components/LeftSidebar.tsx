@@ -117,9 +117,12 @@ export function LeftSidebar({
                       {shape.widthMm}×{shape.heightMm} mm
                     </span>
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-[var(--studio-muted)]">
-                    {shape.isOpen ? 'Açık çizgi' : shape.hasHoles ? 'İç boşluklu' : 'Tek parça'} · {shape.description}
-                  </p>
+                  <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[var(--studio-muted)]">
+                    <span className="shrink-0 rounded bg-[var(--studio-surface-subtle)] px-1.5 py-0.5 font-medium text-[var(--studio-ink)] border border-[var(--studio-border)]">
+                      {shape.isOpen ? 'Açık çizgi' : shape.hasHoles ? 'İç boşluklu' : 'Tek parça'}
+                    </span>
+                    <span className="truncate">{shape.description}</span>
+                  </div>
                 </div>
               </button>
             );

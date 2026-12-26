@@ -11,6 +11,7 @@ import type {
 
 interface PreviewCanvasProps {
   shape: ShapePreset;
+  layoutModeName?: string;
   result: PlacementResult | null;
   status: WorkerStatus;
   errorMessage: string | null;
@@ -27,6 +28,7 @@ function ringToPath(ring: Point2D[], open = false): string {
 
 export function PreviewCanvas({
   shape,
+  layoutModeName,
   result,
   status,
   errorMessage,
@@ -117,12 +119,17 @@ export function PreviewCanvas({
     >
       {/* Üst bilgi şeridi */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--studio-border)] bg-[var(--studio-surface)]/90 px-3.5 py-2 text-xs backdrop-blur-sm">
-        <div className="flex items-center gap-2 text-[var(--studio-muted)]">
+        <div className="flex flex-wrap items-center gap-2 text-[var(--studio-muted)]">
           <Eye className="h-3.5 w-3.5 text-[var(--studio-accent)]" aria-hidden="true" />
           <span className="font-medium text-[var(--studio-ink)]">{shape.name}</span>
           <span className="font-mono-num">
             ({shape.widthMm} × {shape.heightMm} mm)
           </span>
+          {layoutModeName && (
+            <span className="rounded-md border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--studio-ink)]">
+              {layoutModeName}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-3 text-[var(--studio-muted)]">

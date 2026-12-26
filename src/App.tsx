@@ -354,6 +354,7 @@ export function App() {
 
         <PreviewCanvas
           shape={activeShape}
+          layoutModeName={LAYOUT_MODES.find((m) => m.id === settings.layoutMode)?.name}
           result={result}
           status={status}
           errorMessage={errorMessage}
