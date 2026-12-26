@@ -44,14 +44,25 @@ describe('Yönetim Paneli ve 5 İndirme Hakkı Akışı', () => {
       // Ana ekranda normal kullanıcılar için Yönetim butonu görünmemeli
       expect(screen.queryByRole('button', { name: 'Yönetim' })).not.toBeInTheDocument();
 
-      // Lisans penceresini kapatıp Yönetim panelini yönetici kısayoluyla (/yonetim veya Ctrl+Shift+Y) aç
+      // Lisans penceresini kapatıp gizli /admin panelini (Ctrl+Shift+A) aç
       const closeLic = screen.getByRole('button', { name: 'Lisans penceresini kapat' });
       await user.click(closeLic);
 
-      await user.keyboard('{Control>}{Shift>}y{/Shift}{/Control}');
-      expect(
-        screen.getByRole('heading', { name: /Yönetim Paneli — Kullanıcılar, 5 İndirme Hakkı/i }),
-      ).toBeInTheDocument();
+      await user.keyboard('{Control>}{Shift>}a{/Shift}{/Control}');
+
+      // Önce Admin Girişi görünmeli; giriş yapılmadan kullanıcı listesi/formu açılmamalı
+      expect(screen.getByRole('heading', { name: 'Admin Girişi' })).toBeInTheDocument();
+      expect(screen.queryByLabelText('Ad Soyad')).not.toBeInTheDocument();
+
+      await user.type(screen.getByLabelText('Yönetici Hesabı'), 'hasan-admin');
+      await user.type(screen.getByLabelText('Yönetici Şifresi'), 'gizli-admin-123');
+      await user.click(screen.getByRole('button', { name: 'Giriş Yap' }));
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole('heading', { name: /Yönetim Paneli — Kullanıcılar, 5 İndirme Hakkı/i }),
+        ).toBeInTheDocument();
+      });
 
       // Yeni kullanıcı ekle (varsayılan 5 hak)
       await user.type(screen.getByLabelText('Ad Soyad'), 'Caner Öztürk');
@@ -62,7 +73,7 @@ describe('Yönetim Paneli ve 5 İndirme Hakkı Akışı', () => {
         expect(screen.getByText('Caner Öztürk')).toBeInTheDocument();
       });
 
-      // Deneme Kullanıcısını (ilk satır veya arama ile) Süresiz Yap
+      // Deneme Kullanıcısını Süresiz Yap
       const search = screen.getByLabelText('Kullanıcı veya lisans anahtarı ara');
       await user.type(search, 'Deneme Kullanıcısı');
       await user.click(screen.getByRole('button', { name: 'Süresiz Yap' }));
@@ -70,6 +81,10 @@ describe('Yönetim Paneli ve 5 İndirme Hakkı Akışı', () => {
       await waitFor(() => {
         expect(screen.getByRole('button', { name: /Süresiz Lisans/i })).toBeInTheDocument();
       });
+
+      // Çıkış Yap deyince yeniden Admin Girişi ekranına dönmeli
+      await user.click(screen.getByRole('button', { name: 'Çıkış Yap' }));
+      expect(screen.getByRole('heading', { name: 'Admin Girişi' })).toBeInTheDocument();
     } finally {
       URL.createObjectURL = origCreate;
       URL.revokeObjectURL = origRevoke;

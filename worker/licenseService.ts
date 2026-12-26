@@ -96,6 +96,25 @@ export function generateLicenseKey(): string {
   return `RSP-${chars.slice(0, 4).join('')}-${chars.slice(4, 8).join('')}-${chars.slice(8, 12).join('')}`;
 }
 
+async function timingSafeEquals(left: string, right: string): Promise<boolean> {
+  const encoder = new TextEncoder();
+  const [leftDigest, rightDigest] = await Promise.all([
+    crypto.subtle.digest('SHA-256', encoder.encode(left)),
+    crypto.subtle.digest('SHA-256', encoder.encode(right)),
+  ]);
+  const subtleWithCompare = crypto.subtle as SubtleCrypto & {
+    timingSafeEqual?: (a: BufferSource, b: BufferSource) => boolean;
+  };
+  if (typeof subtleWithCompare.timingSafeEqual === 'function') {
+    return subtleWithCompare.timingSafeEqual(leftDigest, rightDigest);
+  }
+  const a = new Uint8Array(leftDigest);
+  const b = new Uint8Array(rightDigest);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
 export async function verifyAdminToken(
   authHeader: string | null,
   expectedToken: string | undefined,
@@ -111,29 +130,41 @@ export async function verifyAdminToken(
     return { ok: false, status: 401, error: 'Yönetici yetkilendirmesi gerekli.' };
   }
   const provided = authHeader.slice('Bearer '.length).trim();
-  const encoder = new TextEncoder();
-  const [providedDigest, expectedDigest] = await Promise.all([
-    crypto.subtle.digest('SHA-256', encoder.encode(provided)),
-    crypto.subtle.digest('SHA-256', encoder.encode(expectedToken)),
-  ]);
-  const isEqual =
-    typeof (crypto.subtle as SubtleCrypto & { timingSafeEqual?: (a: BufferSource, b: BufferSource) => boolean })
-      .timingSafeEqual === 'function'
-      ? (crypto.subtle as SubtleCrypto & { timingSafeEqual: (a: BufferSource, b: BufferSource) => boolean }).timingSafeEqual(
-          providedDigest,
-          expectedDigest,
-        )
-      : (() => {
-          const a = new Uint8Array(providedDigest);
-          const b = new Uint8Array(expectedDigest);
-          let diff = a.length ^ b.length;
-          for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
-          return diff === 0;
-        })();
+  const isEqual = await timingSafeEquals(provided, expectedToken);
   if (!isEqual) {
     return { ok: false, status: 401, error: 'Geçersiz yönetici anahtarı.' };
   }
   return { ok: true };
+}
+
+export async function verifyAdminCredentials(
+  account: string | undefined,
+  password: string | undefined,
+  expectedToken: string | undefined,
+  expectedUsername?: string | undefined,
+): Promise<{ ok: true; account: string } | { ok: false; status: number; error: string }> {
+  if (!expectedToken) {
+    return {
+      ok: false,
+      status: 503,
+      error: 'Yönetici şifresi (ADMIN_API_TOKEN) Worker üzerinde tanımlanmamış.',
+    };
+  }
+  const cleanAccount = (account ?? '').trim();
+  const cleanPassword = (password ?? '').trim();
+  if (!cleanAccount || !cleanPassword) {
+    return { ok: false, status: 401, error: 'Yönetici hesabı ve şifresi gereklidir.' };
+  }
+  const passwordValid = await timingSafeEquals(cleanPassword, expectedToken);
+  const cleanExpectedUser = (expectedUsername ?? '').trim().toLowerCase();
+  const accountValid = cleanExpectedUser
+    ? await timingSafeEquals(cleanAccount.toLowerCase(), cleanExpectedUser)
+    : true;
+
+  if (!passwordValid || !accountValid) {
+    return { ok: false, status: 401, error: 'Yönetici hesabı veya şifresi hatalı.' };
+  }
+  return { ok: true, account: cleanAccount };
 }
 
 export function evaluateLicense(row: LicenseJoinedRow, now = new Date()): EvaluatedLicense {

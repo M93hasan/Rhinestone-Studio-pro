@@ -43,10 +43,10 @@ const INITIAL_SETTINGS: PlacementSettings = {
 
 function isAdminLocation(): boolean {
   if (typeof window === 'undefined') return false;
-  const path = window.location.pathname.replace(/\/+$/, '');
+  const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
   const hash = window.location.hash.toLowerCase();
   const search = new URLSearchParams(window.location.search);
-  return path === '/yonetim' || hash === '#yonetim' || search.has('yonetim');
+  return path === '/admin' || hash === '#admin' || search.has('admin');
 }
 
 export function App() {
@@ -85,7 +85,7 @@ export function App() {
       if (isAdminLocation()) setAdminDialogOpen(true);
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'y') {
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'a') {
         event.preventDefault();
         setAdminDialogOpen((prev) => !prev);
       }

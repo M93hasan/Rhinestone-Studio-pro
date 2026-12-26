@@ -108,4 +108,20 @@ describe('Cloudflare Worker Lisans ve Kota Kuralları', () => {
     const key = generateLicenseKey();
     expect(key).toMatch(/^RSP-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
   });
+
+  it('yönetici hesap adı ve şifresini (opsiyonel ADMIN_USERNAME dahil) doğrular', async () => {
+    const { verifyAdminCredentials } = await import('./licenseService');
+
+    const badPass = await verifyAdminCredentials('admin', 'yanlis', 'dogru-sifre');
+    expect(badPass.ok).toBe(false);
+
+    const anyAccountOk = await verifyAdminCredentials('patron@atolye.tr', 'dogru-sifre', 'dogru-sifre');
+    expect(anyAccountOk).toEqual({ ok: true, account: 'patron@atolye.tr' });
+
+    const wrongUser = await verifyAdminCredentials('baska', 'dogru-sifre', 'dogru-sifre', 'hasan@atolye.tr');
+    expect(wrongUser.ok).toBe(false);
+
+    const exactUser = await verifyAdminCredentials('Hasan@Atolye.tr', 'dogru-sifre', 'dogru-sifre', 'hasan@atolye.tr');
+    expect(exactUser).toEqual({ ok: true, account: 'Hasan@Atolye.tr' });
+  });
 });

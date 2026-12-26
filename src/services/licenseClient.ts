@@ -509,3 +509,34 @@ export async function updateAdminUserStatus(
   );
   saveLocalStore(store);
 }
+
+export async function loginAdmin(
+  mode: BackendMode,
+  account: string,
+  password: string,
+): Promise<{ account: string }> {
+  const cleanAccount = account.trim();
+  const cleanPassword = password.trim();
+  if (!cleanAccount || !cleanPassword) {
+    throw new Error('Yönetici hesabı ve şifresi gereklidir.');
+  }
+
+  if (mode === 'cloudflare') {
+    const res = await fetch('/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ account: cleanAccount, password: cleanPassword }),
+    });
+    const contentType = res.headers.get('content-type') ?? '';
+    if (!contentType.includes('application/json')) {
+      throw new Error('Yönetici API servisine ulaşılamadı (Cloudflare Worker aktif değil).');
+    }
+    const data = (await res.json()) as { ok?: boolean; account?: string; error?: string };
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || 'Yönetici hesabı veya şifresi hatalı.');
+    }
+    return { account: data.account || cleanAccount };
+  }
+
+  return { account: cleanAccount };
+}

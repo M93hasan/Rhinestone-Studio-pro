@@ -7,6 +7,8 @@ import {
   listAllLicenses,
   updateLicenseByAdmin,
   updateUserStatusByAdmin,
+  verifyAdminCredentials,
+  verifyAdminToken,
   type AdminCreateUserInput,
   type AdminUpdateLicenseInput,
   type UserStatus,
@@ -15,6 +17,8 @@ import {
 export type WorkerEnv = Env & {
   GOOGLE_CLIENT_ID?: string;
   ADMIN_GOOGLE_EMAIL?: string;
+  ADMIN_API_TOKEN?: string;
+  ADMIN_USERNAME?: string;
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -87,10 +91,32 @@ export default {
       // Eski lisans anahtarlı genel uç noktalar Google oturumuna geçişte kapalı tutulur.
       if (pathname.startsWith('/api/license/')) return jsonResponse({ error: 'Google ile giriş yapın.' }, 410);
 
+      if (pathname === '/api/admin/login' && request.method === 'POST') {
+        const body = await readJson<{ account?: string; password?: string }>(request);
+        const login = await verifyAdminCredentials(
+          body.account,
+          body.password,
+          env.ADMIN_API_TOKEN,
+          env.ADMIN_USERNAME,
+        );
+        if (!login.ok) {
+          return jsonResponse({ error: login.error }, login.status);
+        }
+        return jsonResponse({ ok: true, account: login.account });
+      }
+
       if (pathname.startsWith('/api/admin/')) {
-        const session = await getSession(env.DB, request);
-        if (!session || !env.ADMIN_GOOGLE_EMAIL || session.email !== env.ADMIN_GOOGLE_EMAIL.toLowerCase()) {
-          return jsonResponse({ error: 'Yönetici Google hesabıyla giriş gerekli.' }, 403);
+        const authHeader = request.headers.get('Authorization');
+        if (authHeader?.startsWith('Bearer ')) {
+          const auth = await verifyAdminToken(authHeader, env.ADMIN_API_TOKEN);
+          if (!auth.ok) {
+            return jsonResponse({ error: auth.error }, auth.status);
+          }
+        } else {
+          const session = await getSession(env.DB, request);
+          if (!session || !env.ADMIN_GOOGLE_EMAIL || session.email !== env.ADMIN_GOOGLE_EMAIL.toLowerCase()) {
+            return jsonResponse({ error: 'Yönetici Google hesabıyla giriş gerekli.' }, 403);
+          }
         }
 
         if (pathname === '/api/admin/overview' && request.method === 'GET') {

@@ -5,11 +5,14 @@ import {
   Cloud,
   Copy,
   Infinity as InfinityIcon,
+  Lock,
+  LogOut,
   PauseCircle,
   PlayCircle,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  User,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -18,6 +21,7 @@ import {
   STARTER_DOWNLOAD_LIMIT,
   createAdminUserLicense,
   fetchAdminLicenses,
+  loginAdmin,
   updateAdminLicense,
   updateAdminUserStatus,
 } from '../services/licenseClient';
@@ -51,7 +55,12 @@ export function AdminPanelDialog({
   onRefreshActiveLicense,
 }: AdminPanelDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const [adminAccount, setAdminAccount] = useState('');
   const [adminToken, setAdminToken] = useState('');
+  const [authenticatedAccount, setAuthenticatedAccount] = useState<string | null>(null);
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
+
   const [licenses, setLicenses] = useState<EvaluatedLicense[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +91,7 @@ export function AdminPanelDialog({
   }, [open]);
 
   const loadList = useCallback(async () => {
+    if (!authenticatedAccount) return;
     setLoading(true);
     setError(null);
     try {
@@ -92,13 +102,37 @@ export function AdminPanelDialog({
     } finally {
       setLoading(false);
     }
-  }, [backendMode, adminToken]);
+  }, [authenticatedAccount, backendMode, adminToken]);
 
   useEffect(() => {
-    if (open) {
+    if (open && authenticatedAccount) {
       void loadList();
     }
-  }, [open, loadList]);
+  }, [open, authenticatedAccount, loadList]);
+
+  const handleAdminLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError(null);
+    setLoginLoading(true);
+    try {
+      const session = await loginAdmin(backendMode, adminAccount, adminToken);
+      setAuthenticatedAccount(session.account);
+      setError(null);
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : 'Giriş yapılamadı.');
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handleAdminLogout = () => {
+    setAuthenticatedAccount(null);
+    setAdminToken('');
+    setLicenses([]);
+    setError(null);
+    setStatusMessage(null);
+    setLoginError(null);
+  };
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -196,6 +230,140 @@ export function AdminPanelDialog({
     return <dialog ref={dialogRef} className="hidden" aria-labelledby="admin-dialog-title" />;
   }
 
+  if (!authenticatedAccount) {
+    return (
+      <dialog
+        ref={dialogRef}
+        aria-labelledby="admin-dialog-title"
+        onCancel={(e) => {
+          e.preventDefault();
+          onClose();
+        }}
+        className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-0 text-[var(--studio-ink)] shadow-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-[var(--studio-border)] px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--studio-teal-soft)] text-[var(--studio-teal)]">
+              <Lock className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div>
+              <h2 id="admin-dialog-title" className="text-base font-semibold">
+                Admin Girişi
+              </h2>
+              <p className="text-xs text-[var(--studio-muted)]">
+                Yönetici hesabınız ve şifreniz ile oturum açın
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Admin giriş ekranını kapat"
+            className="rounded-lg p-1.5 text-[var(--studio-muted)] hover:bg-[var(--studio-surface-subtle)] hover:text-[var(--studio-ink)]"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        <form onSubmit={handleAdminLogin} className="flex flex-col gap-3.5 p-5 text-sm">
+          {import.meta.env.DEV && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] px-3 py-2">
+              <span className="text-xs font-medium text-[var(--studio-muted)]">Ortam:</span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-pressed={backendMode === 'local'}
+                  onClick={() => onChangeBackendMode('local')}
+                  className={`rounded-lg border px-2 py-1 text-xs font-medium ${
+                    backendMode === 'local'
+                      ? 'border-[var(--studio-ink)] bg-[var(--studio-ink)] text-white'
+                      : 'border-[var(--studio-border)] bg-white text-[var(--studio-ink)]'
+                  }`}
+                >
+                  Yerel Önizleme
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={backendMode === 'cloudflare'}
+                  onClick={() => onChangeBackendMode('cloudflare')}
+                  className={`rounded-lg border px-2 py-1 text-xs font-medium ${
+                    backendMode === 'cloudflare'
+                      ? 'border-[var(--studio-ink)] bg-[var(--studio-ink)] text-white'
+                      : 'border-[var(--studio-border)] bg-white text-[var(--studio-ink)]'
+                  }`}
+                >
+                  Cloudflare API
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="admin-login-account" className="mb-1 block text-xs font-medium text-[var(--studio-ink)]">
+              Yönetici Hesabı
+            </label>
+            <div className="relative">
+              <User className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[var(--studio-muted)]" aria-hidden="true" />
+              <input
+                id="admin-login-account"
+                type="text"
+                autoComplete="username"
+                value={adminAccount}
+                onChange={(e) => setAdminAccount(e.target.value)}
+                placeholder="Örn. admin veya yonetici@alanadi.com"
+                className="w-full rounded-xl border border-[var(--studio-border)] bg-white py-2 pl-9 pr-3 text-sm focus:border-[var(--studio-teal)] focus:outline-none"
+                required
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="admin-login-password" className="mb-1 block text-xs font-medium text-[var(--studio-ink)]">
+              Yönetici Şifresi
+            </label>
+            <div className="relative">
+              <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[var(--studio-muted)]" aria-hidden="true" />
+              <input
+                id="admin-login-password"
+                type="password"
+                autoComplete="current-password"
+                value={adminToken}
+                onChange={(e) => setAdminToken(e.target.value)}
+                placeholder="ADMIN_API_TOKEN şifrenizi girin"
+                className="w-full rounded-xl border border-[var(--studio-border)] bg-white py-2 pl-9 pr-3 text-sm focus:border-[var(--studio-teal)] focus:outline-none"
+                required
+              />
+            </div>
+          </div>
+
+          {loginError && (
+            <p role="alert" className="rounded-xl border border-red-200 bg-[var(--studio-danger-soft)] px-3 py-2 text-xs text-[var(--studio-danger)]">
+              {loginError}
+            </p>
+          )}
+
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-[var(--studio-border)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--studio-muted)] hover:bg-[var(--studio-surface-subtle)]"
+            >
+              Stüdyoya Dön
+            </button>
+            <button
+              type="submit"
+              disabled={loginLoading}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--studio-teal)] px-4 py-2 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-60"
+            >
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              <span>{loginLoading ? 'Doğrulanıyor...' : 'Giriş Yap'}</span>
+            </button>
+          </div>
+        </form>
+      </dialog>
+    );
+  }
+
   return (
     <dialog
       ref={dialogRef}
@@ -217,23 +385,33 @@ export function AdminPanelDialog({
               Yönetim Paneli — Kullanıcılar, 5 İndirme Hakkı ve Süre/Süresiz Lisanslar
             </h2>
             <p className="text-xs text-[var(--studio-muted)]">
-              Cloudflare Workers + D1 altyapısıyla uyumlu lisans yönetimi
+              Yönetici: <span className="font-semibold text-[var(--studio-ink)]">{authenticatedAccount}</span> · Cloudflare Workers + D1
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Yönetim panelini kapat"
-          className="rounded-lg p-1.5 text-[var(--studio-muted)] hover:bg-[var(--studio-surface-subtle)] hover:text-[var(--studio-ink)]"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleAdminLogout}
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--studio-border)] bg-white px-2.5 py-1.5 text-xs font-medium text-[var(--studio-ink)] hover:bg-[var(--studio-surface-subtle)]"
+          >
+            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Çıkış Yap</span>
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Yönetim panelini kapat"
+            className="rounded-lg p-1.5 text-[var(--studio-muted)] hover:bg-[var(--studio-surface-subtle)] hover:text-[var(--studio-ink)]"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
       <div className="flex max-h-[84dvb] flex-col gap-4 overflow-y-auto p-5 text-sm">
-        {/* Bağlantı Modu ve Token */}
-        <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] p-3">
+        {/* Bağlantı Modu ve Yenile */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] p-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--studio-ink)]">
               <Cloud className="h-4 w-4 text-[var(--studio-accent)]" aria-hidden="true" />
@@ -265,32 +443,15 @@ export function AdminPanelDialog({
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {backendMode === 'cloudflare' && import.meta.env.DEV && (
-              <div>
-                <label htmlFor="admin-api-token" className="visually-hidden">
-                  Yönetici API Anahtarı
-                </label>
-                <input
-                  id="admin-api-token"
-                  type="password"
-                  value={adminToken}
-                  onChange={(e) => setAdminToken(e.target.value)}
-                  placeholder="ADMIN_API_TOKEN girin"
-                  className="font-mono-num rounded-lg border border-[var(--studio-border)] bg-white px-2.5 py-1 text-xs"
-                />
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={() => void loadList()}
-              disabled={loading}
-              className="inline-flex items-center gap-1 rounded-lg border border-[var(--studio-border)] bg-white px-2.5 py-1 text-xs font-medium hover:bg-stone-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-              <span>Yenile</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => void loadList()}
+            disabled={loading}
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--studio-border)] bg-white px-2.5 py-1 text-xs font-medium hover:bg-stone-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <span>Yenile</span>
+          </button>
         </div>
 
         {/* Özet Kartları */}
