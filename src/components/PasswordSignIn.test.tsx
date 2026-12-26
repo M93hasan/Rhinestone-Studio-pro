@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PasswordSignIn } from './PasswordSignIn';
 
+vi.mock('./GoogleSignIn', () => ({ GoogleSignIn: () => <div>Google ile giriş</div> }));
+
 afterEach(() => vi.unstubAllGlobals());
 describe('E-posta ile hesap', () => {
   it('hesap oluşturma formundan kayıt olup oturumu açar', async () => {
