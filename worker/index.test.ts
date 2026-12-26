@@ -27,39 +27,39 @@ describe('Google oturumu ve SVG kotası', () => {
     expect((await call(request('/api/export/svg', {method: 'POST', headers: {Origin: 'https://example.com'}}))).status).toBe(401);
   });
   it('başka bir Google hesabına yönetici erişimi vermez', async () => {
-    vi.mocked(getSession).mockResolvedValue({userId: 'u', email: 'other@example.com'});
+    vi.mocked(getSession).mockResolvedValue({userId: 'u', email: 'other@example.com', authMethod: 'google'});
+    expect((await call(request('/api/admin/overview'))).status).toBe(403);
+  });
+  it('aynı e-postayı kullanan şifre oturumuna yönetici yetkisi vermez', async () => {
+    vi.mocked(getSession).mockResolvedValue({userId: 'u', email: 'owner@example.com', authMethod: 'password'});
     expect((await call(request('/api/admin/overview'))).status).toBe(403);
   });
   it('tanımlı Google hesabına yönetici erişimi verir', async () => {
-    vi.mocked(getSession).mockResolvedValue({userId: 'u', email: 'owner@example.com'});
+    vi.mocked(getSession).mockResolvedValue({userId: 'u', email: 'owner@example.com', authMethod: 'google'});
     vi.mocked(listAllLicenses).mockResolvedValue([]);
     expect((await call(request('/api/admin/overview'))).status).toBe(200);
   });
-  it('/api/admin/login ve Bearer token ile yönetici erişimi verir', async () => {
-    vi.mocked(verifyAdminCredentials).mockResolvedValue({ ok: true, account: 'admin' });
-    const loginRes = await call(request('/api/admin/login', {
-      method: 'POST',
-      headers: { Origin: 'https://example.com', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ account: 'admin', password: 'secret-pass' }),
-    }));
-    expect(loginRes.status).toBe(200);
-
-    vi.mocked(verifyAdminToken).mockResolvedValue({ ok: true });
-    vi.mocked(listAllLicenses).mockResolvedValue([]);
-    const overviewRes = await call(request('/api/admin/overview', { headers: { Authorization: 'Bearer secret-pass' } }));
-    expect(overviewRes.status).toBe(200);
+  it('şifreli yönetici girişini yalnız yapılandırılmış yönetici hesabına bağlar', async () => {
+    vi.mocked(verifyAdminCredentials).mockResolvedValue({ ok: true, account: 'owner@example.com' });
+    const response = await call(request('/api/admin/login', { method: 'POST', headers: { Origin: 'https://example.com', 'Content-Type': 'application/json' }, body: JSON.stringify({ account:'owner@example.com', password:'admin-secret' }) }));
+    expect(response.status).toBe(200);
+    expect(verifyAdminCredentials).toHaveBeenCalledWith('owner@example.com','admin-secret','secret-pass','owner@example.com');
+  });
+  it('yönetici parolası olmayan Bearer isteğini reddeder', async () => {
+    vi.mocked(verifyAdminToken).mockResolvedValue({ok:false,status:401,error:'Geçersiz'});
+    expect((await call(request('/api/admin/overview', {headers:{Authorization:'Bearer other'}}))).status).toBe(401);
   });
   it('başka kaynaktan değişiklik isteğini reddeder', async () => {
     expect((await call(request('/api/auth/logout', {method: 'POST', headers: {Origin: 'https://other.example'}}))).status).toBe(403);
   });
   it('geçersiz çıktıda indirme hakkı tüketmez', async () => {
-    vi.mocked(getSession).mockResolvedValue({userId: 'u', email: 'owner@example.com'});
+    vi.mocked(getSession).mockResolvedValue({userId: 'u', email: 'owner@example.com', authMethod: 'google'});
     const response = await call(request('/api/export/svg', {method: 'POST', headers: {Origin: 'https://example.com', 'Content-Type': 'application/json'}, body: JSON.stringify({stones: [], gap: 0.4})}));
     expect(response.status).toBeGreaterThanOrEqual(400);
     expect(consumeLicenseDownload).not.toHaveBeenCalled();
   });
   it('geçerli çıktı için hesabın hakkını bir kez kullanır', async () => {
-    vi.mocked(getSession).mockResolvedValue({userId: 'u', email: 'owner@example.com'});
+    vi.mocked(getSession).mockResolvedValue({userId: 'u', email: 'owner@example.com', authMethod: 'google'});
     vi.mocked(findLicenseByUserId).mockResolvedValue({licenseKey: 'key'} as never);
     vi.mocked(consumeLicenseDownload).mockResolvedValue({allowed: true, license: {remainingDownloads: 4} as never});
     const response = await call(request('/api/export/svg', {method: 'POST', headers: {Origin: 'https://example.com', 'Content-Type': 'application/json'}, body: JSON.stringify({stones: [{x: 0, y: 0, stoneDiameter: 2, holeDiameter: 2}], gap: 0.4})}));
@@ -68,3 +68,4 @@ describe('Google oturumu ve SVG kotası', () => {
     expect(await response.text()).toContain('<svg');
   });
 });
+
