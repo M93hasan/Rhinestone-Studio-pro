@@ -31,6 +31,10 @@ function slugifyTurkish(name: string): string {
   );
 }
 
+export function cutSvgFilename(shapeName: string): string {
+  return `${slugifyTurkish(shapeName)}-delikler.svg`;
+}
+
 export function buildCutSvgExport(
   stones: PlacedStone[],
   shapeName: string,
@@ -42,7 +46,8 @@ export function buildCutSvgExport(
   );
   return {
     svgText,
-    filename: `${slugifyTurkish(shapeName)}-delikler.svg`,
+    filename: cutSvgFilename(shapeName),
     holeCount: stones.length,
   };
 }
+

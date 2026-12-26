@@ -1,20 +1,20 @@
+import { getSession, googleLogin, logout } from './googleAuth';
+import { prepareCutExport } from './cutExport';
 import {
-  buildBlockedReason,
+  findLicenseByUserId,
   consumeLicenseDownload,
   createUserAndLicense,
-  findLicenseByKey,
   listAllLicenses,
-  registerTrialUser,
   updateLicenseByAdmin,
   updateUserStatusByAdmin,
-  verifyAdminToken,
   type AdminCreateUserInput,
   type AdminUpdateLicenseInput,
   type UserStatus,
 } from './licenseService';
 
 export type WorkerEnv = Env & {
-  ADMIN_API_TOKEN?: string;
+  GOOGLE_CLIENT_ID?: string;
+  ADMIN_GOOGLE_EMAIL?: string;
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -51,37 +51,46 @@ export default {
         return jsonResponse({ ok: true, service: 'rhinestone-studio-pro' });
       }
 
-      if (pathname === '/api/license/register' && request.method === 'POST') {
-        const body = await readJson<{ fullName: string; email: string; company?: string }>(request);
-        const license = await registerTrialUser(env.DB, body);
-        return jsonResponse({ license }, 201);
+      if (pathname === '/api/auth/config' && request.method === 'GET') {
+        return jsonResponse({ clientId: env.GOOGLE_CLIENT_ID ?? null });
       }
-
-      if (pathname === '/api/license/verify' && request.method === 'POST') {
-        const body = await readJson<{ licenseKey: string }>(request);
-        const license = await findLicenseByKey(env.DB, body.licenseKey ?? '');
-        if (!license) {
-          return jsonResponse({ error: 'Lisans anahtarı bulunamadı.' }, 404);
-        }
-        return jsonResponse({
-          license,
-          reason: license.canDownload ? null : buildBlockedReason(license),
-        });
+      if (request.method !== 'GET' && request.headers.get('Origin') !== url.origin) {
+        return jsonResponse({ error: 'İstek kaynağı doğrulanamadı.' }, 403);
       }
-
-      if (pathname === '/api/license/consume-download' && request.method === 'POST') {
-        const body = await readJson<{ licenseKey: string }>(request);
-        const outcome = await consumeLicenseDownload(env.DB, body.licenseKey ?? '');
-        if (!outcome.allowed) {
-          return jsonResponse({ error: outcome.reason, license: outcome.license }, 403);
-        }
-        return jsonResponse({ license: outcome.license });
+      if (pathname === '/api/auth/google' && request.method === 'POST') {
+        if (!env.GOOGLE_CLIENT_ID) return jsonResponse({ error: 'Google girişi henüz yapılandırılmadı.' }, 503);
+        const body = await readJson<{ credential: string }>(request);
+        const session = await googleLogin(env.DB, body.credential, env.GOOGLE_CLIENT_ID);
+        return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Set-Cookie': session.cookie } });
       }
+      if (pathname === '/api/auth/logout' && request.method === 'POST') {
+        const cookie = await logout(env.DB, request);
+        return new Response(JSON.stringify({ ok: true }), { headers: { 'Content-Type': 'application/json', 'Set-Cookie': cookie } });
+      }
+      if (pathname === '/api/auth/me' && request.method === 'GET') {
+        const session = await getSession(env.DB, request);
+        if (!session) return jsonResponse({ error: 'Giriş gerekli.' }, 401);
+        const license = await findLicenseByUserId(env.DB, session.userId);
+        return jsonResponse({ license, isAdmin: Boolean(env.ADMIN_GOOGLE_EMAIL && session.email === env.ADMIN_GOOGLE_EMAIL.toLowerCase()) });
+      }
+      if (pathname === '/api/export/svg' && request.method === 'POST') {
+        const session = await getSession(env.DB, request);
+        if (!session) return jsonResponse({ error: 'Google ile giriş yapın.' }, 401);
+        const body = await readJson<{ stones: Array<{ x: number; y: number; stoneDiameter: number; holeDiameter: number }>; gap: number }>(request);
+        const svg = prepareCutExport(body.stones, body.gap);
+        const license = await findLicenseByUserId(env.DB, session.userId);
+        if (!license) return jsonResponse({ error: 'Lisans bulunamadı.' }, 404);
+        const outcome = await consumeLicenseDownload(env.DB, license.licenseKey);
+        if (!outcome.allowed) return jsonResponse({ error: outcome.reason, license: outcome.license }, 403);
+        return jsonResponse({ svg, license: outcome.license });
+      }
+      // Eski lisans anahtarlı genel uç noktalar Google oturumuna geçişte kapalı tutulur.
+      if (pathname.startsWith('/api/license/')) return jsonResponse({ error: 'Google ile giriş yapın.' }, 410);
 
       if (pathname.startsWith('/api/admin/')) {
-        const auth = await verifyAdminToken(request.headers.get('Authorization'), env.ADMIN_API_TOKEN);
-        if (!auth.ok) {
-          return jsonResponse({ error: auth.error }, auth.status);
+        const session = await getSession(env.DB, request);
+        if (!session || !env.ADMIN_GOOGLE_EMAIL || session.email !== env.ADMIN_GOOGLE_EMAIL.toLowerCase()) {
+          return jsonResponse({ error: 'Yönetici Google hesabıyla giriş gerekli.' }, 403);
         }
 
         if (pathname === '/api/admin/overview' && request.method === 'GET') {
@@ -125,3 +134,4 @@ export default {
     }
   },
 } satisfies ExportedHandler<WorkerEnv>;
+

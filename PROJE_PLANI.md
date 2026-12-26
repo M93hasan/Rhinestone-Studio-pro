@@ -49,6 +49,7 @@ Bir şeklin içinde seçilen farklı boy taşları, çaplarını değiştirmeden
 ## Durum
 - Motor, arayüz, SVG giriş/çıkış, ızgara, bal peteği ve yönetim prototipi birleşik PR #11 üzerinden main dalına alındı ve Cloudflare Workers üzerinde yayınlandı.
 - Eski PR'ların kodları birleşik sürüme dahil edildi; eski PR kayıtları kapatıldı.
-- D1 veritabanı oluşturuldu ve bağlandı. Yönetici anahtarı ADMIN_API_TOKEN henüz yapılandırılmadı.
-- E-posta doğrulaması ve sunucu tarafında zorunlu SVG üretimi henüz yoktur; kota güvenilir erişim güvencesi sağlamaz.
+- Google hesabıyla giriş, hesap başına beş indirme ve yönetici hesabı ile lisans yönetimi hazırlandı. D1 oturum geçişi, GOOGLE_CLIENT_ID ve ADMIN_GOOGLE_EMAIL ayarları ve Google OAuth kaynak izni gerekir.
+- SVG sunucuda üretilir; önizleme koordinatları tarayıcıda da bulunduğundan kota mutlak kopyalama engeli değildir.
 - Gerçek lazer ölçüsü, doğal karışık dizimin referansla görsel kalitesi ve sınır takibi geliştirmesi tamamlanmayı bekliyor.
+
