@@ -1,7 +1,5 @@
 /**
- * GEÇİCİ ÖNİZLEME / ARAYÜZ TİPLERİ
- * PR #1'deki deneysel `placeStones` prototip sözleşmesine hizalıdır;
- * gerçek motor bağlantısı Codex ile entegrasyon aşamasında kesinleştirilecektir.
+ * Yerleşim motoru ve arayüz arasındaki deneysel tipler.
  */
 
 export interface Point2D {
@@ -81,7 +79,7 @@ export interface PlacementResult {
   countsBySize: Record<string, number>;
   totalStones: number;
   elapsedMs: number;
-  /** Gerçek motor bağlanana kadar true olarak işaretlenir */
+  /** Gerçek motor çıktısında false. */
   isMockPreview: boolean;
   warningMessage?: string;
 }
@@ -101,3 +99,4 @@ export interface PlacementWorkerResponse {
   result?: PlacementResult;
   error?: string;
 }
+

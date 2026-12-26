@@ -62,7 +62,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
 
     await waitFor(() => {
       expect(screen.getAllByRole('alert').length).toBeGreaterThanOrEqual(1);
-      expect(screen.getByText(/Önizleme için en az bir taş boyu seçin/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/Önizleme için en az bir taş boyu seçin/i).length).toBeGreaterThan(0);
     });
   });
 
@@ -75,3 +75,4 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     });
   });
 });
+

@@ -1,4 +1,4 @@
-import { generateMockPreview } from './mockPreviewGenerator';
+import { calculatePlacement } from './realPlacement';
 import type {
   PlacementResult,
   PlacementSettings,
@@ -10,8 +10,7 @@ import type {
 
 /**
  * Arayüz ile yerleşim hesaplaması arasındaki adaptör katmanı.
- * Şu an örnek (mock) Web Worker kullanır; entegrasyon aşamasında
- * Codex'in `engine/` modülüne bağlanacaktır.
+ * Gerçek yerleşim motorunu Web Worker içinde çalıştırır.
  */
 export class PlacementAdapter {
   private worker: Worker | null = null;
@@ -23,7 +22,7 @@ export class PlacementAdapter {
     }
     if (!this.worker) {
       this.worker = new Worker(
-        new URL('../workers/mockPlacement.worker.ts', import.meta.url),
+        new URL('../workers/placement.worker.ts', import.meta.url),
         { type: 'module' },
       );
     }
@@ -41,7 +40,7 @@ export class PlacementAdapter {
     if (!worker) {
       return new Promise((resolve, reject) => {
         try {
-          resolve(generateMockPreview(shape, sizes, settings));
+          resolve(calculatePlacement(shape, sizes, settings));
         } catch (err) {
           reject(err instanceof Error ? err : new Error('Önizleme hesaplanamadı.'));
         }
@@ -89,3 +88,4 @@ export class PlacementAdapter {
     }
   }
 }
+

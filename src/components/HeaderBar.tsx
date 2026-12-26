@@ -101,7 +101,7 @@ export function HeaderBar({
             </span>
           </div>
           <p className="text-xs text-[var(--studio-muted)]">
-            Örnek önizleme modu — gerçek motor entegrasyonu Codex PR #1 sonrası bağlanacak
+            Deneysel yerleşim motoru
           </p>
         </div>
       </div>
@@ -203,3 +203,4 @@ export function HeaderBar({
     </header>
   );
 }
+
