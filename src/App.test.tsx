@@ -14,6 +14,8 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     await waitFor(() => {
       expect(screen.getByRole('table')).toBeInTheDocument();
       expect(screen.getByText(/Boya göre taş adet dağılımı/i)).toBeInTheDocument();
+      expect(screen.getByText(/Taş aralığı ihlali:/i)).toBeInTheDocument();
+      expect(screen.getByText(/Delik aralığı ihlali:/i)).toBeInTheDocument();
     });
   });
 

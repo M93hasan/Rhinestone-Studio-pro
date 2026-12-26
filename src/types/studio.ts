@@ -81,6 +81,11 @@ export interface PlacementResult {
   elapsedMs: number;
   /** Gerçek motor çıktısında false. */
   isMockPreview: boolean;
+  clearance?: {
+    checkedStones: number;
+    stone: { requiredGap: number; violations: number };
+    hole: { requiredGap: number; violations: number };
+  };
   warningMessage?: string;
 }
 

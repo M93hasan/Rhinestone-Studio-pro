@@ -21,5 +21,15 @@ describe('Gerçek motor bağlantısı', () => {
     expect(result.stones.map(s => [s.x, s.y, s.sizeId])).toEqual(expected.map(s => [s.x, s.y, s.id]));
     expect(Object.values(result.countsBySize).reduce((sum, n) => sum + n, 0)).toBe(expected.length);
     expect(result.warningMessage).toMatch(/gerçek taş çapları/);
+    expect(result.clearance?.hole.violations).toBe(0);
+    expect(result.clearance?.checkedStones).toBe(result.totalStones);
+  });
+
+  it('taş aralığı korunurken delik aralığı sorununu ayrı bildirir', () => {
+    const shape = SHAPE_PRESETS.find(s => s.id === 'heart')!;
+    const sizes = [{...STONE_SIZE_CATALOG[0], stoneDiameter:2, holeDiameter:4}];
+    const result = calculatePlacement(shape, sizes, {...settings, gapBasis:'stone', step:1});
+    expect(result.clearance?.stone.violations).toBe(0);
+    expect(result.clearance!.hole.violations).toBeGreaterThan(0);
   });
 });

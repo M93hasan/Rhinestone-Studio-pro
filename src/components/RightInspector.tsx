@@ -222,6 +222,28 @@ export function RightInspector({
 
       <hr className="border-[var(--studio-border)]" />
 
+      {result?.clearance && (
+        <section aria-labelledby="heading-clearance">
+          <h2 id="heading-clearance" className="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--studio-muted)]">
+            Taş ve Delik Aralığı
+          </h2>
+          <p className="mb-2 text-xs text-[var(--studio-muted)]">
+            Her iki çap için {result.clearance.stone.requiredGap.toFixed(1)} mm aralık kontrol edildi.
+          </p>
+          <p className="text-xs text-[var(--studio-ink)]">
+            Taş aralığı ihlali: <strong>{result.clearance.stone.violations}</strong> çift
+          </p>
+          <p className="text-xs text-[var(--studio-ink)]">
+            Delik aralığı ihlali: <strong>{result.clearance.hole.violations}</strong> çift
+          </p>
+          <p className="mt-2 text-[11px] text-[var(--studio-muted)]">
+            Bu kontrol şekil kenarlarını veya makine toleranslarını doğrulamaz.
+          </p>
+        </section>
+      )}
+
+      <hr className="border-[var(--studio-border)]" />
+
       {/* Yerleşim özeti */}
       <section aria-labelledby="heading-summary">
         <h2
@@ -292,3 +314,4 @@ export function RightInspector({
     </aside>
   );
 }
+

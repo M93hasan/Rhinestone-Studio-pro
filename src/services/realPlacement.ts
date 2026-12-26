@@ -1,4 +1,5 @@
 import { placeStones } from '../../engine/placement.mjs';
+import { checkClearances } from '../../engine/clearance.mjs';
 import type { PlacementResult, PlacementSettings, ShapePreset, StoneSizeSpec } from '../types/studio';
 
 export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], settings: PlacementSettings): PlacementResult {
@@ -19,6 +20,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
   return {
     stones, countsBySize, totalStones: stones.length, elapsedMs: Math.round(performance.now() - start),
     isMockPreview: false,
+    clearance: checkClearances(placed, {stoneGap:settings.gap, holeGap:settings.gap, maxExamples:0}),
     warningMessage: settings.gapBasis === 'stone'
       ? 'Mesafe kontrolü taş çapına göredir; lazer delik çapları için çakışma güvencesi vermez.'
       : 'Mesafe kontrolü delik çapına göredir; gerçek taş çapları için çakışma güvencesi vermez.',
