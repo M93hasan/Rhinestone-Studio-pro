@@ -266,7 +266,7 @@ export function AdminPanelDialog({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {backendMode === 'cloudflare' && (
+            {backendMode === 'cloudflare' && import.meta.env.DEV && (
               <div>
                 <label htmlFor="admin-api-token" className="visually-hidden">
                   Yönetici API Anahtarı
@@ -326,7 +326,7 @@ export function AdminPanelDialog({
         )}
 
         {/* Yeni Kullanıcı & Lisans Formu */}
-        <form
+        {backendMode === 'local' && <form
           onSubmit={handleCreateUser}
           className="rounded-xl border border-[var(--studio-border)] bg-white p-3.5"
         >
@@ -445,7 +445,7 @@ export function AdminPanelDialog({
               </button>
             </div>
           </div>
-        </form>
+        </form>}
 
         {/* Arama ve Liste */}
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -522,13 +522,13 @@ export function AdminPanelDialog({
                           )}
                         </button>
                       </div>
-                      <button
+                      {backendMode === 'local' && <button
                         type="button"
                         onClick={() => void onUseLicenseKey(lic.licenseKey)}
                         className="mt-1 text-[11px] font-medium text-[var(--studio-accent-strong)] underline-offset-2 hover:underline"
                       >
                         {isCurrent ? 'Aktif Oturumda' : 'Oturumda Dene'}
-                      </button>
+                      </button>}
                     </td>
 
                     <td className="px-3 py-2.5 align-top">
@@ -649,19 +649,6 @@ export function AdminPanelDialog({
           </table>
         </div>
 
-        {/* Cloudflare Kurulum Özeti */}
-        <details className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] px-3.5 py-2.5 text-xs">
-          <summary className="cursor-pointer font-semibold text-[var(--studio-ink)]">
-            Cloudflare Workers &amp; D1 Kurulum Komutları (Canlıya geçiş için)
-          </summary>
-          <pre className="font-mono-num mt-2 overflow-x-auto rounded-lg bg-white p-2.5 text-[11px] text-[var(--studio-ink)] border border-[var(--studio-border)]">
-{`npx wrangler d1 create rhinestone-studio-licenses
-# wrangler.jsonc içindeki database_id alanını güncelleyin
-npx wrangler d1 migrations apply rhinestone-studio-licenses --remote
-npx wrangler secret put ADMIN_API_TOKEN
-npm run build && npx wrangler deploy`}
-          </pre>
-        </details>
       </div>
     </dialog>
   );

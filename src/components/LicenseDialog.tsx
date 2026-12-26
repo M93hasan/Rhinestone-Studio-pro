@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { GoogleSignIn } from './GoogleSignIn';
 import { CheckCircle2, KeyRound, UserPlus, X } from 'lucide-react';
 import type { BackendMode, EvaluatedLicense } from '../types/license';
 import { getLicenseBlockedMessage } from '../services/licenseClient';
@@ -9,6 +10,8 @@ interface LicenseDialogProps {
   backendMode: BackendMode;
   activeLicense: EvaluatedLicense | null;
   onActivateKey: (licenseKey: string) => Promise<void>;
+  onSignedIn: () => Promise<void>;
+  onSignedOut: () => Promise<void>;
   onRegisterTrial: (input: { fullName: string; email: string; company?: string }) => Promise<void>;
 }
 
@@ -19,6 +22,8 @@ export function LicenseDialog({
   activeLicense,
   onActivateKey,
   onRegisterTrial,
+  onSignedIn,
+  onSignedOut,
 }: LicenseDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [keyInput, setKeyInput] = useState(activeLicense?.licenseKey ?? '');
@@ -135,9 +140,7 @@ export function LicenseDialog({
               <p>
                 <strong>Kullanıcı:</strong> {activeLicense.fullName} ({activeLicense.email})
               </p>
-              <p className="font-mono-num">
-                <strong>Anahtar:</strong> {activeLicense.licenseKey}
-              </p>
+              {backendMode === 'local' && <p className="font-mono-num"><strong>Anahtar:</strong> {activeLicense.licenseKey}</p>}
               <p>
                 <strong>Plan:</strong>{' '}
                 {activeLicense.licenseType === 'lifetime'
@@ -170,6 +173,10 @@ export function LicenseDialog({
           </p>
         )}
 
+        {backendMode === 'cloudflare' ? (
+          activeLicense ? <button type="button" onClick={() => void onSignedOut()} className="rounded-lg border px-3 py-2">Google hesabından çıkış yap</button>
+            : <GoogleSignIn onSignedIn={onSignedIn} />
+        ) : <>
         <form onSubmit={handleActivate} className="space-y-2 rounded-xl border border-[var(--studio-border)] p-3.5">
           <label htmlFor="license-key-input" className="block text-xs font-semibold text-[var(--studio-ink)]">
             Lisans Anahtarı ile Giriş / Doğrula
@@ -252,7 +259,9 @@ export function LicenseDialog({
             </button>
           </div>
         </form>
+        </>}
       </div>
     </dialog>
   );
 }
+

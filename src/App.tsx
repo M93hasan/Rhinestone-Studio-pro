@@ -16,7 +16,7 @@ import {
   verifyLicense,
 } from './services/licenseClient';
 import { PlacementAdapter } from './services/placementAdapter';
-import { buildCutSvgExport } from './services/svgExport';
+import { buildCutSvgExport, cutSvgFilename } from './services/svgExport';
 import { importSvgShape, scaleShapePreset } from './services/svgImport';
 import type { BackendMode, EvaluatedLicense } from './types/license';
 import type {
@@ -62,6 +62,7 @@ export function App() {
   const [announcement, setAnnouncement] = useState<string>('');
   const [runCounter, setRunCounter] = useState<number>(0);
   const completedKey = useRef<string | null>(null);
+  const exporting = useRef(false);
 
   const [backendMode, setBackendMode] = useState<BackendMode>(import.meta.env.DEV ? 'local' : 'cloudflare');
   const [activeLicense, setActiveLicense] = useState<EvaluatedLicense | null>(null);
@@ -107,6 +108,10 @@ export function App() {
       if (cancelled) return;
       setBackendMode(mode);
 
+      if (mode === 'cloudflare') {
+        try { const response = await fetch('/api/auth/me'); if (response.ok) { const data = await response.json() as {license: EvaluatedLicense}; if (!cancelled) setActiveLicense(data.license); } } catch { /* Oturum henüz yok. */ }
+        return;
+      }
       const savedKey = getSavedLicenseKey();
       try {
         const verified = await verifyLicense(mode, savedKey);
@@ -130,12 +135,28 @@ export function App() {
   const refreshActiveLicense = useCallback(async () => {
     if (!activeLicense) return;
     try {
+      if (backendMode === 'cloudflare') { const response = await fetch('/api/auth/me'); if (response.ok) { const data = await response.json() as {license: EvaluatedLicense}; setActiveLicense(data.license); } return; }
       const verified = await verifyLicense(backendMode, activeLicense.licenseKey);
       setActiveLicense(verified.license);
     } catch {
       // yoksay
     }
   }, [activeLicense, backendMode]);
+
+  const handleGoogleSignedIn = useCallback(async () => {
+    const response = await fetch('/api/auth/me');
+    if (!response.ok) throw new Error('Google oturumu okunamadı.');
+    const data = await response.json() as { license: EvaluatedLicense };
+    setActiveLicense(data.license);
+    setLicenseDialogOpen(false);
+    setErrorMessage(null);
+  }, []);
+
+  const handleGoogleSignedOut = useCallback(async () => {
+    const response = await fetch('/api/auth/logout', { method: 'POST' });
+    if (!response.ok) throw new Error('Çıkış yapılamadı.');
+    setActiveLicense(null);
+  }, []);
 
   const handleActivateLicenseKey = useCallback(
     async (licenseKey: string) => {
@@ -315,37 +336,45 @@ export function App() {
   const canExportSvg = exportReason === null;
 
   const handleExportSvg = useCallback(async () => {
-    if (!canExportSvg || !result) return;
+    if (!canExportSvg || !result || exporting.current) return;
     if (!activeLicense) {
-      setErrorMessage('SVG indirmek için lisans anahtarı girin veya 5 ücretsiz hak ile kayıt olun.');
+      setErrorMessage('SVG indirmek için Google hesabınla giriş yap.');
       setLicenseDialogOpen(true);
       return;
     }
 
+    exporting.current = true;
     try {
-      const exported = buildCutSvgExport(result.stones, activeShape.name, 1);
-      const updatedLicense = await consumeOneDownload(backendMode, activeLicense.licenseKey);
+      let svgText: string;
+      let updatedLicense: EvaluatedLicense;
+      if (backendMode === 'cloudflare') {
+        const response = await fetch('/api/export/svg', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stones: result.stones, gap: settings.gap }) });
+        const data = await response.json() as { svg?: string; license?: EvaluatedLicense; error?: string };
+        if (!response.ok || !data.svg || !data.license) throw new Error(data.error || 'SVG indirilemedi.');
+        svgText = data.svg;
+        updatedLicense = data.license;
+      } else { svgText = buildCutSvgExport(result.stones, activeShape.name, 1).svgText; updatedLicense = await consumeOneDownload(backendMode, activeLicense.licenseKey); }
       setActiveLicense(updatedLicense);
-      const blob = new Blob([exported.svgText], { type: 'image/svg+xml;charset=utf-8' });
+      const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = exported.filename;
+      link.download = cutSvgFilename(activeShape.name);
       document.body.appendChild(link);
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setErrorMessage(null);
       setAnnouncement(
-        `Kesim SVG indirildi: ${exported.filename} (${exported.holeCount} delik). ${formatLicenseBadge(updatedLicense)}`,
+        `Kesim SVG indirildi: ${cutSvgFilename(activeShape.name)} (${result.stones.length} delik). ${formatLicenseBadge(updatedLicense)}`,
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'SVG dosyası oluşturulamadı.';
       setErrorMessage(msg);
       await refreshActiveLicense();
       setLicenseDialogOpen(true);
-    }
-  }, [result, activeLicense, backendMode, activeShape.name, refreshActiveLicense, canExportSvg]);
+    } finally { exporting.current = false; }
+  }, [result, activeLicense, backendMode, activeShape.name, refreshActiveLicense, canExportSvg, settings.gap]);
 
   return (
     <div className="studio-shell">
@@ -420,6 +449,8 @@ export function App() {
         activeLicense={activeLicense}
         onActivateKey={handleActivateLicenseKey}
         onRegisterTrial={handleRegisterTrial}
+        onSignedIn={handleGoogleSignedIn}
+        onSignedOut={handleGoogleSignedOut}
       />
 
       <AdminPanelDialog

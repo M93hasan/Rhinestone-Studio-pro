@@ -247,6 +247,11 @@ export async function findLicenseByKey(
   return row ? evaluateLicense(row, now) : null;
 }
 
+export async function findLicenseByUserId(db: D1Database, userId: string, now = new Date()): Promise<EvaluatedLicense | null> {
+  const row = await db.prepare(`${SELECT_JOINED} WHERE u.id = ? ORDER BY l.created_at DESC LIMIT 1`).bind(userId).first<LicenseJoinedRow>();
+  return row ? evaluateLicense(row, now) : null;
+}
+
 export async function findLicenseById(
   db: D1Database,
   licenseId: string,
@@ -472,9 +477,12 @@ export async function consumeLicenseDownload(
     .prepare(
       `UPDATE licenses
        SET downloads_used = downloads_used + 1, updated_at = ?
-       WHERE id = ? AND status = 'active' AND (download_limit IS NULL OR downloads_used < download_limit)`,
+       WHERE id = ? AND status = 'active'
+         AND (download_limit IS NULL OR downloads_used < download_limit)
+         AND (license_type != 'timed' OR (expires_at IS NOT NULL AND expires_at > ?))
+         AND EXISTS (SELECT 1 FROM users WHERE users.id = licenses.user_id AND users.status = 'active')`,
     )
-    .bind(nowIso, found.id)
+    .bind(nowIso, found.id, nowIso)
     .run();
 
   if (!updateResult.meta || updateResult.meta.changes === 0) {
