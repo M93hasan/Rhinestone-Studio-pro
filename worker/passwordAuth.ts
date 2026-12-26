@@ -28,6 +28,9 @@ async function limit(db: D1Database, key: string, max: number): Promise<void> {
 async function rateKey(value: string): Promise<string> {
   return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))));
 }
+export async function limitAdminLogin(db: D1Database, ip: string): Promise<void> {
+  await limit(db, 'admin-login-ip:' + await rateKey(ip), 10);
+}
 export async function passwordRegister(db: D1Database, input: { email: unknown; password: unknown; fullName?: unknown }, adminEmail: string | undefined, ip: string): Promise<string> {
   const email = normalizeEmail(input.email);
   validate(email, input.password);

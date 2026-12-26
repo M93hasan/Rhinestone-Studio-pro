@@ -327,11 +327,11 @@ export async function consumeOneDownload(
 
 export async function fetchAdminLicenses(
   mode: BackendMode,
-  adminToken: string,
+  _adminToken: string,
 ): Promise<EvaluatedLicense[]> {
   if (mode === 'cloudflare') {
     const res = await fetch('/api/admin/overview', {
-      headers: adminToken.trim() ? { Authorization: `Bearer ${adminToken.trim()}` } : {},
+      headers: {},
     });
     const data = (await res.json()) as { licenses?: EvaluatedLicense[]; error?: string };
     if (!res.ok || !data.licenses) throw new Error(data.error || 'Yönetici verileri alınamadı.');
@@ -342,7 +342,7 @@ export async function fetchAdminLicenses(
 
 export async function createAdminUserLicense(
   mode: BackendMode,
-  adminToken: string,
+  _adminToken: string,
   payload: CreateUserLicensePayload,
 ): Promise<EvaluatedLicense> {
   if (mode === 'cloudflare') {
@@ -350,7 +350,6 @@ export async function createAdminUserLicense(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(adminToken.trim() ? { Authorization: `Bearer ${adminToken.trim()}` } : {}),
       },
       body: JSON.stringify(payload),
     });
@@ -409,7 +408,7 @@ export async function createAdminUserLicense(
 
 export async function updateAdminLicense(
   mode: BackendMode,
-  adminToken: string,
+  _adminToken: string,
   licenseId: string,
   patch: UpdateLicensePayload,
 ): Promise<EvaluatedLicense> {
@@ -418,7 +417,6 @@ export async function updateAdminLicense(
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
-        ...(adminToken.trim() ? { Authorization: `Bearer ${adminToken.trim()}` } : {}),
       },
       body: JSON.stringify(patch),
     });
@@ -482,7 +480,7 @@ export async function updateAdminLicense(
 
 export async function updateAdminUserStatus(
   mode: BackendMode,
-  adminToken: string,
+  _adminToken: string,
   userId: string,
   status: UserStatus,
 ): Promise<void> {
@@ -491,7 +489,6 @@ export async function updateAdminUserStatus(
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
-        ...(adminToken.trim() ? { Authorization: `Bearer ${adminToken.trim()}` } : {}),
       },
       body: JSON.stringify({ status }),
     });

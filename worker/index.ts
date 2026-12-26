@@ -1,6 +1,7 @@
 import { getSession, googleLogin, logout } from './googleAuth';
 import { prepareCutExport } from './cutExport';
-import { passwordLogin, passwordRegister } from './passwordAuth';
+import { passwordLogin, passwordRegister, limitAdminLogin } from './passwordAuth';
+import { createAdminSession, hasAdminSession, removeAdminSession } from './adminSession';
 import {
   findLicenseByUserId,
   consumeLicenseDownload,
@@ -9,7 +10,6 @@ import {
   updateLicenseByAdmin,
   updateUserStatusByAdmin,
   verifyAdminCredentials,
-  verifyAdminToken,
   type AdminCreateUserInput,
   type AdminUpdateLicenseInput,
   type UserStatus,
@@ -17,8 +17,8 @@ import {
 
 export type WorkerEnv = Env & {
   GOOGLE_CLIENT_ID?: string;
-  ADMIN_GOOGLE_EMAIL?: string;
-  ADMIN_API_TOKEN?: string;
+  ADMIN_EMAIL?: string;
+  ADMIN_PASSWORD?: string;
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -72,7 +72,7 @@ export default {
         const body = await readJson<{ email: unknown; password: unknown; fullName?: unknown }>(request);
         const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
         const cookie = pathname.endsWith('/register')
-          ? await passwordRegister(env.DB, body, env.ADMIN_GOOGLE_EMAIL, ip)
+          ? await passwordRegister(env.DB, body, env.ADMIN_EMAIL, ip)
           : await passwordLogin(env.DB, body, ip);
         return new Response(JSON.stringify({ ok: true }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Set-Cookie': cookie } });
       }
@@ -84,7 +84,7 @@ export default {
         const session = await getSession(env.DB, request);
         if (!session) return jsonResponse({ error: 'Giriş gerekli.' }, 401);
         const license = await findLicenseByUserId(env.DB, session.userId);
-        return jsonResponse({ license, isAdmin: Boolean(session.authMethod === 'google' && env.ADMIN_GOOGLE_EMAIL && session.email === env.ADMIN_GOOGLE_EMAIL.toLowerCase()) });
+        return jsonResponse({ license, isAdmin: false });
       }
       if (pathname === '/api/export/svg' && request.method === 'POST') {
         const session = await getSession(env.DB, request);
@@ -101,23 +101,21 @@ export default {
       if (pathname.startsWith('/api/license/')) return jsonResponse({ error: 'Google ile giriş yapın.' }, 410);
 
       if (pathname === '/api/admin/login' && request.method === 'POST') {
-        if (!env.ADMIN_GOOGLE_EMAIL) return jsonResponse({ error: 'Yönetici hesabı yapılandırılmamış.' }, 503);
+        if (!env.ADMIN_EMAIL || !env.ADMIN_PASSWORD || env.ADMIN_PASSWORD.length < 12) return jsonResponse({ error: 'Yönetici hesabı ve en az 12 karakterli şifresi yapılandırılmalı.' }, 503);
+        await limitAdminLogin(env.DB, request.headers.get('CF-Connecting-IP') || 'unknown');
         const body = await readJson<{ account?: string; password?: string }>(request);
-        const login = await verifyAdminCredentials(body.account, body.password, env.ADMIN_API_TOKEN, env.ADMIN_GOOGLE_EMAIL);
+        const login = await verifyAdminCredentials(body.account, body.password, env.ADMIN_PASSWORD, env.ADMIN_EMAIL);
         if (!login.ok) return jsonResponse({ error: login.error }, login.status);
-        return jsonResponse({ ok: true, account: login.account });
+        const cookie = await createAdminSession(env.DB, env.ADMIN_EMAIL);
+        return new Response(JSON.stringify({ ok: true, account: login.account }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Set-Cookie': cookie } });
+      }
+      if (pathname === '/api/admin/logout' && request.method === 'POST') {
+        const cookie = await removeAdminSession(env.DB, request);
+        return new Response(JSON.stringify({ ok: true }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Set-Cookie': cookie } });
       }
       if (pathname.startsWith('/api/admin/')) {
-        const header = request.headers.get('Authorization');
-        if (header?.startsWith('Bearer ')) {
-          const auth = await verifyAdminToken(header, env.ADMIN_API_TOKEN);
-          if (!auth.ok) return jsonResponse({ error: auth.error }, auth.status);
-        } else {
-          const session = await getSession(env.DB, request);
-          if (!session || session.authMethod !== 'google' || !env.ADMIN_GOOGLE_EMAIL || session.email !== env.ADMIN_GOOGLE_EMAIL.toLowerCase()) {
-            return jsonResponse({ error: 'Yönetici hesabıyla giriş gerekli.' }, 403);
-          }
-        }
+        if (!await hasAdminSession(env.DB, request, env.ADMIN_EMAIL)) return jsonResponse({ error: 'Yönetici e-posta ve şifresiyle giriş gerekli.' }, 403);
+        if (pathname === '/api/admin/me' && request.method === 'GET') return jsonResponse({ ok: true, account: env.ADMIN_EMAIL });
 
         if (pathname === '/api/admin/overview' && request.method === 'GET') {
           const licenses = await listAllLicenses(env.DB);
