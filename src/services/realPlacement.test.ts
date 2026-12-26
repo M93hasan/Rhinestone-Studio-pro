@@ -32,4 +32,23 @@ describe('Gerçek motor bağlantısı', () => {
     expect(result.clearance?.stone.violations).toBe(0);
     expect(result.clearance!.hole.violations).toBeGreaterThan(0);
   });
+
+  it('açık çizgiyi tek seçilen taş boyuyla doldurur', () => {
+    const shape = SHAPE_PRESETS.find(s => s.id === 'open-line')!;
+    const result = calculatePlacement(shape, STONE_SIZE_CATALOG.slice(0,3),
+      {...settings, layoutMode:'line', lineSizeId:'ss10', gapBasis:'stone'});
+    expect(result.totalStones).toBeGreaterThan(0);
+    expect(result.stones.every(s => s.sizeId === 'ss10')).toBe(true);
+    expect(result.clearance?.stone.violations).toBe(0);
+  });
+
+  it('kapalı şekilde dış ve iç çizgiyi izler ve taşları çakıştırmaz', () => {
+    const shape = SHAPE_PRESETS.find(s => s.id === 'ring')!;
+    const result = calculatePlacement(shape, STONE_SIZE_CATALOG.slice(0,3),
+      {...settings, layoutMode:'line', lineSizeId:'ss10', gapBasis:'stone'});
+    const distances = result.stones.map(s => Math.hypot(s.x-42,s.y-42));
+    expect(distances.some(d => d < 20)).toBe(true);
+    expect(distances.some(d => d > 38)).toBe(true);
+    expect(result.clearance?.stone.violations).toBe(0);
+  });
 });

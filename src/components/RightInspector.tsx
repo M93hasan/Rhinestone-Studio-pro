@@ -42,6 +42,22 @@ export function RightInspector({
         </h2>
 
         <div className="flex flex-col gap-4">
+          {settings.layoutMode === 'line' && (
+            <div>
+              <label htmlFor="line-stone" className="mb-1 block text-sm font-medium text-[var(--studio-ink)]">
+                Çizgide kullanılacak taş
+              </label>
+              <select id="line-stone" className="w-full rounded-lg border border-[var(--studio-border)] p-2 text-sm"
+                value={selectedSizes.some(s => s.id === settings.lineSizeId) ? settings.lineSizeId : selectedSizes[0]?.id ?? ''}
+                onChange={e => onUpdateSettings({lineSizeId:e.target.value})}>
+                {selectedSizes.length === 0 && <option value="">Önce taş boyu seçin</option>}
+                {selectedSizes.map(size => <option key={size.id} value={size.id}>{size.ssCode} · {size.stoneDiameter.toFixed(1)} mm</option>)}
+              </select>
+              <p className="mt-1 text-xs text-[var(--studio-muted)]">
+                Tek boy kullanılır; taş merkezleri çizgiyi izler. Kenar payı çizgi modunda uygulanmaz.
+              </p>
+            </div>
+          )}
           {/* Taşlar arası boşluk */}
           <div>
             <div className="mb-1 flex items-center justify-between gap-2">

@@ -31,6 +31,15 @@ export function LayoutPatternIcon({
   mode: LayoutModeId;
   className?: string;
 }) {
+  if (mode === 'line') {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" className={className}>
+        <path d="M4 29 Q14 6 22 19 T36 10" stroke="currentColor" strokeOpacity=".45" strokeWidth="1.5" />
+        {[['7','24'],['12','16'],['19','16'],['25','22'],['32','18']].map(([x,y]) =>
+          <circle key={x} cx={x} cy={y} r="2.5" fill="currentColor" />)}
+      </svg>
+    );
+  }
   if (mode === 'natural-mixed') {
     return (
       <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" className={className}>
@@ -143,10 +152,10 @@ export function ShapeThumbnail({
   const maxY = Math.max(...ys);
   const pad = Math.max(maxX - minX, maxY - minY) * 0.12;
 
-  const toPath = (ring: { x: number; y: number }[]) =>
-    ring.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p.x} ${p.y}`).join(' ') + ' Z';
+  const toPath = (ring: { x: number; y: number }[], open = false) =>
+    ring.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p.x} ${p.y}`).join(' ') + (open ? '' : ' Z');
 
-  const d = [toPath(shape.outer), ...shape.holes.map(toPath)].join(' ');
+  const d = [toPath(shape.outer, shape.isOpen), ...shape.holes.map(hole => toPath(hole))].join(' ');
 
   return (
     <svg
@@ -156,7 +165,7 @@ export function ShapeThumbnail({
     >
       <path
         d={d}
-        fill="currentColor"
+        fill={shape.isOpen ? 'none' : 'currentColor'}
         fillOpacity="0.14"
         fillRule="evenodd"
         stroke="currentColor"
@@ -166,3 +175,4 @@ export function ShapeThumbnail({
     </svg>
   );
 }
+

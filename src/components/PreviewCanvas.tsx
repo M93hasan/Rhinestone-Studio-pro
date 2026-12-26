@@ -21,8 +21,8 @@ interface PreviewCanvasProps {
   onChangePan: (nextPan: Point2D) => void;
 }
 
-function ringToPath(ring: Point2D[]): string {
-  return ring.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p.x} ${p.y}`).join(' ') + ' Z';
+function ringToPath(ring: Point2D[], open = false): string {
+  return ring.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p.x} ${p.y}`).join(' ') + (open ? '' : ' Z');
 }
 
 export function PreviewCanvas({
@@ -65,7 +65,7 @@ export function PreviewCanvas({
   }, [bounds, zoom, pan]);
 
   const combinedPath = useMemo(() => {
-    return [ringToPath(shape.outer), ...shape.holes.map(ringToPath)].join(' ');
+    return [ringToPath(shape.outer, shape.isOpen), ...shape.holes.map(hole => ringToPath(hole))].join(' ');
   }, [shape]);
 
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -174,7 +174,7 @@ export function PreviewCanvas({
           {/* Şekil dolgu ve dış sınır */}
           <path
             d={combinedPath}
-            fill="#ffffff"
+            fill={shape.isOpen ? 'none' : '#ffffff'}
             fillOpacity="0.92"
             fillRule="evenodd"
             stroke="#5c5850"

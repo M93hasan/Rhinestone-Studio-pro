@@ -76,5 +76,14 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
       expect(screen.getByRole('table')).toBeInTheDocument();
     });
   });
+
+  it('açık çizgi seçildiğinde çizgi takibini ve tek taş seçimini gösterir', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', {name:/^Açık Çizgi 72/i}));
+    expect(screen.getByRole('button', {name:/^Çizgi Takibi/i})).toHaveAttribute('aria-pressed','true');
+    expect(screen.getByLabelText('Çizgide kullanılacak taş')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('img', {name:/Açık Çizgi şekli içinde [1-9]/i})).toBeInTheDocument());
+  });
 });
 

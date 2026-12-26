@@ -15,9 +15,10 @@ import type {
 } from './types/studio';
 
 const INITIAL_SETTINGS: PlacementSettings = {
-  shapeId: SHAPE_PRESETS[0].id,
+  shapeId: 'heart',
   selectedSizeIds: ['ss16', 'ss10', 'ss6'],
   layoutMode: 'natural-mixed',
+  lineSizeId: 'ss16',
   gap: 0.4,
   edgeGap: 0.8,
   gapBasis: 'stone',
@@ -48,7 +49,7 @@ export function App() {
   }, []);
 
   const activeShape = useMemo(
-    () => SHAPE_PRESETS.find((s) => s.id === settings.shapeId) ?? SHAPE_PRESETS[0],
+    () => SHAPE_PRESETS.find((s) => s.id === settings.shapeId) ?? SHAPE_PRESETS.find(s => s.id === 'heart')!,
     [settings.shapeId],
   );
 
@@ -82,7 +83,7 @@ export function App() {
   }, [activeShape, selectedSizes, settings, runCounter]);
 
   const handleSelectShape = useCallback((shapeId: string) => {
-    setSettings((prev) => ({ ...prev, shapeId }));
+    setSettings((prev) => ({ ...prev, shapeId, layoutMode: shapeId === 'open-line' ? 'line' : prev.layoutMode }));
     setZoom(1);
     setPan({ x: 0, y: 0 });
     const found = SHAPE_PRESETS.find((s) => s.id === shapeId);
@@ -100,7 +101,7 @@ export function App() {
   }, []);
 
   const handleSelectLayoutMode = useCallback((layoutMode: LayoutModeId) => {
-    setSettings((prev) => ({ ...prev, layoutMode }));
+    setSettings((prev) => ({ ...prev, layoutMode, shapeId: layoutMode !== 'line' && prev.shapeId === 'open-line' ? 'heart' : prev.shapeId }));
   }, []);
 
   const handleUpdateSettings = useCallback((patch: Partial<PlacementSettings>) => {
@@ -199,3 +200,4 @@ export function App() {
 }
 
 export default App;
+

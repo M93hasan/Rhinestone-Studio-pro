@@ -12,6 +12,7 @@ export interface ShapePreset {
   name: string;
   description: string;
   hasHoles: boolean;
+  isOpen?: boolean;
   /** Dış sınır noktaları (mm) */
   outer: Point2D[];
   /** İç boşluk halkaları (mm) */
@@ -32,7 +33,7 @@ export interface StoneSizeSpec {
   colorHex: string;
 }
 
-export type LayoutModeId = 'natural-mixed' | 'grid' | 'honeycomb' | 'contour';
+export type LayoutModeId = 'natural-mixed' | 'grid' | 'honeycomb' | 'contour' | 'line';
 
 export interface LayoutModeOption {
   id: LayoutModeId;
@@ -51,6 +52,7 @@ export interface PlacementSettings {
   shapeId: string;
   selectedSizeIds: string[];
   layoutMode: LayoutModeId;
+  lineSizeId?: string;
   /** Taşlar arası minimum boşluk (mm) */
   gap: number;
   /** Şekil sınırından minimum içeride kalma payı (mm) */

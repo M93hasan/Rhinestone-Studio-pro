@@ -83,6 +83,17 @@ const letterABounds = computeBounds(letterAOuter);
 
 export const SHAPE_PRESETS: ShapePreset[] = [
   {
+    id: 'open-line',
+    name: 'Açık Çizgi',
+    description: 'Çizgi takibi için açık örnek',
+    hasHoles: false,
+    isOpen: true,
+    outer: [{x:4,y:30},{x:18,y:12},{x:38,y:32},{x:58,y:10},{x:76,y:26}],
+    holes: [],
+    widthMm: 72,
+    heightMm: 22,
+  },
+  {
     id: 'heart',
     name: 'Klasik Kalp',
     description: 'Eğrisel hatlı tek parça örnek şekil',
@@ -172,6 +183,13 @@ export const LAYOUT_MODES: LayoutModeOption[] = [
     badgeText: 'İlk Hedef',
   },
   {
+    id: 'line',
+    name: 'Çizgi Takibi',
+    description: 'Açık çizgiyi veya kapalı şeklin dış ve iç hatlarını tek taş boyuyla izler.',
+    available: true,
+    badgeText: 'Deneysel',
+  },
+  {
     id: 'grid',
     name: 'Düzenli Izgara',
     description: 'Eşit satır ve sütun aralıklı klasik dizilim.',
@@ -193,3 +211,4 @@ export const LAYOUT_MODES: LayoutModeOption[] = [
     badgeText: 'Yakında',
   },
 ];
+

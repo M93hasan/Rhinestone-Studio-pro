@@ -80,7 +80,7 @@ export function LeftSidebar({
                     </span>
                   </div>
                   <p className="mt-0.5 truncate text-xs text-[var(--studio-muted)]">
-                    {shape.hasHoles ? 'İç boşluklu' : 'Tek parça'} · {shape.description}
+                    {shape.isOpen ? 'Açık çizgi' : shape.hasHoles ? 'İç boşluklu' : 'Tek parça'} · {shape.description}
                   </p>
                 </div>
               </button>
@@ -227,3 +227,4 @@ export function LeftSidebar({
     </aside>
   );
 }
+
