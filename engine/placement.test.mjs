@@ -29,3 +29,11 @@ test('can recompute using only remaining size', () => {
   const stones = placeStones({...config, sizes:[config.sizes[1]], gapBasis:'stone'});
   assert(stones.length > 0 && stones.every(s => s.id === 'small'));
 });
+
+test('mixed sizes remain separated across spatial cell boundaries', () => {
+  const stones = placeStones({...config, outer:rectangle(0,0,60,45), holes:[], step:0.8, gapBasis:'stone'});
+  assert(stones.length > 100);
+  for (const [i, a] of stones.entries()) for (const b of stones.slice(i+1)) {
+    assert(Math.hypot(a.x-b.x,a.y-b.y) >= (a.stoneDiameter+b.stoneDiameter)/2+config.gap-1e-8);
+  }
+});
