@@ -21,3 +21,5 @@ Testler: `node --test engine/placement.test.mjs engine/clearance.test.mjs`.
 ## Deneysel çizgi takipli dizim
 
 `placeAlongLine`, açık veya kapalı çok parçalı çizgiye tek seçilmiş boyda taş dizmeyi dener. Seçilen taş ya da delik çapına göre çakışmaları kontrol eder; keskin dönüşlerde çakışacak adaylar atlanır ve `rejected` sayısı döner. Diğer çap için `checkClearances` ayrıca kullanılmalıdır. Eğri veya SVG içe aktarımı, otomatik dönemeç optimizasyonu ve arayüz bağlantısı henüz yoktur. Çıktı üretime hazır değildir.
+
+Çizgide varsayılan ikinci tarama ilk yerleşimi değiştirmeden boşlukları yeniden dener; `refine: false` seçeneğiyle kapatılabilir. `rejected` sadece ilk taramadaki reddedilen adayları sayar. En sık dizimi veya eşit aralıkları garanti etmez.

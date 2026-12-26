@@ -25,3 +25,13 @@ test('rejects invalid segments and excessive requests',()=>{
   assert.throws(()=>placeAlongLine({...basis,points:[{x:0,y:0},{x:100000,y:0}]}));
   assert.throws(()=>placeAlongLine({...basis,points:[{x:0,y:0},{x:5,y:0}],startOffset:6}));
 });
+test('refinement fills a gap without moving stones or breaking spacing',()=>{
+  const points=[{x:15,y:7},{x:1,y:3},{x:7,y:2},{x:12,y:9}];
+  const original=placeAlongLine({...basis,points,refine:false});
+  const refined=placeAlongLine({...basis,points});
+  assert.equal(original.stones.length,8);
+  assert.equal(refined.stones.length,9);
+  for(const old of original.stones) assert(refined.stones.some(s=>s.x===old.x && s.y===old.y));
+  for(let i=0;i<refined.stones.length;i++) for(let j=0;j<i;j++)
+    assert(Math.hypot(refined.stones[i].x-refined.stones[j].x,refined.stones[i].y-refined.stones[j].y)>=2.4-1e-9);
+});
