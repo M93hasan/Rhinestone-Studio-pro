@@ -70,11 +70,27 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
 
   it('yakında olan yerleşim türlerini aria-disabled olarak tutar', async () => {
     render(<App />);
-    const gridBtn = screen.getByRole('button', { name: /Düzenli Izgara/i });
-    expect(gridBtn).toHaveAttribute('aria-disabled', 'true');
+    const contourBtn = screen.getByRole('button', { name: /Sınır Takibi/i });
+    expect(contourBtn).toHaveAttribute('aria-disabled', 'true');
     await waitFor(() => {
       expect(screen.getByRole('table')).toBeInTheDocument();
     });
+  });
+
+  it('düzenli ızgara ve bal peteği yerleşim modlarına geçiş yapar', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const gridBtn = screen.getByRole('button', { name: /^Düzenli Izgara/i });
+    await user.click(gridBtn);
+    expect(gridBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Yerleşimde kullanılacak taş')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('img', { name: /Klasik Kalp şekli içinde [1-9]/i })).toBeInTheDocument());
+
+    const hexBtn = screen.getByRole('button', { name: /^Bal Peteği/i });
+    await user.click(hexBtn);
+    expect(hexBtn).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(screen.getByRole('img', { name: /Klasik Kalp şekli içinde [1-9]/i })).toBeInTheDocument());
   });
 
   it('açık çizgi seçildiğinde çizgi takibini ve tek taş seçimini gösterir', async () => {

@@ -192,16 +192,16 @@ export const LAYOUT_MODES: LayoutModeOption[] = [
   {
     id: 'grid',
     name: 'Düzenli Izgara',
-    description: 'Eşit satır ve sütun aralıklı klasik dizilim.',
-    available: false,
-    badgeText: 'Yakında',
+    description: 'Eşit satır ve sütun aralıklı klasik tek boy dizilim.',
+    available: true,
+    badgeText: 'Hazır',
   },
   {
     id: 'honeycomb',
     name: 'Bal Peteği',
-    description: 'Kaydırmalı satırlarla sıkı altıgen dolgu.',
-    available: false,
-    badgeText: 'Yakında',
+    description: 'Kaydırmalı satırlarla sıkı altıgen tek boy dolgu.',
+    available: true,
+    badgeText: 'Hazır',
   },
   {
     id: 'contour',

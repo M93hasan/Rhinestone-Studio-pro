@@ -42,10 +42,14 @@ export function RightInspector({
         </h2>
 
         <div className="flex flex-col gap-4">
-          {settings.layoutMode === 'line' && (
+          {(settings.layoutMode === 'line' ||
+            settings.layoutMode === 'grid' ||
+            settings.layoutMode === 'honeycomb') && (
             <div>
               <label htmlFor="line-stone" className="mb-1 block text-sm font-medium text-[var(--studio-ink)]">
-                Çizgide kullanılacak taş
+                {settings.layoutMode === 'line'
+                  ? 'Çizgide kullanılacak taş'
+                  : 'Yerleşimde kullanılacak taş'}
               </label>
               <select id="line-stone" className="w-full rounded-lg border border-[var(--studio-border)] p-2 text-sm"
                 value={selectedSizes.some(s => s.id === settings.lineSizeId) ? settings.lineSizeId : selectedSizes[0]?.id ?? ''}
@@ -54,7 +58,11 @@ export function RightInspector({
                 {selectedSizes.map(size => <option key={size.id} value={size.id}>{size.ssCode} · {size.stoneDiameter.toFixed(1)} mm</option>)}
               </select>
               <p className="mt-1 text-xs text-[var(--studio-muted)]">
-                Tek boy kullanılır; taş merkezleri çizgiyi izler. Kenar payı çizgi modunda uygulanmaz.
+                {settings.layoutMode === 'line'
+                  ? 'Tek boy kullanılır; taş merkezleri çizgiyi izler. Kenar payı çizgi modunda uygulanmaz.'
+                  : settings.layoutMode === 'honeycomb'
+                    ? 'Tek boy kullanılır; kaydırmalı altıgen satırlarla sıkı dolgu yapar ve kenar payını korur.'
+                    : 'Tek boy kullanılır; eşit satır ve sütunlarla hizalı dolgu yapar ve kenar payını korur.'}
               </p>
             </div>
           )}
@@ -181,58 +189,60 @@ export function RightInspector({
           </fieldset>
 
           {/* Örnekleme adımı ve varyasyon tohumu */}
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label htmlFor="input-step" className="mb-1 block text-xs font-medium text-[var(--studio-muted)]">
-                Izgara adımı (mm)
-              </label>
-              <input
-                id="input-step"
-                type="number"
-                min={0.5}
-                max={4}
-                step={0.25}
-                value={settings.step}
-                onChange={(e) => {
-                  const val = Number(e.target.value);
-                  if (Number.isFinite(val) && val >= 0.5) {
-                    onUpdateSettings({ step: Math.min(4, val) });
-                  }
-                }}
-                className="font-mono-num w-full rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] px-2.5 py-1.5 text-xs text-[var(--studio-ink)]"
-              />
-            </div>
-            <div>
-              <label htmlFor="input-seed" className="mb-1 block text-xs font-medium text-[var(--studio-muted)]">
-                Varyasyon tohumu
-              </label>
-              <div className="flex items-center gap-1.5">
+          {settings.layoutMode === 'natural-mixed' && (
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label htmlFor="input-step" className="mb-1 block text-xs font-medium text-[var(--studio-muted)]">
+                  Izgara adımı (mm)
+                </label>
                 <input
-                  id="input-seed"
+                  id="input-step"
                   type="number"
-                  min={1}
-                  step={1}
-                  value={settings.seed}
+                  min={0.5}
+                  max={4}
+                  step={0.25}
+                  value={settings.step}
                   onChange={(e) => {
                     const val = Number(e.target.value);
-                    if (Number.isFinite(val) && val >= 1) {
-                      onUpdateSettings({ seed: Math.round(val) });
+                    if (Number.isFinite(val) && val >= 0.5) {
+                      onUpdateSettings({ step: Math.min(4, val) });
                     }
                   }}
                   className="font-mono-num w-full rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] px-2.5 py-1.5 text-xs text-[var(--studio-ink)]"
                 />
-                <button
-                  type="button"
-                  onClick={onRerunWithNewSeed}
-                  aria-label="Yeni yerleşim varyasyonu üret"
-                  title="Yeni varyasyon"
-                  className="studio-transition studio-interactive inline-flex shrink-0 items-center justify-center rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] p-1.5 text-[var(--studio-ink)]"
-                >
-                  <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
+              </div>
+              <div>
+                <label htmlFor="input-seed" className="mb-1 block text-xs font-medium text-[var(--studio-muted)]">
+                  Varyasyon tohumu
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    id="input-seed"
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={settings.seed}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (Number.isFinite(val) && val >= 1) {
+                        onUpdateSettings({ seed: Math.round(val) });
+                      }
+                    }}
+                    className="font-mono-num w-full rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] px-2.5 py-1.5 text-xs text-[var(--studio-ink)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={onRerunWithNewSeed}
+                    aria-label="Yeni yerleşim varyasyonu üret"
+                    title="Yeni varyasyon"
+                    className="studio-transition studio-interactive inline-flex shrink-0 items-center justify-center rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] p-1.5 text-[var(--studio-ink)]"
+                  >
+                    <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </div>
       </section>
 

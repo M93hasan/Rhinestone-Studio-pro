@@ -1,6 +1,7 @@
 import { placeStones } from '../../engine/placement.mjs';
 import { checkClearances } from '../../engine/clearance.mjs';
 import { placeAlongLine } from '../../engine/line-placement.mjs';
+import { placeGridStones } from '../../engine/grid-placement.mjs';
 import type { PlacedStone as EngineStone } from '../../engine/placement.mjs';
 import type { PlacementResult, PlacementSettings, ShapePreset, StoneSizeSpec } from '../types/studio';
 
@@ -18,7 +19,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
       .reduce<EngineStone[]>((kept, stone) => {
         const x = Math.floor(stone.x/minDistance), y = Math.floor(stone.y/minDistance);
         let collision = false;
-        for (let dx=-1; dx<=1 && !collision; dx++) for (let dy=-1; dy<=1 && !collision; dy++)
+        for (let dx=-1;dx<=1 && !collision;dx++) for (let dy=-1;dy<=1 && !collision;dy++)
           collision = (cells.get(`${x+dx},${y+dy}`) ?? []).some(prev =>
             Math.hypot(prev.x-stone.x, prev.y-stone.y) + 1e-9 < minDistance);
         if (!collision) {
@@ -30,6 +31,18 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
         }
         return kept;
       }, []);
+  } else if (settings.layoutMode === 'grid' || settings.layoutMode === 'honeycomb') {
+    if (shape.isOpen) throw new Error('Açık çizgiler için çizgi takibini seçin.');
+    const size = sizes.find(s => s.id === settings.lineSizeId) ?? sizes[0];
+    placed = placeGridStones({
+      outer: shape.outer,
+      holes: shape.holes,
+      size,
+      gap: settings.gap,
+      edgeGap: settings.edgeGap,
+      gapBasis: settings.gapBasis,
+      pattern: settings.layoutMode,
+    });
   } else {
     if (shape.isOpen) throw new Error('Açık çizgiler için çizgi takibini seçin.');
     placed = placeStones({ outer: shape.outer, holes: shape.holes, sizes, gap: settings.gap,

@@ -51,4 +51,18 @@ describe('Gerçek motor bağlantısı', () => {
     expect(distances.some(d => d > 38)).toBe(true);
     expect(result.clearance?.stone.violations).toBe(0);
   });
+
+  it('düzenli ızgara ve bal peteği modlarını tek boyla ve delik korumasıyla hesaplar', () => {
+    const shape = SHAPE_PRESETS.find(s => s.id === 'ring')!;
+    const gridResult = calculatePlacement(shape, STONE_SIZE_CATALOG.slice(0,3),
+      {...settings, layoutMode:'grid', lineSizeId:'ss10', gapBasis:'stone'});
+    const hexResult = calculatePlacement(shape, STONE_SIZE_CATALOG.slice(0,3),
+      {...settings, layoutMode:'honeycomb', lineSizeId:'ss10', gapBasis:'stone'});
+    expect(gridResult.totalStones).toBeGreaterThan(0);
+    expect(hexResult.totalStones).toBeGreaterThan(gridResult.totalStones);
+    expect(gridResult.stones.every(s => s.sizeId === 'ss10')).toBe(true);
+    expect(hexResult.stones.every(s => s.sizeId === 'ss10')).toBe(true);
+    expect(gridResult.clearance?.stone.violations).toBe(0);
+    expect(hexResult.clearance?.stone.violations).toBe(0);
+  });
 });
