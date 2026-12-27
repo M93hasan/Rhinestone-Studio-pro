@@ -125,3 +125,44 @@ describe('Cloudflare Worker Lisans ve Kota Kuralları', () => {
     expect(exactUser).toEqual({ ok: true, account: 'Hasan@Atolye.tr' });
   });
 });
+
+
+describe('Lisans kota tutarlılığı', () => {
+  it('bitiş tarihi eksik veya geçersiz süreli lisansı kapalı tutar', () => {
+    for (const expires_at of [null, 'invalid']) {
+      const result = evaluateLicense(makeRow({ license_type: 'timed', download_limit: null, expires_at }));
+      expect(result.effectiveState).toBe('expired');
+      expect(result.remainingDays).toBe(0);
+      expect(result.canDownload).toBe(false);
+    }
+  });
+
+  it('yönetici güncellemesinde kullanım sayacını eski değerle ezmez, yalnızca açık sıfırlama isterse sıfırlar', async () => {
+    const { updateLicenseByAdmin } = await import('./licenseService');
+    const queries: Array<{ sql: string; args: unknown[] }> = [];
+    let row = makeRow({ downloads_used: 2 });
+    const db = {
+      prepare(sql: string) {
+        return { bind(...args: unknown[]) {
+          return {
+            async first() { return { ...row }; },
+            async run() {
+              queries.push({ sql, args });
+              // A download completed after the initial admin read.
+              row = { ...row, downloads_used: 3 };
+              if (sql.includes('CASE WHEN ? = 1 THEN 0 ELSE downloads_used END') && args[3] === 1) {
+                row.downloads_used = 0;
+              }
+              return { meta: { changes: 1 } };
+            },
+          };
+        } };
+      },
+    } as unknown as D1Database;
+    expect((await updateLicenseByAdmin(db, row.id, { notes: 'not' })).downloadsUsed).toBe(3);
+    expect(queries[0].sql).toContain('CASE WHEN ? = 1 THEN 0 ELSE downloads_used END');
+    expect(queries[0].args[3]).toBe(0);
+    expect((await updateLicenseByAdmin(db, row.id, { resetUsage: true })).downloadsUsed).toBe(0);
+    expect(queries[1].args[3]).toBe(1);
+  });
+});
