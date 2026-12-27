@@ -174,9 +174,12 @@ export function evaluateLicense(row: LicenseJoinedRow, now = new Date()): Evalua
 
   let remainingDays: number | null = null;
   let isExpired = false;
-  if (row.license_type === 'timed' && row.expires_at) {
-    const expMs = Date.parse(row.expires_at);
-    if (Number.isFinite(expMs)) {
+  if (row.license_type === 'timed') {
+    const expMs = row.expires_at ? Date.parse(row.expires_at) : NaN;
+    if (!Number.isFinite(expMs)) {
+      isExpired = true;
+      remainingDays = 0;
+    } else {
       const diffMs = expMs - nowMs;
       if (diffMs <= 0) {
         isExpired = true;
@@ -412,7 +415,6 @@ export async function updateLicenseByAdmin(
   const nextType: LicenseType = patch.licenseType ?? existing.licenseType;
   let nextStatus: LicenseStatus = patch.status ?? existing.status;
   let nextLimit: number | null = existing.downloadLimit;
-  let nextUsed: number = patch.resetUsage ? 0 : existing.downloadsUsed;
   let nextExpiresAt: string | null = existing.expiresAt;
 
   if (patch.licenseType === 'lifetime') {
@@ -427,7 +429,6 @@ export async function updateLicenseByAdmin(
   } else if (patch.licenseType === 'quota') {
     nextExpiresAt = null;
     nextLimit = Math.max(1, Math.round(patch.downloadLimit ?? DEFAULT_NEW_USER_DOWNLOADS));
-    if (patch.resetUsage) nextUsed = 0;
     if (!patch.status) nextStatus = 'active';
   }
 
@@ -463,10 +464,11 @@ export async function updateLicenseByAdmin(
   await db
     .prepare(
       `UPDATE licenses
-       SET license_type = ?, status = ?, download_limit = ?, downloads_used = ?, expires_at = ?, notes = ?, updated_at = ?
+       SET license_type = ?, status = ?, download_limit = ?,
+           downloads_used = CASE WHEN ? = 1 THEN 0 ELSE downloads_used END, expires_at = ?, notes = ?, updated_at = ?
        WHERE id = ?`,
     )
-    .bind(nextType, nextStatus, nextLimit, nextUsed, nextExpiresAt, nextNotes, nowIso, licenseId)
+    .bind(nextType, nextStatus, nextLimit, patch.resetUsage === true ? 1 : 0, nextExpiresAt, nextNotes, nowIso, licenseId)
     .run();
 
   const updated = await findLicenseById(db, licenseId, now);
@@ -510,7 +512,7 @@ export async function consumeLicenseDownload(
        SET downloads_used = downloads_used + 1, updated_at = ?
        WHERE id = ? AND status = 'active'
          AND (download_limit IS NULL OR downloads_used < download_limit)
-         AND (license_type != 'timed' OR (expires_at IS NOT NULL AND expires_at > ?))
+         AND (license_type != 'timed' OR (julianday(expires_at) > julianday(?)))
          AND EXISTS (SELECT 1 FROM users WHERE users.id = licenses.user_id AND users.status = 'active')`,
     )
     .bind(nowIso, found.id, nowIso)
@@ -530,4 +532,5 @@ export async function consumeLicenseDownload(
   if (!updated) throw new Error('Lisans güncellenemedi.');
   return { allowed: true, license: updated };
 }
+
 
