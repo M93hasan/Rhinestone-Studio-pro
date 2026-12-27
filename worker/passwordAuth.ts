@@ -31,13 +31,14 @@ async function rateKey(value: string): Promise<string> {
 export async function limitAdminLogin(db: D1Database, ip: string): Promise<void> {
   await limit(db, 'admin-login-ip:' + await rateKey(ip), 10);
 }
-export async function passwordRegister(db: D1Database, input: { email: unknown; password: unknown; fullName?: unknown }, adminEmail: string | undefined, ip: string): Promise<string> {
+export async function passwordRegister(db: D1Database, input: { email: unknown; password: unknown; fullName?: unknown }, adminEmail: string | undefined, ip: string, verifyEmail: (email: string) => Promise<void>): Promise<string> {
   const email = normalizeEmail(input.email);
   validate(email, input.password);
   if (adminEmail && email === adminEmail.toLowerCase()) throw new Error('Bu e-posta adresiyle kayıt oluşturulamıyor.');
   await limit(db, 'register-ip:' + await rateKey(ip), 10);
   const existing = await db.prepare('SELECT id FROM users WHERE email=?').bind(email).first();
   if (existing) throw new Error('Bu e-posta adresiyle kayıt oluşturulamıyor.');
+  await verifyEmail(email);
   const name = typeof input.fullName === 'string' && input.fullName.trim() ? input.fullName.trim().slice(0, 120) : email;
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const passwordHash = await hashPassword(input.password, salt);
@@ -64,3 +65,4 @@ export async function passwordLogin(db: D1Database, input: { email: unknown; pas
   if (!record || record.status !== 'active' || !matches) throw new Error('E-posta veya şifre hatalı.');
   return createUserSession(db, record.userId, 'password');
 }
+

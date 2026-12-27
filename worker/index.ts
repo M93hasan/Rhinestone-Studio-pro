@@ -1,5 +1,6 @@
 import { getSession, googleLogin, logout } from './googleAuth';
 import { prepareCutExport } from './cutExport';
+import { requestRegistrationOtp, consumeRegistrationOtp, RegistrationOtpError } from './registrationOtp';
 import { passwordLogin, passwordRegister, limitAdminLogin } from './passwordAuth';
 import { createAdminSession, hasAdminSession, removeAdminSession } from './adminSession';
 import {
@@ -19,6 +20,8 @@ export type WorkerEnv = Env & {
   GOOGLE_CLIENT_ID?: string;
   ADMIN_EMAIL?: string;
   ADMIN_PASSWORD?: string;
+  RESEND_API_KEY?: string;
+  RESEND_FROM_EMAIL?: string;
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -67,12 +70,17 @@ export default {
         const session = await googleLogin(env.DB, body.credential, env.GOOGLE_CLIENT_ID);
         return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Set-Cookie': session.cookie } });
       }
+      if (pathname === '/api/auth/password/otp' && request.method === 'POST') {
+        if (Number(request.headers.get('Content-Length') || 0) > 4096) return jsonResponse({ error: 'İstek çok büyük.' }, 413);
+        const body = await readJson<{ email: unknown }>(request);
+        return jsonResponse(await requestRegistrationOtp(env.DB, body.email, env, request.headers.get('CF-Connecting-IP') || 'unknown'));
+      }
       if ((pathname === '/api/auth/password/register' || pathname === '/api/auth/password/login') && request.method === 'POST') {
         if (Number(request.headers.get('Content-Length') || 0) > 16384) return jsonResponse({ error: 'İstek çok büyük.' }, 413);
-        const body = await readJson<{ email: unknown; password: unknown; fullName?: unknown }>(request);
+        const body = await readJson<{ email: unknown; password: unknown; fullName?: unknown; challengeId?: unknown; code?: unknown }>(request);
         const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
         const cookie = pathname.endsWith('/register')
-          ? await passwordRegister(env.DB, body, env.ADMIN_EMAIL, ip)
+          ? await passwordRegister(env.DB, body, env.ADMIN_EMAIL, ip, email => consumeRegistrationOtp(env.DB, email, body.challengeId, body.code, env))
           : await passwordLogin(env.DB, body, ip);
         return new Response(JSON.stringify({ ok: true }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Set-Cookie': cookie } });
       }
@@ -150,6 +158,7 @@ export default {
 
       return jsonResponse({ error: 'Uç nokta bulunamadı.' }, 404);
     } catch (error) {
+      if (error instanceof RegistrationOtpError) return jsonResponse({ error: error.message }, error.status);
       const message = error instanceof Error ? error.message : 'Beklenmeyen sunucu hatası.';
       console.error(JSON.stringify({ event: 'api_error', path: pathname, error: message }));
       const status = message.includes('Çok fazla deneme') ? 429 : message.includes('E-posta veya şifre hatalı') ? 401 : message.includes('kayıt oluşturulamıyor') ? 409 : message.includes('bulunamadı') ? 404 : message.includes('Geçersiz') || message.includes('Geçerli e-posta') ? 400 : 500;
@@ -157,5 +166,6 @@ export default {
     }
   },
 } satisfies ExportedHandler<WorkerEnv>;
+
 
 
