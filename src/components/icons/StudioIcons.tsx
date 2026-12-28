@@ -34,9 +34,24 @@ export function LayoutPatternIcon({
   if (mode === 'line') {
     return (
       <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" className={className}>
-        <path d="M4 29 Q14 6 22 19 T36 10" stroke="currentColor" strokeOpacity=".45" strokeWidth="1.5" />
-        {[['7','24'],['12','16'],['19','16'],['25','22'],['32','18']].map(([x,y]) =>
-          <circle key={x} cx={x} cy={y} r="2.5" fill="currentColor" />)}
+        <rect x="2" y="2" width="36" height="36" rx="8" stroke="currentColor" strokeOpacity="0.22" />
+        <path d="M5 28 Q14 8 21 20 T35 11" stroke="currentColor" strokeOpacity=".45" strokeWidth="1.5" />
+        {[['8','23'],['13','16'],['19','16'],['25','22'],['32','17']].map(([x,y]) =>
+          <circle key={x} cx={x} cy={y} r="2.4" fill="currentColor" />)}
+      </svg>
+    );
+  }
+  if (mode === 'double-line') {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" className={className}>
+        <rect x="2" y="2" width="36" height="36" rx="8" stroke="currentColor" strokeOpacity="0.22" />
+        <path d="M7 31 L20 12 L33 27" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.5" strokeDasharray="2 2" />
+        {[[8,22],[14,13],[20,7],[26,13],[32,20]].map(([cx,cy]) => (
+          <circle key={`a-${cx}`} cx={cx} cy={cy} r="2" fill="currentColor" fillOpacity="0.9" />
+        ))}
+        {[[12,31],[17,24],[20,19],[23,24],[28,31]].map(([cx,cy]) => (
+          <circle key={`b-${cx}-${cy}`} cx={cx} cy={cy} r="2" fill="currentColor" fillOpacity="0.65" />
+        ))}
       </svg>
     );
   }
@@ -44,12 +59,139 @@ export function LayoutPatternIcon({
     return (
       <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" className={className}>
         <rect x="2" y="2" width="36" height="36" rx="8" stroke="currentColor" strokeOpacity="0.22" />
-        <circle cx="13" cy="14" r="5" fill="currentColor" fillOpacity="0.88" />
-        <circle cx="25" cy="13" r="3.4" fill="currentColor" fillOpacity="0.65" />
-        <circle cx="26.5" cy="24.5" r="5.2" fill="currentColor" fillOpacity="0.88" />
-        <circle cx="12.5" cy="26.5" r="3.1" fill="currentColor" fillOpacity="0.65" />
-        <circle cx="18.8" cy="20.2" r="2.1" fill="currentColor" fillOpacity="0.5" />
-        <circle cx="31.2" cy="17.2" r="1.8" fill="currentColor" fillOpacity="0.45" />
+        <circle cx="13" cy="14" r="4.6" fill="currentColor" fillOpacity="0.9" />
+        <circle cx="24.5" cy="12.5" r="3.2" fill="currentColor" fillOpacity="0.7" />
+        <circle cx="26.5" cy="24.5" r="4.8" fill="currentColor" fillOpacity="0.9" />
+        <circle cx="12.5" cy="26.5" r="3" fill="currentColor" fillOpacity="0.7" />
+        <circle cx="18.8" cy="20.2" r="2" fill="currentColor" fillOpacity="0.55" />
+        <circle cx="31.2" cy="17.2" r="1.7" fill="currentColor" fillOpacity="0.5" />
+        <circle cx="19" cy="10.2" r="1.6" fill="currentColor" fillOpacity="0.5" />
+      </svg>
+    );
+  }
+  if (mode === 'natural-sparse') {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" className={className}>
+        <rect x="2" y="2" width="36" height="36" rx="8" stroke="currentColor" strokeOpacity="0.22" />
+        <circle cx="11.5" cy="13" r="3.3" fill="currentColor" fillOpacity="0.85" />
+        <circle cx="28" cy="12.5" r="2.2" fill="currentColor" fillOpacity="0.65" />
+        <circle cx="20.5" cy="22" r="2.8" fill="currentColor" fillOpacity="0.75" />
+        <circle cx="11.5" cy="29.5" r="2" fill="currentColor" fillOpacity="0.6" />
+        <circle cx="29" cy="28.5" r="3.3" fill="currentColor" fillOpacity="0.85" />
+      </svg>
+    );
+  }
+  if (mode === 'free-mix') {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" className={className}>
+        <rect x="2" y="2" width="36" height="36" rx="8" stroke="currentColor" strokeOpacity="0.22" />
+        <circle cx="10.5" cy="11.5" r="2.1" fill="currentColor" fillOpacity="0.65" />
+        <circle cx="21" cy="12.5" r="3.8" fill="currentColor" fillOpacity="0.88" />
+        <circle cx="30.5" cy="11" r="2.4" fill="currentColor" fillOpacity="0.72" />
+        <circle cx="13" cy="23" r="3.6" fill="currentColor" fillOpacity="0.88" />
+        <circle cx="23.5" cy="24" r="1.9" fill="currentColor" fillOpacity="0.58" />
+        <circle cx="30" cy="27.5" r="3.2" fill="currentColor" fillOpacity="0.8" />
+        <circle cx="16.5" cy="31" r="2" fill="currentColor" fillOpacity="0.62" />
+      </svg>
+    );
+  }
+  if (mode === 'density-gradient') {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" className={className}>
+        <rect x="2" y="2" width="36" height="36" rx="8" stroke="currentColor" strokeOpacity="0.22" />
+        {[10,16,22,28].map((cy) => <circle key={`c1-${cy}`} cx="9" cy={cy} r="2.1" fill="currentColor" fillOpacity="0.9" />)}
+        {[13,19,25,30].map((cy) => <circle key={`c2-${cy}`} cx="14.5" cy={cy} r="2.1" fill="currentColor" fillOpacity="0.8" />)}
+        {[12,21,29].map((cy) => <circle key={`c3-${cy}`} cx="21.5" cy={cy} r="2.1" fill="currentColor" fillOpacity="0.68" />)}
+        {[15,27].map((cy) => <circle key={`c4-${cy}`} cx="29.5" cy={cy} r="2.1" fill="currentColor" fillOpacity="0.5" />)}
+      </svg>
+    );
+  }
+  if (mode === 'size-gradient') {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" className={className}>
+        <rect x="2" y="2" width="36" height="36" rx="8" stroke="currentColor" strokeOpacity="0.22" />
+        <circle cx="10.5" cy="14" r="4.2" fill="currentColor" fillOpacity="0.9" />
+        <circle cx="10.5" cy="26" r="4.2" fill="currentColor" fillOpacity="0.9" />
+        <circle cx="21" cy="13.5" r="2.9" fill="currentColor" fillOpacity="0.75" />
+        <circle cx="21" cy="21" r="2.9" fill="currentColor" fillOpacity="0.75" />
+        <circle cx="21" cy="28.5" r="2.9" fill="currentColor" fillOpacity="0.75" />
+        <circle cx="30" cy="11.5" r="1.8" fill="currentColor" fillOpacity="0.58" />
+        <circle cx="30" cy="17.5" r="1.8" fill="currentColor" fillOpacity="0.58" />
+        <circle cx="30" cy="23.5" r="1.8" fill="currentColor" fillOpacity="0.58" />
+        <circle cx="30" cy="29.5" r="1.8" fill="currentColor" fillOpacity="0.58" />
+      </svg>
+    );
+  }
+  if (mode === 'diagonal-rows') {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" className={className}>
+        <rect x="2" y="2" width="36" height="36" rx="8" stroke="currentColor" strokeOpacity="0.22" />
+        {[[10,20],[15,15],[20,10],[12,28],[17,23],[22,18],[27,13],[20,30],[25,25],[30,20]].map(([cx,cy], idx) => (
+          <circle key={idx} cx={cx} cy={cy} r="2.2" fill="currentColor" fillOpacity="0.85" />
+        ))}
+      </svg>
+    );
+  }
+  if (mode === 'border-fill') {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" className={className}>
+        <rect x="2" y="2" width="36" height="36" rx="8" stroke="currentColor" strokeOpacity="0.22" />
+        {[[9,9],[16,9],[24,9],[31,9],[31,16],[31,24],[31,31],[24,31],[16,31],[9,31],[9,24],[9,16]].map(([cx,cy], idx) => (
+          <circle key={`b-${idx}`} cx={cx} cy={cy} r="2.1" fill="currentColor" fillOpacity="0.92" />
+        ))}
+        {[[16.5,16.5],[23.5,16.5],[20,20.5],[16.5,24],[23.5,24]].map(([cx,cy], idx) => (
+          <circle key={`f-${idx}`} cx={cx} cy={cy} r="1.8" fill="currentColor" fillOpacity="0.48" />
+        ))}
+      </svg>
+    );
+  }
+  if (mode === 'circular') {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" className={className}>
+        <rect x="2" y="2" width="36" height="36" rx="8" stroke="currentColor" strokeOpacity="0.22" />
+        <circle cx="20" cy="20" r="2.2" fill="currentColor" />
+        {[0,1,2,3,4,5].map((i) => {
+          const a = (i * Math.PI) / 3;
+          return <circle key={`r1-${i}`} cx={20 + 6.5 * Math.cos(a)} cy={20 + 6.5 * Math.sin(a)} r="1.9" fill="currentColor" fillOpacity="0.82" />;
+        })}
+        {[0,1,2,3,4,5,6,7,8,9].map((i) => {
+          const a = (i * Math.PI) / 5;
+          return <circle key={`r2-${i}`} cx={20 + 12.2 * Math.cos(a)} cy={20 + 12.2 * Math.sin(a)} r="1.8" fill="currentColor" fillOpacity="0.62" />;
+        })}
+      </svg>
+    );
+  }
+  if (mode === 'spiral') {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" className={className}>
+        <rect x="2" y="2" width="36" height="36" rx="8" stroke="currentColor" strokeOpacity="0.22" />
+        <path
+          d="M20 20c0-2 2.2-2.2 3-1 1.4 2-.5 4.8-3 4.8-3.8 0-6.2-3.6-5.2-7.2 1.2-4.6 6.4-6.8 10.6-5 5.2 2.2 7.2 8.8 4.4 13.6"
+          stroke="currentColor"
+          strokeOpacity="0.4"
+          strokeWidth="1.2"
+        />
+        {[[20,20],[23,19],[21,23.5],[15.5,22],[15.5,15.5],[21.5,12.5],[28,15.5],[29.5,23],[25,29]].map(([cx,cy], idx) => (
+          <circle key={idx} cx={cx} cy={cy} r="1.9" fill="currentColor" fillOpacity="0.88" />
+        ))}
+      </svg>
+    );
+  }
+  if (mode === 'radial-outward') {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" className={className}>
+        <rect x="2" y="2" width="36" height="36" rx="8" stroke="currentColor" strokeOpacity="0.22" />
+        <circle cx="20" cy="20" r="2.4" fill="currentColor" />
+        {[0, 1, 2, 3, 4, 5].map((i) => {
+          const a = (i * Math.PI) / 3;
+          return (
+            <g key={i}>
+              <line x1="20" y1="20" x2={20 + 12.5 * Math.cos(a)} y2={20 + 12.5 * Math.sin(a)} stroke="currentColor" strokeOpacity="0.3" strokeWidth="1" />
+              <circle cx={20 + 6.5 * Math.cos(a)} cy={20 + 6.5 * Math.sin(a)} r="1.9" fill="currentColor" fillOpacity="0.85" />
+              <circle cx={20 + 12.2 * Math.cos(a)} cy={20 + 12.2 * Math.sin(a)} r="1.5" fill="currentColor" fillOpacity="0.55" />
+            </g>
+          );
+        })}
       </svg>
     );
   }
@@ -204,5 +346,6 @@ export function ShapeThumbnail({
     </svg>
   );
 }
+
 
 

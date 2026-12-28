@@ -173,6 +173,127 @@ describe('Gerçek motor bağlantısı', () => {
       expect(result.boundary?.holeViolations).toBe(0);
     }
   });
+
+  it('tüm yeni kapalı yerleşim türlerini kare, kalp, yıldız ve iç boşluklu şekillerde 0.4 ve 1.2 mm aralıkla ihlalsiz hesaplar', () => {
+    const squareShape = importSvgShape(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="60mm" viewBox="0 0 60 60"><rect width="60" height="60"/></svg>',
+      'kare-60mm.svg',
+    );
+    const shapes = [
+      squareShape,
+      SHAPE_PRESETS.find((s) => s.id === 'heart')!,
+      SHAPE_PRESETS.find((s) => s.id === 'star')!,
+      SHAPE_PRESETS.find((s) => s.id === 'ring')!,
+    ];
+    const mixedSizes = STONE_SIZE_CATALOG.filter((s) => ['ss16', 'ss10', 'ss6'].includes(s.id));
+    const singleSize = STONE_SIZE_CATALOG.filter((s) => s.id === 'ss10');
+    const lookup = new Map(STONE_SIZE_CATALOG.map((s) => [s.id, s]));
+
+    const closedModes = [
+      'natural-mixed',
+      'natural-sparse',
+      'free-mix',
+      'density-gradient',
+      'size-gradient',
+      'diagonal-rows',
+      'border-fill',
+      'circular',
+      'spiral',
+      'radial-outward',
+    ] as const;
+
+    for (const layoutMode of closedModes) {
+      for (const gap of [0.4, 1.2]) {
+        for (const shape of shapes) {
+          for (const activeSizes of [mixedSizes, singleSize]) {
+            const result = calculatePlacement(shape, activeSizes, {
+              ...settings,
+              shapeId: shape.id,
+              layoutMode,
+              lineSizeId: 'ss10',
+              borderSizeId: 'ss16',
+              fillSizeId: 'ss10',
+              borderFillType: 'honeycomb',
+              gap,
+              edgeGap: 0.8,
+              gapBasis: 'hole',
+              density: 65,
+              startDensity: 100,
+              endDensity: 25,
+              diagonalAngle: 45,
+              rowGap: 0.8,
+              ringGap: 0.8,
+            });
+            expect(result.totalStones, `${layoutMode} on ${shape.id} gap=${gap}`).toBeGreaterThan(0);
+            expect(result.clearance?.stone.violations, `${layoutMode} stone clearance`).toBe(0);
+            expect(result.clearance?.hole.violations, `${layoutMode} hole clearance`).toBe(0);
+            expect(result.boundary?.stoneViolations, `${layoutMode} stone boundary`).toBe(0);
+            expect(result.boundary?.holeViolations, `${layoutMode} hole boundary`).toBe(0);
+            for (const st of result.stones) {
+              const orig = lookup.get(st.sizeId)!;
+              expect(st.stoneDiameter).toBe(orig.stoneDiameter);
+              expect(st.holeDiameter).toBe(orig.holeDiameter);
+            }
+          }
+        }
+      }
+    }
+  }, 30000);
+
+  it('bir taş boyu çıkarıldığında seçili referans o boy olsa bile kalan boylarla yeniden hesaplar', () => {
+    const heart = SHAPE_PRESETS.find((s) => s.id === 'heart')!;
+    const remaining = STONE_SIZE_CATALOG.filter((s) => ['ss10', 'ss6'].includes(s.id));
+
+    for (const layoutMode of ['border-fill', 'diagonal-rows', 'circular', 'spiral', 'double-line', 'size-gradient'] as const) {
+      const result = calculatePlacement(heart, remaining, {
+        ...settings,
+        shapeId: 'heart',
+        layoutMode,
+        lineSizeId: 'ss16',
+        borderSizeId: 'ss16',
+        fillSizeId: 'ss16',
+        borderFillType: 'grid',
+        gap: 0.4,
+        edgeGap: 0.8,
+        gapBasis: 'hole',
+      });
+      expect(result.totalStones).toBeGreaterThan(0);
+      expect(result.stones.every((s) => s.sizeId === 'ss10' || s.sizeId === 'ss6')).toBe(true);
+      expect(result.clearance?.hole.violations).toBe(0);
+    }
+  });
+
+  it('çift çizgi takibi açık çizgi ve kapalı şekilde her iki aralıkla çakışmasız çalışır', () => {
+    const openLine = SHAPE_PRESETS.find((s) => s.id === 'open-line')!;
+    const heart = SHAPE_PRESETS.find((s) => s.id === 'heart')!;
+    const sizes = STONE_SIZE_CATALOG.filter((s) => s.id === 'ss10');
+
+    for (const shape of [openLine, heart]) {
+      for (const gap of [0.4, 1.2]) {
+        const both = calculatePlacement(shape, sizes, {
+          ...settings,
+          layoutMode: 'double-line',
+          lineSizeId: 'ss10',
+          doubleLineOffset: 1.0,
+          doubleLineSide: 'both',
+          gap,
+          gapBasis: 'hole',
+        });
+        const left = calculatePlacement(shape, sizes, {
+          ...settings,
+          layoutMode: 'double-line',
+          lineSizeId: 'ss10',
+          doubleLineOffset: 1.0,
+          doubleLineSide: 'left',
+          gap,
+          gapBasis: 'hole',
+        });
+        expect(both.totalStones).toBeGreaterThan(left.totalStones);
+        expect(both.clearance?.stone.violations).toBe(0);
+        expect(both.clearance?.hole.violations).toBe(0);
+      }
+    }
+  });
 });
 
 

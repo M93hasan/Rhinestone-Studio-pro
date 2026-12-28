@@ -14,7 +14,18 @@ export function loadPlacementPreferences(fallback: PlacementSettings, catalog: S
     const ids = new Set(catalog.map((item) => item.id));
     const numbersValid = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
     const selectedSizeIds = Array.isArray(p.selectedSizeIds) && p.selectedSizeIds.length <= 100 && p.selectedSizeIds.every((id) => typeof id === 'string' && ids.has(id)) ? [...new Set(p.selectedSizeIds as string[])] : fallback.selectedSizeIds;
+    const extras: Partial<PlacementSettings> = {};
+    const optionalNumbers: Array<[keyof PlacementSettings, number, number]> = [
+      ['startDensity',10,100], ['endDensity',10,100], ['diagonalAngle',-90,90], ['rowGap',0,10], ['ringGap',0,10], ['centerOffsetX',-50,50], ['centerOffsetY',-50,50], ['doubleLineOffset',0,10],
+    ];
+    for (const [key,min,max] of optionalNumbers) if (numbersValid(p[key], min, max)) Object.assign(extras, { [key]: p[key] });
+    const choices: Array<[keyof PlacementSettings, string[]]> = [
+      ['gradientDirection',['right','left','up','down']], ['radialDirection',['uniform','center-dense','edge-dense']], ['doubleLineSide',['both','left','right']], ['borderFillType',['natural-mixed','grid','honeycomb']],
+    ];
+    for (const [key,allowed] of choices) if (typeof p[key] === 'string' && allowed.includes(p[key] as string)) Object.assign(extras, { [key]: p[key] });
+    for (const key of ['borderSizeId','fillSizeId'] as const) if (typeof p[key] === 'string' && ids.has(p[key] as string)) Object.assign(extras, { [key]: p[key] });
     return {
+      ...extras,
       shapeId: typeof p.shapeId === 'string' && SHAPE_PRESETS.some((shape) => shape.id === p.shapeId) ? p.shapeId : fallback.shapeId,
       selectedSizeIds,
       layoutMode: LAYOUT_MODES.find((mode) => mode.available && mode.id === p.layoutMode)?.id ?? fallback.layoutMode,

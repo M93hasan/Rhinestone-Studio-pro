@@ -63,7 +63,7 @@ function validateRings(outer, holes) {
 }
 
 /** Experimental greedy placement. gapBasis must be explicitly selected. */
-export function placeStones({ outer, holes = [], sizes, gap, edgeGap = 0, gapBasis, step = 0.5, seed = 1, refine = true }) {
+export function placeStones({ outer, holes = [], sizes, gap, edgeGap = 0, gapBasis, step = 0.5, seed = 1, refine = true, existingStones = [] }) {
   if (!Array.isArray(outer) || outer.length < 3 || !Array.isArray(holes) || holes.some(r => !Array.isArray(r) || r.length < 3)) throw new Error('Invalid polygon');
   if ([outer, ...holes].some(r => r.some(p => !p || !Number.isFinite(p.x) || !Number.isFinite(p.y)))) throw new Error('Invalid coordinates');
   // Accept the common explicit closing point, without mutating caller data.
@@ -74,6 +74,7 @@ export function placeStones({ outer, holes = [], sizes, gap, edgeGap = 0, gapBas
   if (!Array.isArray(sizes) || sizes.length === 0 || sizes.some(s => !s || typeof s.id !== 'string' || !s.id || !Number.isFinite(s.stoneDiameter) || s.stoneDiameter <= 0 || !Number.isFinite(s.holeDiameter) || s.holeDiameter <= 0)) throw new Error('Invalid sizes');
   if (!['stone', 'hole'].includes(gapBasis)) throw new Error('Choose stone or hole gap basis');
   if (![gap, edgeGap, step, seed].every(Number.isFinite) || gap < 0 || edgeGap < 0 || step <= 0 || typeof refine !== 'boolean') throw new Error('Invalid settings');
+  if (!Array.isArray(existingStones)) throw new Error('Invalid existingStones');
   const xs = outer.map(p => p.x), ys = outer.map(p => p.y);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
   const nx = Math.floor((maxX - minX) / step) + 1, ny = Math.floor((maxY - minY) / step) + 1;
@@ -85,13 +86,15 @@ export function placeStones({ outer, holes = [], sizes, gap, edgeGap = 0, gapBas
   for (let i = candidates.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [candidates[i], candidates[j]] = [candidates[j], candidates[i]]; }
   const diameter = s => gapBasis === 'stone' ? s.stoneDiameter : s.holeDiameter;
   const sorted = [...sizes].sort((a, b) => diameter(b) - diameter(a));
-  const maxRadius = diameter(sorted[0]) / 2;
+  const maxExistingDiameter = existingStones.reduce((max, s) => Math.max(max, diameter(s)), 0);
+  const maxDiameter = Math.max(diameter(sorted[0]), maxExistingDiameter);
+  const maxRadius = maxDiameter / 2;
   const minRadius = diameter(sorted[sorted.length - 1]) / 2;
   const rings = [outer, ...holes];
   const stones = [];
   // One cell covers the largest possible exclusion distance. Only nearby
   // cells can contain a stone that overlaps the candidate.
-  const cellSize = diameter(sorted[0]) + gap;
+  const cellSize = maxDiameter + gap;
   const cells = new Map();
   const cellKey = (x, y) => `${x},${y}`;
 
@@ -128,6 +131,11 @@ export function placeStones({ outer, holes = [], sizes, gap, edgeGap = 0, gapBas
     bucket.push({ idx, stone });
     return stone;
   };
+
+  for (const s of existingStones) {
+    commit(s, s);
+  }
+  const initialCount = stones.length;
 
   const tryPlacePoint = (p, size, radius) => {
     if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return false;
@@ -283,5 +291,6 @@ export function placeStones({ outer, holes = [], sizes, gap, edgeGap = 0, gapBas
       }
     }
   }
-  return stones;
+  return initialCount > 0 ? stones.slice(initialCount) : stones;
 }
+

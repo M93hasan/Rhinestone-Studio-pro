@@ -163,6 +163,17 @@ export function PreviewCanvas({
         </div>
       )}
 
+      {/* Yerleşim uyumluluk uyarısı */}
+      {!errorMessage && result?.layoutWarning && (
+        <div
+          role="status"
+          className="mx-3.5 mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+          <span>{result.layoutWarning}</span>
+        </div>
+      )}
+
       {/* Hesaplama göstergesi */}
       {status === 'running' && (
         <div className="mx-3.5 mt-3 flex items-center gap-3 rounded-lg border border-amber-200 bg-[var(--studio-accent-soft)]/70 px-3 py-2 text-xs text-[var(--studio-accent-strong)]">
@@ -351,5 +362,6 @@ export function PreviewCanvas({
     </main>
   );
 }
+
 
 

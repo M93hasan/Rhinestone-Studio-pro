@@ -12,6 +12,11 @@ describe('Yerleşim tercihleri', () => {
     savePlacementPreferences(saved);
     expect(loadPlacementPreferences(initial, STONE_SIZE_CATALOG)).toEqual(saved);
   });
+  it('gelişmiş yerleşim ayarlarını saklar', () => {
+    const saved = { ...initial, layoutMode: 'density-gradient' as const, gradientDirection: 'left' as const, startDensity: 85, endDensity: 25, doubleLineOffset: 1.5 };
+    savePlacementPreferences(saved);
+    expect(loadPlacementPreferences(initial, STONE_SIZE_CATALOG)).toEqual(saved);
+  });
   it('bozuk değerleri ve kaydedilmemiş özel şekli varsayılanlarla değiştirir', () => {
     localStorage.setItem('rhinestone-placement-preferences-v1', JSON.stringify({ ...initial, shapeId: 'custom-svg', gap: -20, selectedSizeIds: ['missing'] }));
     expect(loadPlacementPreferences(initial, STONE_SIZE_CATALOG)).toEqual(initial);

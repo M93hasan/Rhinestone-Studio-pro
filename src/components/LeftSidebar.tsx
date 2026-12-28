@@ -379,7 +379,7 @@ export function LeftSidebar({
           <span>Yerleşim Türü</span>
         </h2>
 
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5">
           {layoutModes.map((mode) => {
             const active = selectedLayoutMode === mode.id;
             return (
@@ -391,11 +391,11 @@ export function LeftSidebar({
                 onClick={() => {
                   if (mode.available) onSelectLayoutMode(mode.id);
                 }}
-                className={`studio-transition flex items-start gap-2.5 rounded-xl border p-2.5 text-left ${
+                className={`studio-transition flex items-start gap-2.5 rounded-xl border p-2 text-left ${
                   !mode.available
                     ? 'cursor-not-allowed border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] opacity-65'
                     : active
-                      ? 'border-[var(--studio-accent)] bg-[var(--studio-accent-soft)]/50'
+                      ? 'border-[var(--studio-accent)] bg-[var(--studio-accent-soft)]/60 ring-1 ring-[var(--studio-accent)]/35'
                       : 'studio-interactive border-[var(--studio-border)] bg-[var(--studio-surface)]'
                 }`}
               >
@@ -412,10 +412,12 @@ export function LeftSidebar({
                       {mode.name}
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
-                        mode.available
-                          ? 'bg-amber-100 text-[var(--studio-accent-strong)]'
-                          : 'bg-stone-200/80 text-[var(--studio-muted)]'
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                        active
+                          ? 'bg-[var(--studio-accent)] text-white'
+                          : mode.available
+                            ? 'bg-amber-100 text-[var(--studio-accent-strong)]'
+                            : 'bg-stone-200/80 text-[var(--studio-muted)]'
                       }`}
                     >
                       {mode.available && <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />}

@@ -1,6 +1,6 @@
 # Rhinestone Studio — Web ve CorelDRAW yol haritası
 
-Bu dal, PR #22 ve PR #23 çalışmalarının `ebb3285` sürümünü temel alır. PR #24 yerleşim türleri ayrı bir dalda geliştirilmiştir ve bu dala entegrasyonu tamamlanıp test edilmelidir; bu dosyanın varlığı entegrasyonun tamamlandığı anlamına gelmez. Bu dal canlı sürüm değildir.
+Bu dal, PR #22 ve PR #23 çalışmalarının `ebb3285` sürümünü temel alır. PR #24 yerleşim türleri bu dala entegre edilmiştir; web sürümü henüz main ve canlıya alınmamıştır. Bu dal canlı sürüm değildir.
 
 ## Web uygulaması
 
@@ -8,8 +8,8 @@ Bu dal, PR #22 ve PR #23 çalışmalarının `ebb3285` sürümünü temel alır.
 - [x] Düzenlenebilir taş kataloğu, kullanıcı taşı, gerçek taş ve lazer delik çapı (PR #23).
 - [x] Taş aralığı, şekil kenarı ofseti, çizgi ofseti ve sıklık ayarı (PR #23).
 - [x] DXF/SVG aktarımı, giriş ve indirme altyapısı (PR #22 tabanı).
-- [ ] PR #24'teki yeni yerleşim türlerini projeye entegre et; katalog, dosya kaydı, ofset ve sıklık ayarlarıyla birlikte çalıştır.
-- [ ] Tüm yerleşim türlerinin ayarlarını proje dosyası ve tarayıcıda geri yüklemeyi doğrula; eski proje dosyalarıyla uyumu koru.
+- [x] PR #24'teki yeni yerleşim türlerini katalog, dosya kaydı, ofset ve sıklık ayarlarıyla birleştir ve otomatik testleri çalıştır.
+- [x] Gelişmiş yerleşim ayarlarını proje dosyası ve tarayıcıda sakla; önceki proje dosyalarının okunmasını destekle.\n- [ ] Her yerleşim türünün ayarlarını gerçek tarayıcıda ve örnek dosyalarla ayrıca doğrula.
 - [ ] Karmaşık eğriler, iç boşluk, çoklu nesne, ölçü birimi, büyük tasarım ve gerçek DXF/SVG dosyaları ile test et.
 - [ ] Diğer açık PR'ların kapsamını kontrol et, yinelenen değişikliklerden kaçın; gerekli düzeltmeleri entegre et.
 - [ ] Test sonuçları ve gerçek uygulama kontrolü sonrası main ve üretim dağıtımını planla.

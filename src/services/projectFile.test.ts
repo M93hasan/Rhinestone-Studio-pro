@@ -21,6 +21,15 @@ describe('Bilgisayara proje kaydetme', () => {
     expect(loaded.result.boundary).toEqual(result.boundary);
   });
 
+  it('yeni yerleşim türlerinin ayarlarını ve çift çizgiyi korur', () => {
+    const gradient = { ...settings, layoutMode: 'density-gradient' as const, gradientDirection: 'left' as const, startDensity: 80, endDensity: 20 };
+    expect(parseProject(serializeProject({ ...project, settings: gradient })).settings).toMatchObject({ ...gradient, shapeId: 'custom-svg' });
+    const line = { ...settings, layoutMode: 'double-line' as const, doubleLineOffset: 1.5, doubleLineSide: 'left' as const };
+    const loaded = parseProject(serializeProject({ ...project, settings: line }));
+    expect(loaded.settings).toMatchObject({ ...line, shapeId: 'custom-svg' });
+    expect(loaded.result.boundary).toBeUndefined();
+  });
+
   it('bozuk veriyi ve geçersiz taş konumlarını reddeder', () => {
     expect(() => parseProject('{')).toThrow();
     const value = JSON.parse(serializeProject(project));
