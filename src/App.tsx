@@ -16,7 +16,7 @@ import {
   verifyLicense,
 } from './services/licenseClient';
 import { PlacementAdapter } from './services/placementAdapter';
-import { buildCutDxfExport, cutDxfFilename } from './services/dxfExport';
+import { buildCutDxfExport, cutDxfFilename, shapeToDxfReference } from './services/dxfExport';
 import { importDxfShape, isDxfContent } from './services/dxfImport';
 import { buildCutSvgExport, cutSvgFilename } from './services/svgExport';
 import { importSvgShape, scaleShapePreset } from './services/svgImport';
@@ -457,7 +457,7 @@ export function App() {
         const response = await fetch('/api/export/dxf', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ stones: result.stones, gap: settings.gap, heightMm: activeShape.heightMm }),
+          body: JSON.stringify({ stones: result.stones, gap: settings.gap, heightMm: activeShape.heightMm, reference: shapeToDxfReference(activeShape) }),
         });
         if (response.status === 404) {
           throw new Error('Sunucu DXF uç noktası (/api/export/dxf) henüz Worker tarafında etkinleştirilmedi; şimdilik SVG İndir kullanın.');
@@ -600,5 +600,6 @@ export function App() {
 }
 
 export default App;
+
 
 

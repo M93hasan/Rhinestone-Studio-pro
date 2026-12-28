@@ -109,6 +109,20 @@ describe('Google oturumu ve SVG kotası', () => {
     expect(response.status).toBe(400);
     expect(consumeLicenseDownload).not.toHaveBeenCalled();
   });
+  it('DXF için referans çizgilerini döndürür ve geçersiz referansta hak harcamaz', async () => {
+    vi.mocked(getSession).mockResolvedValue({ userId: 'u', email: 'user@example.com', authMethod: 'google' });
+    vi.mocked(findLicenseByUserId).mockResolvedValue({ licenseKey: 'key' } as never);
+    vi.mocked(consumeLicenseDownload).mockResolvedValue({ allowed: true, license: { remainingDownloads: 4 } as never });
+    const input = { stones: [{ x: 1, y: 2, stoneDiameter: 2, holeDiameter: 2 }], gap: 0.4, reference: { openPaths: [{ layer: 'MARKS', points: [{ x: 0, y: 0 }, { x: 10, y: 10 }] }] } };
+    const post = (body: unknown) => call(request('/api/export/dxf', { method: 'POST', headers: { Origin: 'https://example.com', 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
+    const response = await post(input);
+    expect(response.status).toBe(200);
+    expect((await response.json() as { dxf: string }).dxf).toContain('LWPOLYLINE');
+    expect(consumeLicenseDownload).toHaveBeenCalledTimes(1);
+    const invalid = await post({ ...input, reference: { openPaths: [{ points: [{ x: 0, y: 0 }, { x: 'invalid', y: 2 }] }] } });
+    expect(invalid.status).toBe(400);
+    expect(consumeLicenseDownload).toHaveBeenCalledTimes(1);
+  });
 });
 
 

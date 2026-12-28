@@ -108,8 +108,8 @@ export default {
       if (pathname === '/api/export/dxf' && request.method === 'POST') {
         const session = await getSession(env.DB, request);
         if (!session) return jsonResponse({ error: 'Giriş yapın.' }, 401);
-        const body = await readJson<{ stones: Array<{ x: number; y: number; stoneDiameter: number; holeDiameter: number }>; gap: number; heightMm?: number }>(request);
-        const dxf = prepareCutDxfExport(body.stones, body.gap, body.heightMm);
+        const body = await readJson<{ stones: Array<{ x: number; y: number; stoneDiameter: number; holeDiameter: number }>; gap: number; heightMm?: number; reference?: unknown }>(request);
+        const dxf = prepareCutDxfExport(body.stones, body.gap, body.heightMm, body.reference);
         const license = await findLicenseByUserId(env.DB, session.userId);
         if (!license) return jsonResponse({ error: 'Lisans bulunamadı.' }, 404);
         const outcome = await consumeLicenseDownload(env.DB, license.licenseKey);
