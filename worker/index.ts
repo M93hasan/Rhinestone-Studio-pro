@@ -1,5 +1,5 @@
 import { getSession, googleLogin, logout } from './googleAuth';
-import { prepareCutExport } from './cutExport';
+import { prepareCutExport, prepareCutDxfExport } from './cutExport';
 import { passwordLogin, passwordRegister, limitAdminLogin } from './passwordAuth';
 import { createAdminSession, hasAdminSession, removeAdminSession } from './adminSession';
 import {
@@ -97,6 +97,17 @@ export default {
         if (!outcome.allowed) return jsonResponse({ error: outcome.reason, license: outcome.license }, 403);
         return jsonResponse({ svg, license: outcome.license });
       }
+      if (pathname === '/api/export/dxf' && request.method === 'POST') {
+        const session = await getSession(env.DB, request);
+        if (!session) return jsonResponse({ error: 'Giriş yapın.' }, 401);
+        const body = await readJson<{ stones: Array<{ x: number; y: number; stoneDiameter: number; holeDiameter: number }>; gap: number; heightMm?: number }>(request);
+        const dxf = prepareCutDxfExport(body.stones, body.gap, body.heightMm);
+        const license = await findLicenseByUserId(env.DB, session.userId);
+        if (!license) return jsonResponse({ error: 'Lisans bulunamadı.' }, 404);
+        const outcome = await consumeLicenseDownload(env.DB, license.licenseKey);
+        if (!outcome.allowed) return jsonResponse({ error: outcome.reason, license: outcome.license }, 403);
+        return jsonResponse({ dxf, license: outcome.license });
+      }
       // Eski lisans anahtarlı genel uç noktalar Google oturumuna geçişte kapalı tutulur.
       if (pathname.startsWith('/api/license/')) return jsonResponse({ error: 'Google ile giriş yapın.' }, 410);
 
@@ -152,10 +163,11 @@ export default {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Beklenmeyen sunucu hatası.';
       console.error(JSON.stringify({ event: 'api_error', path: pathname, error: message }));
-      const status = message.includes('Çok fazla deneme') ? 429 : message.includes('E-posta veya şifre hatalı') ? 401 : message.includes('kayıt oluşturulamıyor') ? 409 : message.includes('bulunamadı') ? 404 : message.includes('Geçersiz') || message.includes('Geçerli e-posta') ? 400 : 500;
+      const status = message.includes('Çok fazla deneme') ? 429 : message.includes('E-posta veya şifre hatalı') ? 401 : message.includes('kayıt oluşturulamıyor') ? 409 : message.includes('bulunamadı') ? 404 : message.includes('Geçersiz') || message.includes('Geçerli e-posta') || message.includes('aralığı ihlali') ? 400 : 500;
       return jsonResponse({ error: message }, status);
     }
   },
 } satisfies ExportedHandler<WorkerEnv>;
+
 
 
