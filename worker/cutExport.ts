@@ -31,8 +31,9 @@ function validateReference(value: unknown): asserts value is DxfExportReference 
     if (++pointCount > 20000) fail();
   };
   const common = (item: Record<string, unknown>) => {
-    if (item.layer !== undefined && (typeof item.layer !== 'string' || item.layer.length > 100 || /[\r\n\x00-\x1f]/.test(item.layer))) fail();
-    if (item.colorNumber !== undefined && (!Number.isInteger(item.colorNumber) || Number(item.colorNumber) < 1 || Number(item.colorNumber) > 255)) fail();
+    if (item.layer !== undefined && (typeof item.layer !== 'string' || item.layer.length > 100 || /[\x00-\x1f]/.test(item.layer))) fail();
+    // DXF 0 and 256 are BYBLOCK/BYLAYER and are valid even though no explicit colour is exported.
+    if (item.colorNumber !== undefined && (!Number.isInteger(item.colorNumber) || Number(item.colorNumber) < 0 || Number(item.colorNumber) > 256)) fail();
   };
   for (const key of ['outlines', 'details', 'openPaths'] as const) {
     const items = reference[key];
@@ -54,7 +55,7 @@ function validateReference(value: unknown): asserts value is DxfExportReference 
       const mark = entry as Record<string, unknown>;
       common(mark); point(mark.point);
       if (!['point', 'text', 'mtext'].includes(String(mark.kind))) fail();
-      if (mark.kind !== 'point' && (typeof mark.text !== 'string' || mark.text.length > 1000 || /[\r\n\x00-\x1f]/.test(mark.text))) fail();
+      if (mark.kind !== 'point' && (typeof mark.text !== 'string' || mark.text.length > 1000 || /[\x00-\x09\x0b\x0c\x0e-\x1f]/.test(mark.text))) fail();
       if (mark.heightMm !== undefined && (typeof mark.heightMm !== 'number' || !Number.isFinite(mark.heightMm) || mark.heightMm <= 0 || mark.heightMm > 1e8)) fail();
       if (mark.rotationDeg !== undefined && (typeof mark.rotationDeg !== 'number' || !Number.isFinite(mark.rotationDeg))) fail();
     }
