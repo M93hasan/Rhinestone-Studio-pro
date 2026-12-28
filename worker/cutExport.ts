@@ -64,10 +64,12 @@ function validateReference(value: unknown): asserts value is DxfExportReference 
 
 export function prepareCutDxfExport(stones: ClearanceStone[], gap: number, heightMm?: number, reference?: unknown): string {
   validateCut(stones, gap);
-  if (heightMm !== undefined && (!Number.isFinite(heightMm) || heightMm <= 0 || heightMm > 1e8)) {
+  // A horizontal open line has zero height and is a valid DXF reference.
+  if (heightMm !== undefined && (!Number.isFinite(heightMm) || heightMm < 0 || heightMm > 1e8)) {
     throw new Error('Geçersiz şekil yüksekliği.');
   }
   if (reference !== undefined) validateReference(reference);
   return exportCutDxf(stones, { heightMm, includeReference: reference !== undefined, reference });
 }
+
 

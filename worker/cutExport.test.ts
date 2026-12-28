@@ -27,5 +27,14 @@ describe('sunucu kesim çıktısı', () => {
     expect(() => prepareCutDxfExport(stones, 0.4, 10, { outlines: [{ points: [{ x: 0, y: 0 }, { x: Infinity, y: 1 }, { x: 1, y: 1 }] }] })).toThrow(/Geçersiz/);
     expect(() => prepareCutDxfExport(stones, 0.4, 10, { outlines: [{ layer: 'PARTS\n0', points: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }] }] })).toThrow(/Geçersiz/);
   });
+  it('yüksekliği sıfır olan yatay çizgi için sunucu DXF çıktısı üretir', () => {
+    const stones = [{ x: 5, y: 0, stoneDiameter: 2, holeDiameter: 2 }];
+    const reference = { outlines: [{ points: [{ x: 0, y: 0 }, { x: 20, y: 0 }], closed: false, layer: 'PARTS' }] };
+    const text = prepareCutDxfExport(stones, 0.4, 0, reference);
+    const parsed = parseString(text) as { entities: Array<{ type: string; layer: string }> };
+    expect(parsed.entities).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'CIRCLE', layer: 'HOLES' }), expect.objectContaining({ type: 'LWPOLYLINE', layer: 'PARTS' })]));
+    expect(() => prepareCutDxfExport(stones, 0.4, -1, reference)).toThrow(/Geçersiz/);
+  });
 });
+
 
