@@ -42,13 +42,13 @@ export function RightInspector({
         </h2>
 
         <div className="flex flex-col gap-4">
-          {settings.layoutMode === 'natural-mixed' && <div>
+          {<div>
             <div className="mb-1 flex items-center justify-between gap-2">
-              <label htmlFor="input-density" className="text-sm font-medium text-[var(--studio-ink)]">Taş yoğunluğu</label>
+              <label htmlFor="input-density" className="text-sm font-medium text-[var(--studio-ink)]">Taş sıklığı / yoğunluğu</label>
               <span className="font-mono-num text-xs font-semibold">%{settings.density ?? 100}</span>
             </div>
             <input id="input-density" type="range" min={10} max={100} step={5} value={settings.density ?? 100} onChange={(e) => onUpdateSettings({ density: Number(e.target.value) })} className="w-full" />
-            <p className="mt-1 text-xs text-[var(--studio-muted)]">%100 en yoğun sonuçtur; düşürdükçe taşlar seyrelir. Taş çapları ve en az aralık değişmez.</p>
+            <p className="mt-1 text-xs text-[var(--studio-muted)]">%100 üretilen tüm taşları kullanır; düşürdükçe taşlar seyrelir. Taş çapları ve en az aralık değişmez.</p>
           </div>}
           {(settings.layoutMode === 'line' ||
             settings.layoutMode === 'contour' ||
@@ -81,7 +81,7 @@ export function RightInspector({
           <div>
             <div className="mb-1 flex items-center justify-between gap-2">
               <label htmlFor="input-gap" className="text-sm font-medium text-[var(--studio-ink)]">
-                Taşlar arası boşluk (mm)
+                Taş aralığı (mm)
               </label>
               <span className="font-mono-num text-xs font-semibold text-[var(--studio-accent-strong)]">
                 {settings.gap.toFixed(1)} mm
@@ -116,11 +116,17 @@ export function RightInspector({
             </div>
           </div>
 
+          {/* Çizgi boyunca yerleşimde çizgiden normal uzaklık */}
+          {settings.layoutMode === 'line' && <div>
+            <label htmlFor="input-line-offset" className="text-sm font-medium text-[var(--studio-ink)]">Çizgi ofseti (mm)</label>
+            <input id="input-line-offset" type="number" min={-15} max={15} step={0.1} value={settings.lineOffset ?? 0} onChange={(e) => { const value = Number(e.target.value); if (Number.isFinite(value)) onUpdateSettings({ lineOffset: Math.max(-15, Math.min(15, value)) }); }} className="ml-2 w-20 rounded-lg border border-[var(--studio-border)] px-2 py-1 text-sm" />
+            <p className="mt-1 text-xs text-[var(--studio-muted)]">0 çizginin üzerinde; artı ve eksi değer çizginin yönüne göre karşı taraflara taşır. Köşelerde yön değişir.</p>
+          </div>}
           {/* Kenar payı */}
-          <div>
+          {settings.layoutMode !== 'line' && <div>
             <div className="mb-1 flex items-center justify-between gap-2">
               <label htmlFor="input-edge-gap" className="text-sm font-medium text-[var(--studio-ink)]">
-                Kenar payı (mm)
+                Kenar ofseti (mm)
               </label>
               <span className="font-mono-num text-xs font-semibold text-[var(--studio-accent-strong)]">
                 {settings.edgeGap.toFixed(1)} mm
@@ -153,7 +159,8 @@ export function RightInspector({
                 className="font-mono-num w-16 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] px-2 py-1 text-right text-xs text-[var(--studio-ink)]"
               />
             </div>
-          </div>
+            <p className="mt-1 text-xs text-[var(--studio-muted)]">Şekil sınırı ile taşın veya deliğin kenarı arasındaki en az mesafe.</p>
+          </div>}
 
           {/* Mesafe esası seçimi */}
           <fieldset className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] p-3">

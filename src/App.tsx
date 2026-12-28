@@ -46,6 +46,7 @@ const INITIAL_SETTINGS: PlacementSettings = {
   step: 1.5,
   seed: 1,
   density: 100,
+  lineOffset: 0,
 };
 
 function isAdminLocation(): boolean {

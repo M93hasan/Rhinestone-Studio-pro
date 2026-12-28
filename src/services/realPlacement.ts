@@ -39,7 +39,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
     placed = rings.flatMap(r => {
       const pts = cleanLinePoints(r.points, r.closed);
       if (r.closed ? pts.length < 3 : pts.length < 2) return [];
-      return placeAlongLine({ points: pts, closed: r.closed, size, gap: settings.gap, gapBasis: settings.gapBasis }).stones;
+      return placeAlongLine({ points: pts, closed: r.closed, size, gap: settings.gap, gapBasis: settings.gapBasis, normalOffset: settings.lineOffset ?? 0 }).stones;
     })
       .reduce<EngineStone[]>((kept, stone) => {
         const x = Math.floor(stone.x/minDistance), y = Math.floor(stone.y/minDistance);
@@ -100,7 +100,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
     });
   }
   // Keep a deterministic proportion of each size; thinning never moves or resizes stones.
-  if (settings.layoutMode === 'natural-mixed' && (settings.density ?? 100) < 100) {
+  if ((settings.density ?? 100) < 100) {
     const density = Math.max(10, Math.min(100, settings.density ?? 100));
     const groups = new Map<string, Array<{ index: number; score: number }>>();
     placed.forEach((stone, index) => {

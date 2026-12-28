@@ -20,7 +20,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     render(<App />);
     await user.upload(screen.getByLabelText('Proje dosyası seç'), new File([text], 'tasarim.rhinestone', { type: 'application/json' }));
     await waitFor(() => expect(screen.getByText('Proje açıldı.')).toBeInTheDocument());
-    expect(screen.getByLabelText(/Taş yoğunluğu/i)).toHaveValue('50');
+    expect(screen.getByLabelText(/Taş sıklığı/i)).toHaveValue('50');
     await waitFor(() => expect(screen.getByRole('img', { name: new RegExp(`Klasik Kalp şekli içinde ${result.totalStones} adet taş önizlemesi`, 'i') })).toBeInTheDocument());
     confirm.mockRestore();
   }, 15000);

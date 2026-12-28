@@ -108,8 +108,10 @@ export interface PlacementSettings {
   step: number;
   /** Rastgelelik / varyasyon tohumu */
   seed: number;
-  /** Doğal karışık yerleşimde üretilen taşların yüzdesi (10–100). */
+  /** Üretilen yerleşimde tutulan taşların yüzdesi (10–100). */
   density?: number;
+  /** Çizgi yönüne göre sol/sağ normal ofseti (mm). */
+  lineOffset?: number;
 }
 
 export interface PlacedStone {

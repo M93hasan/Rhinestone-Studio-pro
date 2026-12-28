@@ -24,6 +24,7 @@ export function loadPlacementPreferences(fallback: PlacementSettings, catalog: S
       gapBasis: p.gapBasis === 'stone' || p.gapBasis === 'hole' ? p.gapBasis : fallback.gapBasis,
       step: numbersValid(p.step, 0.5, 4) ? p.step as number : fallback.step,
       seed: numbersValid(p.seed, 1, 2147483647) && Number.isInteger(p.seed) ? p.seed as number : fallback.seed,
+      lineOffset: numbersValid(p.lineOffset, -15, 15) ? p.lineOffset as number : (fallback.lineOffset ?? 0),
       density: numbersValid(p.density, 10, 100) ? p.density as number : (fallback.density ?? 100),
     };
   } catch { return fallback; }

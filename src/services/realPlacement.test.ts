@@ -24,6 +24,26 @@ describe('Gerçek motor bağlantısı', () => {
     expect(sparse.boundary?.holeViolations).toBe(0);
     for (const stone of sparse.stones) expect(sizes.find(s => s.id === stone.sizeId)).toMatchObject({ stoneDiameter: stone.stoneDiameter, holeDiameter: stone.holeDiameter });
   });
+  it('çizgi ofsetini iki yana uygular ve taş aralığını korur', () => {
+    const shape = { id: 'test-line', name: 'Çizgi', description: '', hasHoles: false, outer: [{x: 0, y: 0}, {x: 40, y: 0}], holes: [], widthMm: 40, heightMm: 1, isOpen: true };
+    const sizes = STONE_SIZE_CATALOG.filter(s => s.id === 'ss10');
+    const positive = calculatePlacement(shape, sizes, { ...settings, selectedSizeIds: ['ss10'], layoutMode: 'line', lineSizeId: 'ss10', lineOffset: 2 });
+    const negative = calculatePlacement(shape, sizes, { ...settings, selectedSizeIds: ['ss10'], layoutMode: 'line', lineSizeId: 'ss10', lineOffset: -2 });
+    expect(positive.stones.length).toBeGreaterThan(0);
+    expect(positive.stones.every(s => s.y === 2)).toBe(true);
+    expect(negative.stones.every(s => s.y === -2)).toBe(true);
+    expect(positive.clearance?.hole.violations).toBe(0);
+  });
+  it('sıklık ayarını ızgara ve çizgi modlarında da uygular', () => {
+    const shape = SHAPE_PRESETS.find(s => s.id === 'heart')!;
+    const sizes = STONE_SIZE_CATALOG.filter(s => s.id === 'ss10');
+    for (const layoutMode of ['grid', 'line'] as const) {
+      const full = calculatePlacement(shape, sizes, { ...settings, layoutMode, lineSizeId: 'ss10', density: 100 });
+      const sparse = calculatePlacement(shape, sizes, { ...settings, layoutMode, lineSizeId: 'ss10', density: 50 });
+      expect(sparse.totalStones).toBeLessThan(full.totalStones);
+      expect(sparse.clearance?.hole.violations).toBe(0);
+    }
+  });
   it('ayrı SVG parçalarının her ikisine de yerleşim yapar', () => {
     const shape=importSvgShape('<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100"><rect width="20" height="20"/><rect x="60" width="20" height="20"/></svg>');
     const sizes=STONE_SIZE_CATALOG.filter(s=>s.id==='ss10');
