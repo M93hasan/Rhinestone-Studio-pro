@@ -38,7 +38,7 @@ const INITIAL_SETTINGS: PlacementSettings = {
   lineSizeId: 'ss16',
   gap: 0.4,
   edgeGap: 0.8,
-  gapBasis: 'stone',
+  gapBasis: 'hole',
   step: 1.5,
   seed: 1,
 };
@@ -600,6 +600,7 @@ export function App() {
 }
 
 export default App;
+
 
 
 

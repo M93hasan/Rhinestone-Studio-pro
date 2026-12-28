@@ -44,6 +44,9 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     expect(screen.getByRole('button', { name: 'Taşlar' })).toHaveAttribute('aria-pressed', 'false');
 
     const holeBasisRadio = screen.getByRole('radio', { name: /Delik çapı/i });
+    expect(holeBasisRadio).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: /Taş çapı/i }));
+    expect(holeBasisRadio).not.toBeChecked();
     await user.click(holeBasisRadio);
     expect(holeBasisRadio).toBeChecked();
 
@@ -120,6 +123,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
       render(<App />);
 
       const exportBtn = screen.getByRole('button', { name: 'SVG İndir' });
+      await user.click(screen.getByRole('radio', { name: /Taş çapı/i }));
       await waitFor(() => {
         expect(exportBtn).toHaveAttribute('aria-disabled', 'true');
       });
@@ -205,5 +209,6 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     }
   });
 });
+
 
 
