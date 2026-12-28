@@ -18,6 +18,7 @@ export function checkClearances(stones, { stoneGap = 0, holeGap = 0, maxExamples
 
   const maxDiameter = stones.reduce((max, s) => Math.max(max, s.stoneDiameter, s.holeDiameter), 0);
   const cellSize = maxDiameter + Math.max(stoneGap, holeGap);
+  if (!Number.isFinite(cellSize) || cellSize <= 0) throw new Error('Invalid clearance settings');
   const cells = new Map();
   const key = (x, y) => `${x},${y}`;
   for (let i = 0; i < stones.length; i++) {

@@ -107,3 +107,52 @@ test('rejects invalid pattern, basis and self-intersecting polygon', () => {
     /Self-intersecting/,
   );
 });
+
+test('fits full symmetric row and column count inside usable bounds and handles tiny polygons', () => {
+  const sq30 = [
+    { x: 0, y: 0 },
+    { x: 30, y: 0 },
+    { x: 30, y: 30 },
+    { x: 0, y: 30 },
+  ];
+  const gridStones = placeGridStones({
+    outer: sq30,
+    size: ss10,
+    gap: 0.4,
+    edgeGap: 0.8,
+    gapBasis: 'stone',
+    pattern: 'grid',
+  });
+  const hexStones = placeGridStones({
+    outer: sq30,
+    size: ss10,
+    gap: 0.4,
+    edgeGap: 0.8,
+    gapBasis: 'stone',
+    pattern: 'honeycomb',
+  });
+
+  // Usable width is 30 - 2*(1.4 + 0.8) = 25.6 mm = 8 * 3.2 mm => 9x9 = 81 stones.
+  assert.equal(gridStones.length, 81);
+  assert.ok(hexStones.length > gridStones.length);
+  assert.equal(checkClearances(gridStones, { stoneGap: 0.4, holeGap: 0.4 }).stone.violations, 0);
+  assert.equal(checkClearances(hexStones, { stoneGap: 0.4, holeGap: 0.4 }).stone.violations, 0);
+
+  for (const s of [...gridStones, ...hexStones]) {
+    assert.ok(s.x >= 2.2 - 1e-8 && s.x <= 27.8 + 1e-8);
+    assert.ok(s.y >= 2.2 - 1e-8 && s.y <= 27.8 + 1e-8);
+    assert.equal(s.stoneDiameter, 2.8);
+    assert.equal(s.holeDiameter, 3.0);
+  }
+
+  const tiny = [
+    { x: 0, y: 0 },
+    { x: 3, y: 0 },
+    { x: 3, y: 3 },
+    { x: 0, y: 3 },
+  ];
+  assert.deepEqual(
+    placeGridStones({ outer: tiny, size: ss10, gap: 0.4, edgeGap: 0.8, gapBasis: 'stone', pattern: 'grid' }),
+    [],
+  );
+});

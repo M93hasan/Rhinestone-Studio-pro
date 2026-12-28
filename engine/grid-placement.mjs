@@ -152,37 +152,59 @@ export function placeGridStones({
   const dx = pitch;
   const dy = pattern === 'honeycomb' ? pitch * (Math.sqrt(3) / 2) : pitch;
 
-  const cols = Math.floor((maxX - minX) / dx) + 1;
-  const rows = Math.floor((maxY - minY) / dy) + 1;
-  if (cols * rows > 200000) throw new Error('Candidate limit exceeded');
-
-  // Center the lattice inside the bounding box so symmetric shapes stay visually centered
-  const spanX = (cols - 1) * dx;
-  const spanY = (rows - 1) * dy;
-  const startX = minX + (maxX - minX - spanX) / 2;
-  const startY = minY + (maxY - minY - spanY) / 2;
-
   const radius = diameter / 2;
   const boundaryReq = radius + edgeGap;
-  const rings = [outer, ...holes];
-  const stones = [];
+  const usableMinX = minX + boundaryReq;
+  const usableMaxX = maxX - boundaryReq;
+  const usableMinY = minY + boundaryReq;
+  const usableMaxY = maxY - boundaryReq;
+  const usableWidth = usableMaxX - usableMinX;
+  const usableHeight = usableMaxY - usableMinY;
+  if (usableWidth < -1e-9 || usableHeight < -1e-9) return [];
 
-  for (let row = 0; row < rows; row++) {
-    const shift = pattern === 'honeycomb' && row % 2 === 1 ? dx / 2 : 0;
-    const y = startY + row * dy;
-    for (let col = 0; col < cols; col++) {
-      const x = startX + col * dx + shift;
-      const pt = { x, y };
-      if (!inside(pt, outer) || holes.some((h) => inside(pt, h))) continue;
-      if (rings.some((ring) => edgeDistance(pt, ring) + 1e-9 < boundaryReq)) continue;
-      stones.push({
-        ...pt,
-        id: size.id,
-        stoneDiameter: size.stoneDiameter,
-        holeDiameter: size.holeDiameter,
-      });
+  const maxCols = Math.floor((Math.max(0, usableWidth) + 1e-9) / dx) + 2;
+  const maxRows = Math.floor((Math.max(0, usableHeight) + 1e-9) / dy) + 2;
+  if (maxCols * maxRows > 200000) throw new Error('Candidate limit exceeded');
+
+  const centerX = (minX + maxX) / 2;
+  const centerY = (minY + maxY) / 2;
+  const rings = [outer, ...holes];
+
+  // Evaluate the 4 symmetric center-aligned lattice phases (on-center vs straddling)
+  // and keep the densest valid layout so neither squares nor rings lose rows/columns.
+  const evaluatePhase = (xPhase, yPhase) => {
+    const startRow = Math.ceil((usableMinY - 1e-9 - (centerY + yPhase)) / dy);
+    const endRow = Math.floor((usableMaxY + 1e-9 - (centerY + yPhase)) / dy);
+    const placed = [];
+    for (let row = startRow; row <= endRow; row++) {
+      const y = centerY + yPhase + row * dy;
+      const shift = pattern === 'honeycomb' && Math.abs(row % 2) === 1 ? dx / 2 : 0;
+      const baseX = centerX + xPhase + shift;
+      const startCol = Math.ceil((usableMinX - 1e-9 - baseX) / dx);
+      const endCol = Math.floor((usableMaxX + 1e-9 - baseX) / dx);
+      for (let col = startCol; col <= endCol; col++) {
+        const x = baseX + col * dx;
+        const pt = { x, y };
+        if (!inside(pt, outer) || holes.some((h) => inside(pt, h))) continue;
+        if (rings.some((ring) => edgeDistance(pt, ring) + 1e-9 < boundaryReq)) continue;
+        placed.push({
+          ...pt,
+          id: size.id,
+          stoneDiameter: size.stoneDiameter,
+          holeDiameter: size.holeDiameter,
+        });
+      }
+    }
+    return placed;
+  };
+
+  let bestStones = [];
+  for (const xPhase of [0, dx / 2]) {
+    for (const yPhase of [0, dy / 2]) {
+      const candidate = evaluatePhase(xPhase, yPhase);
+      if (candidate.length > bestStones.length) bestStones = candidate;
     }
   }
 
-  return stones;
+  return bestStones;
 }
