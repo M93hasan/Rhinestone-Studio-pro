@@ -7,6 +7,7 @@ import { PreviewCanvas } from './components/PreviewCanvas';
 import { RightInspector } from './components/RightInspector';
 import { LAYOUT_MODES, SHAPE_PRESETS } from './data/presets';
 import { loadStoneCatalog, saveStoneCatalog } from './services/stoneCatalog';
+import { MAX_PROJECT_BYTES, parseProject, serializeProject } from './services/projectFile';
 import { loadPlacementPreferences, savePlacementPreferences } from './services/placementPreferences';
 import {
   consumeOneDownload,
@@ -44,6 +45,7 @@ const INITIAL_SETTINGS: PlacementSettings = {
   gapBasis: 'hole',
   step: 1.5,
   seed: 1,
+  density: 100,
 };
 
 function isAdminLocation(): boolean {
@@ -74,6 +76,7 @@ export function App() {
   const [announcement, setAnnouncement] = useState<string>('');
   const [runCounter, setRunCounter] = useState<number>(0);
   const completedKey = useRef<string | null>(null);
+  const restoredProject = useRef<{ key: string; result: PlacementResult } | null>(null);
   const exporting = useRef(false);
 
   const [backendMode, setBackendMode] = useState<BackendMode>(import.meta.env.DEV ? 'local' : 'cloudflare');
@@ -212,6 +215,15 @@ export function App() {
 
   useEffect(() => {
     let cancelled = false;
+    if (restoredProject.current?.key === requestKey) {
+      completedKey.current = requestKey;
+      setResult(restoredProject.current.result);
+      restoredProject.current = null;
+      setStatus('ready');
+      setErrorMessage(null);
+      return;
+    }
+    restoredProject.current = null;
     setStatus('running');
     setErrorMessage(null);
 
@@ -234,6 +246,37 @@ export function App() {
       cancelled = true;
     };
   }, [activeShape, selectedSizes, settings, runCounter, requestKey]);
+
+  const handleSaveProject = useCallback(() => {
+    if (!result || status !== 'ready' || completedKey.current !== requestKey) return;
+    try {
+      const text = serializeProject({ shape: activeShape, settings, catalog: stoneCatalog, result, rawDxfSource: activeShape.id === 'custom-svg' ? rawDxfSource : null });
+      const url = URL.createObjectURL(new Blob([text], { type: 'application/json;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'tasarim.rhinestone';
+      document.body.appendChild(link); link.click(); link.remove();
+      const revoke = URL.revokeObjectURL.bind(URL);
+      window.setTimeout(() => revoke(url), 1000);
+      setAnnouncement('Proje bilgisayarınıza indirildi.');
+    } catch (err) { setErrorMessage(err instanceof Error ? err.message : 'Proje kaydedilemedi.'); }
+  }, [activeShape, settings, stoneCatalog, result, rawDxfSource, status, requestKey]);
+
+  const handleOpenProject = useCallback(async (file: File) => {
+    try {
+      if (file.size > MAX_PROJECT_BYTES) throw new Error('Proje dosyası 10 MB sınırını aşıyor.');
+      const text = typeof file.text === 'function' ? await file.text() : await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader(); reader.onload = () => resolve(String(reader.result ?? '')); reader.onerror = () => reject(new Error('Dosya okunamadı.')); reader.readAsText(file);
+      });
+      const project = parseProject(text);
+      if (!window.confirm('Açılan proje mevcut çalışmanın yerini alacak. Devam edilsin mi?')) return;
+      const sizes = project.catalog.filter(s => project.settings.selectedSizeIds.includes(s.id));
+      restoredProject.current = { key: JSON.stringify([project.shape, sizes, project.settings, runCounter]), result: project.result };
+      setStoneCatalog(project.catalog); setCustomShape(project.shape); setRawDxfSource(project.rawDxfSource); setSettings(project.settings);
+      setZoom(1); setPan({ x: 0, y: 0 }); setSvgImportError(null);
+      setAnnouncement('Proje açıldı.');
+    } catch (err) { setErrorMessage(err instanceof Error ? err.message : 'Proje açılamadı.'); }
+  }, [runCounter]);
 
   const handleSelectShape = useCallback(
     (shapeId: string) => {
@@ -443,7 +486,8 @@ export function App() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const revoke = URL.revokeObjectURL.bind(URL);
+      window.setTimeout(() => revoke(url), 1000);
       setErrorMessage(null);
       setAnnouncement(
         `Kesim SVG indirildi: ${cutSvgFilename(activeShape.name)} (${result.stones.length} delik). ${formatLicenseBadge(updatedLicense)}`,
@@ -498,7 +542,8 @@ export function App() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const revoke = URL.revokeObjectURL.bind(URL);
+      window.setTimeout(() => revoke(url), 1000);
       setErrorMessage(null);
       setAnnouncement(
         `Kesim DXF indirildi: ${cutDxfFilename(activeShape.name)} (${result.stones.length} delik). ${formatLicenseBadge(updatedLicense)}`,
@@ -541,6 +586,9 @@ export function App() {
 
       <div className="studio-workspace">
         <LeftSidebar
+          onSaveProject={handleSaveProject}
+          onOpenProject={(file) => void handleOpenProject(file)}
+          projectSaveEnabled={status === 'ready' && !!result && completedKey.current === requestKey}
           shapes={allShapes}
           selectedShapeId={settings.shapeId}
           onSelectShape={handleSelectShape}

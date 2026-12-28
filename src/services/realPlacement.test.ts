@@ -10,6 +10,20 @@ const settings: PlacementSettings = {
   gap: 0.4, edgeGap: 0.8, gapBasis: 'hole', step: 1.5, seed: 1,
 };
 describe('Gerçek motor bağlantısı', () => {
+  it('yoğunluğu azaltırken çapları ve aralıkları korur, aynı değerle aynı sonuç üretilir', () => {
+    const shape = SHAPE_PRESETS.find(s => s.id === 'heart')!;
+    const sizes = STONE_SIZE_CATALOG.filter(s => ['ss6', 'ss10', 'ss16'].includes(s.id));
+    const full = calculatePlacement(shape, sizes, { ...settings, density: 100 });
+    const sparse = calculatePlacement(shape, sizes, { ...settings, density: 50 });
+    const again = calculatePlacement(shape, sizes, { ...settings, density: 50 });
+    expect(sparse.totalStones).toBeGreaterThan(0);
+    expect(sparse.totalStones).toBeLessThan(full.totalStones);
+    expect(sparse.stones).toEqual(again.stones);
+    expect(sparse.clearance?.stone.violations).toBe(0);
+    expect(sparse.clearance?.hole.violations).toBe(0);
+    expect(sparse.boundary?.holeViolations).toBe(0);
+    for (const stone of sparse.stones) expect(sizes.find(s => s.id === stone.sizeId)).toMatchObject({ stoneDiameter: stone.stoneDiameter, holeDiameter: stone.holeDiameter });
+  });
   it('ayrı SVG parçalarının her ikisine de yerleşim yapar', () => {
     const shape=importSvgShape('<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100"><rect width="20" height="20"/><rect x="60" width="20" height="20"/></svg>');
     const sizes=STONE_SIZE_CATALOG.filter(s=>s.id==='ss10');
@@ -46,7 +60,7 @@ describe('Gerçek motor bağlantısı', () => {
 
   it('açık çizgiyi tek seçilen taş boyuyla doldurur', () => {
     const shape = SHAPE_PRESETS.find(s => s.id === 'open-line')!;
-    const result = calculatePlacement(shape, STONE_SIZE_CATALOG.slice(0,3),
+    const result = calculatePlacement(shape, STONE_SIZE_CATALOG.filter(s => ['ss6', 'ss10', 'ss16'].includes(s.id)),
       {...settings, layoutMode:'line', lineSizeId:'ss10', gapBasis:'stone'});
     expect(result.totalStones).toBeGreaterThan(0);
     expect(result.stones.every(s => s.sizeId === 'ss10')).toBe(true);
@@ -55,7 +69,7 @@ describe('Gerçek motor bağlantısı', () => {
 
   it('kapalı şekilde dış ve iç çizgiyi izler ve taşları çakıştırmaz', () => {
     const shape = SHAPE_PRESETS.find(s => s.id === 'ring')!;
-    const result = calculatePlacement(shape, STONE_SIZE_CATALOG.slice(0,3),
+    const result = calculatePlacement(shape, STONE_SIZE_CATALOG.filter(s => ['ss6', 'ss10', 'ss16'].includes(s.id)),
       {...settings, layoutMode:'line', lineSizeId:'ss10', gapBasis:'stone'});
     const distances = result.stones.map(s => Math.hypot(s.x-42,s.y-42));
     expect(distances.some(d => d < 20)).toBe(true);
@@ -65,9 +79,9 @@ describe('Gerçek motor bağlantısı', () => {
 
   it('düzenli ızgara ve bal peteği modlarını tek boyla ve delik korumasıyla hesaplar', () => {
     const shape = SHAPE_PRESETS.find(s => s.id === 'ring')!;
-    const gridResult = calculatePlacement(shape, STONE_SIZE_CATALOG.slice(0,3),
+    const gridResult = calculatePlacement(shape, STONE_SIZE_CATALOG.filter(s => ['ss6', 'ss10', 'ss16'].includes(s.id)),
       {...settings, layoutMode:'grid', lineSizeId:'ss10', gapBasis:'stone'});
-    const hexResult = calculatePlacement(shape, STONE_SIZE_CATALOG.slice(0,3),
+    const hexResult = calculatePlacement(shape, STONE_SIZE_CATALOG.filter(s => ['ss6', 'ss10', 'ss16'].includes(s.id)),
       {...settings, layoutMode:'honeycomb', lineSizeId:'ss10', gapBasis:'stone'});
     expect(gridResult.totalStones).toBeGreaterThan(0);
     expect(hexResult.totalStones).toBeGreaterThan(gridResult.totalStones);
@@ -85,7 +99,7 @@ describe('Gerçek motor bağlantısı', () => {
         <line x1="10" y1="30" x2="70" y2="30" stroke="#b45309"/>
       </svg>`,
     );
-    const result = calculatePlacement(shape, STONE_SIZE_CATALOG.slice(0, 3), {
+    const result = calculatePlacement(shape, STONE_SIZE_CATALOG.filter(s => ['ss6', 'ss10', 'ss16'].includes(s.id)), {
       ...settings,
       layoutMode: 'line',
       lineSizeId: 'ss10',
@@ -99,7 +113,7 @@ describe('Gerçek motor bağlantısı', () => {
 
   it('sınır takibi (contour) modunda dış hat ve iç boşluk kenar paylarını ihlalsiz korur', () => {
     const shape = SHAPE_PRESETS.find((s) => s.id === 'ring')!;
-    const result = calculatePlacement(shape, STONE_SIZE_CATALOG.slice(0, 3), {
+    const result = calculatePlacement(shape, STONE_SIZE_CATALOG.filter(s => ['ss6', 'ss10', 'ss16'].includes(s.id)), {
       ...settings,
       layoutMode: 'contour',
       lineSizeId: 'ss10',
@@ -140,4 +154,5 @@ describe('Gerçek motor bağlantısı', () => {
     }
   });
 });
+
 

@@ -2,10 +2,28 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { SHAPE_PRESETS, STONE_SIZE_CATALOG } from './data/presets';
+import { calculatePlacement } from './services/realPlacement';
+import { serializeProject } from './services/projectFile';
+import type { PlacementSettings } from './types/studio';
 
 afterEach(() => localStorage.clear());
 
 describe('Rhinestone Studio Pro Arayüzü', () => {
+  it('proje dosyasını açıp kaydedilen yerleşimi ve yoğunluğu geri getirir', async () => {
+    const user = userEvent.setup();
+    const settings: PlacementSettings = { shapeId: 'heart', selectedSizeIds: ['ss10'], lineSizeId: 'ss10', layoutMode: 'natural-mixed', gap: 0.4, edgeGap: 0.8, gapBasis: 'hole', step: 1.5, seed: 1, density: 50 };
+    const shape = SHAPE_PRESETS.find(item => item.id === 'heart')!;
+    const result = calculatePlacement(shape, STONE_SIZE_CATALOG.filter(item => item.id === 'ss10'), settings);
+    const text = serializeProject({ shape, settings, catalog: STONE_SIZE_CATALOG, result, rawDxfSource: null });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<App />);
+    await user.upload(screen.getByLabelText('Proje dosyası seç'), new File([text], 'tasarim.rhinestone', { type: 'application/json' }));
+    await waitFor(() => expect(screen.getByText('Proje açıldı.')).toBeInTheDocument());
+    expect(screen.getByLabelText(/Taş yoğunluğu/i)).toHaveValue('50');
+    await waitFor(() => expect(screen.getByRole('img', { name: new RegExp(`Klasik Kalp şekli içinde ${result.totalStones} adet taş önizlemesi`, 'i') })).toBeInTheDocument());
+    confirm.mockRestore();
+  }, 15000);
   it('düzenlenen taş ve delik ölçülerini yenileme sonrası korur', async () => {
     const user = userEvent.setup();
     const view = render(<App />);

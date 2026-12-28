@@ -131,7 +131,12 @@ export const SHAPE_PRESETS: ShapePreset[] = [
   },
 ];
 
+// Approximate flatback SS diameters; actual stones vary by maker. Both values remain editable.
+// Reference: Swarovski Flat Backs SS26 size chart, "Sizes".
 export const STONE_SIZE_CATALOG: StoneSizeSpec[] = [
+  { id: 'ss3', ssCode: 'SS3', label: 'Yaklaşık', stoneDiameter: 1.4, holeDiameter: 1.4, colorHex: '#2563eb' },
+  { id: 'ss4', ssCode: 'SS4', label: 'Yaklaşık', stoneDiameter: 1.6, holeDiameter: 1.6, colorHex: '#4f46e5' },
+  { id: 'ss5', ssCode: 'SS5', label: 'Yaklaşık', stoneDiameter: 1.8, holeDiameter: 1.8, colorHex: '#7c3aed' },
   {
     id: 'ss6',
     ssCode: 'SS6',
@@ -140,6 +145,9 @@ export const STONE_SIZE_CATALOG: StoneSizeSpec[] = [
     holeDiameter: 2.2,
     colorHex: '#0284c7',
   },
+  { id: 'ss7', ssCode: 'SS7', label: 'Yaklaşık', stoneDiameter: 2.2, holeDiameter: 2.2, colorHex: '#0369a1' },
+  { id: 'ss8', ssCode: 'SS8', label: 'Yaklaşık', stoneDiameter: 2.4, holeDiameter: 2.4, colorHex: '#0891b2' },
+  { id: 'ss9', ssCode: 'SS9', label: 'Yaklaşık', stoneDiameter: 2.6, holeDiameter: 2.6, colorHex: '#0d9488' },
   {
     id: 'ss10',
     ssCode: 'SS10',
@@ -148,6 +156,8 @@ export const STONE_SIZE_CATALOG: StoneSizeSpec[] = [
     holeDiameter: 3.0,
     colorHex: '#0f766e',
   },
+  { id: 'ss12', ssCode: 'SS12', label: 'Yaklaşık', stoneDiameter: 3.2, holeDiameter: 3.2, colorHex: '#16a34a' },
+  { id: 'ss14', ssCode: 'SS14', label: 'Yaklaşık', stoneDiameter: 3.5, holeDiameter: 3.5, colorHex: '#65a30d' },
   {
     id: 'ss16',
     ssCode: 'SS16',
@@ -164,6 +174,7 @@ export const STONE_SIZE_CATALOG: StoneSizeSpec[] = [
     holeDiameter: 5.0,
     colorHex: '#c2410c',
   },
+  { id: 'ss24', ssCode: 'SS24', label: 'Yaklaşık', stoneDiameter: 5.4, holeDiameter: 5.4, colorHex: '#b45309' },
   {
     id: 'ss30',
     ssCode: 'SS30',
@@ -172,6 +183,9 @@ export const STONE_SIZE_CATALOG: StoneSizeSpec[] = [
     holeDiameter: 6.6,
     colorHex: '#be123c',
   },
+  { id: 'ss34', ssCode: 'SS34', label: 'Yaklaşık', stoneDiameter: 7.2, holeDiameter: 7.2, colorHex: '#be123c' },
+  { id: 'ss40', ssCode: 'SS40', label: 'Yaklaşık', stoneDiameter: 8.5, holeDiameter: 8.5, colorHex: '#be185d' },
+  { id: 'ss48', ssCode: 'SS48', label: 'Yaklaşık', stoneDiameter: 11.1, holeDiameter: 11.1, colorHex: '#9d174d' },
 ];
 
 export const LAYOUT_MODES: LayoutModeOption[] = [
@@ -211,4 +225,5 @@ export const LAYOUT_MODES: LayoutModeOption[] = [
     badgeText: 'Hazır',
   },
 ];
+
 

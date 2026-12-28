@@ -3,7 +3,7 @@ import { STONE_SIZE_CATALOG } from '../data/presets';
 import type { PlacementSettings } from '../types/studio';
 import { loadPlacementPreferences, savePlacementPreferences } from './placementPreferences';
 
-const initial: PlacementSettings = { shapeId: 'heart', selectedSizeIds: ['ss10'], layoutMode: 'natural-mixed', lineSizeId: 'ss10', gap: 0.4, edgeGap: 0.8, gapBasis: 'hole', step: 1.5, seed: 1 };
+const initial: PlacementSettings = { shapeId: 'heart', selectedSizeIds: ['ss10'], layoutMode: 'natural-mixed', lineSizeId: 'ss10', gap: 0.4, edgeGap: 0.8, gapBasis: 'hole', step: 1.5, seed: 1, density: 100 };
 afterEach(() => localStorage.clear());
 
 describe('Yerleşim tercihleri', () => {

@@ -5,6 +5,9 @@ import { LayoutPatternIcon, ShapeThumbnail } from './icons/StudioIcons';
 import { StoneCatalogEditor } from './StoneCatalogEditor';
 
 interface LeftSidebarProps {
+  onSaveProject: () => void;
+  onOpenProject: (file: File) => void;
+  projectSaveEnabled: boolean;
   shapes: ShapePreset[];
   selectedShapeId: string;
   onSelectShape: (shapeId: string) => void;
@@ -28,6 +31,9 @@ interface LeftSidebarProps {
 }
 
 export function LeftSidebar({
+  onSaveProject,
+  onOpenProject,
+  projectSaveEnabled,
   shapes,
   selectedShapeId,
   onSelectShape,
@@ -50,6 +56,7 @@ export function LeftSidebar({
   onSelectLayoutMode,
 }: LeftSidebarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const projectInputRef = useRef<HTMLInputElement>(null);
 
   const detailCount = customShape?.detailContours?.length ?? 0;
   const openPathCount = (customShape?.openPaths?.length ?? 0) + (customShape?.isOpen ? 1 : 0);
@@ -60,6 +67,14 @@ export function LeftSidebar({
       aria-label="Şekil, taş boyu ve yerleşim seçimi"
       className="studio-panel studio-panel-scroll flex flex-col gap-5 p-4"
     >
+      <section aria-label="Proje dosyası">
+        <div className="flex gap-2">
+          <button type="button" disabled={!projectSaveEnabled} onClick={onSaveProject} className="studio-interactive rounded-lg border border-[var(--studio-border)] px-3 py-2 text-xs font-semibold disabled:opacity-50">Projeyi kaydet</button>
+          <button type="button" onClick={() => projectInputRef.current?.click()} className="studio-interactive rounded-lg border border-[var(--studio-border)] px-3 py-2 text-xs font-semibold">Proje aç</button>
+          <input ref={projectInputRef} type="file" accept=".rhinestone,application/json" aria-label="Proje dosyası seç" className="visually-hidden" onChange={(e) => { const file = e.target.files?.[0]; if (file) onOpenProject(file); e.target.value = ''; }} />
+        </div>
+        <p className="mt-1 text-xs text-[var(--studio-muted)]">Proje dosyası bilgisayarınıza kaydedilir.</p>
+      </section>
       {/* Şekil seçimi */}
       <section aria-labelledby="heading-shapes">
         <div className="mb-2.5 flex items-center justify-between gap-2">

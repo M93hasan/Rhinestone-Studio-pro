@@ -20,7 +20,7 @@ export function StoneCatalogEditor({ catalog, onSave }: Props) {
     if (!cleanName || cleanName.length > 40 || !Number.isFinite(actual) || actual < 0.1 || actual > 100 || !Number.isFinite(cut) || cut < 0.1 || cut > 100) {
       setError('Taş adı girin; taş ve delik çapları 0,1–100 mm arasında olmalı.'); return;
     }
-    if (selected === 'new' && catalog.length >= 100) { setError('En fazla 100 taş boyu eklenebilir.'); return; }
+    if (selected === 'new' && catalog.length >= 150) { setError('En fazla 150 taş boyu eklenebilir.'); return; }
     const previous = catalog.find((item) => item.id === selected);
     onSave({ id: previous?.id ?? `custom-${crypto.randomUUID()}`, ssCode: cleanName, label: previous?.label ?? 'Özel', colorHex: previous?.colorHex ?? '#7c3aed', stoneDiameter: actual, holeDiameter: cut });
     if (!previous) select('new'); else setError('');
@@ -35,7 +35,7 @@ export function StoneCatalogEditor({ catalog, onSave }: Props) {
       <label>Lazer delik çapı (mm)<input aria-label="Lazer delik çapı (mm)" type="number" min="0.1" max="100" step="0.01" required value={hole} onChange={(e) => setHole(e.target.value)} className="mt-1 w-full rounded border border-[var(--studio-border)] bg-[var(--studio-surface)] p-2" /></label>
       {error && <p role="alert" className="text-[var(--studio-danger)]">{error}</p>}
       <button type="submit" className="studio-interactive rounded border border-[var(--studio-border)] p-2 font-semibold">{selected === 'new' ? 'Taş ekle' : 'Ölçüleri kaydet'}</button>
-      <p className="text-[var(--studio-muted)]">Ölçüler bu tarayıcıda saklanır. Taş ve delik çapı birbirinden bağımsızdır.</p>
+      <p className="text-[var(--studio-muted)]">SS ölçüleri yaklaşık değerlerdir; üreticiye göre değişebilir. Taş ve delik çapını ayrı düzenleyin. Ölçüler bu tarayıcıda saklanır.</p>
     </form>
   </details>;
 }

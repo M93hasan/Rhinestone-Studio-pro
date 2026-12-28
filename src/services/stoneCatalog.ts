@@ -20,8 +20,12 @@ export function loadStoneCatalog(): StoneSizeSpec[] {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaults();
     const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length < 1 || parsed.length > 100 || !parsed.every(validStoneSize) || new Set(parsed.map((item) => item.id)).size !== parsed.length) return defaults();
-    return parsed;
+    if (!Array.isArray(parsed) || parsed.length < 1 || parsed.length > 150 || !parsed.every(validStoneSize) || new Set(parsed.map((item) => item.id)).size !== parsed.length) return defaults();
+    // Older catalogs are upgraded with new built-in sizes while preserving edits.
+    const stored = new Map(parsed.map((item) => [item.id, item]));
+    const builtins = defaults();
+    const builtinIds = new Set(builtins.map((item) => item.id));
+    return [...builtins.map((item) => stored.get(item.id) ?? item), ...parsed.filter((item) => !builtinIds.has(item.id))];
   } catch { return defaults(); }
 }
 

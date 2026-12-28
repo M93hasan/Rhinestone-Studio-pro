@@ -99,6 +99,23 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
       return true;
     });
   }
+  // Keep a deterministic proportion of each size; thinning never moves or resizes stones.
+  if (settings.layoutMode === 'natural-mixed' && (settings.density ?? 100) < 100) {
+    const density = Math.max(10, Math.min(100, settings.density ?? 100));
+    const groups = new Map<string, Array<{ index: number; score: number }>>();
+    placed.forEach((stone, index) => {
+      let n = (index + 1) ^ Math.trunc(settings.seed);
+      n = Math.imul(n ^ (n >>> 16), 0x45d9f3b); n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+      const score = (n ^ (n >>> 16)) >>> 0;
+      const group = groups.get(stone.id) ?? []; group.push({ index, score }); groups.set(stone.id, group);
+    });
+    const keep = new Set<number>();
+    for (const group of groups.values()) {
+      group.sort((a, b) => a.score - b.score || a.index - b.index);
+      for (const item of group.slice(0, Math.round(group.length * density / 100))) keep.add(item.index);
+    }
+    placed = placed.filter((_, index) => keep.has(index));
+  }
   const lookup = new Map(sizes.map(size => [size.id, size]));
   const countsBySize: Record<string, number> = Object.fromEntries(sizes.map(size => [size.id, 0]));
   const stones = placed.map((stone, index) => {
@@ -117,4 +134,5 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
       : 'Mesafe kontrolü delik çapına göredir; gerçek taş çapları için çakışma güvencesi vermez.',
   };
 }
+
 

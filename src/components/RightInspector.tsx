@@ -42,6 +42,14 @@ export function RightInspector({
         </h2>
 
         <div className="flex flex-col gap-4">
+          {settings.layoutMode === 'natural-mixed' && <div>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label htmlFor="input-density" className="text-sm font-medium text-[var(--studio-ink)]">Taş yoğunluğu</label>
+              <span className="font-mono-num text-xs font-semibold">%{settings.density ?? 100}</span>
+            </div>
+            <input id="input-density" type="range" min={10} max={100} step={5} value={settings.density ?? 100} onChange={(e) => onUpdateSettings({ density: Number(e.target.value) })} className="w-full" />
+            <p className="mt-1 text-xs text-[var(--studio-muted)]">%100 en yoğun sonuçtur; düşürdükçe taşlar seyrelir. Taş çapları ve en az aralık değişmez.</p>
+          </div>}
           {(settings.layoutMode === 'line' ||
             settings.layoutMode === 'contour' ||
             settings.layoutMode === 'grid' ||
@@ -346,5 +354,6 @@ export function RightInspector({
     </aside>
   );
 }
+
 
 
