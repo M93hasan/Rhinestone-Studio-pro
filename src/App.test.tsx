@@ -208,7 +208,61 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
       anchorClickSpy.mockRestore();
     }
   });
+
+  it('yeni yerleşim türlerine geçildiğinde yalnızca o türe ait ayarları gösterir ve önizlemeyi günceller', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Doğal Karışık — Sık başlangıçta seçili ve adım/tohum ayarları görünür
+    expect(screen.getByLabelText('Izgara adımı (mm)')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Sıra açısı (derece)')).not.toBeInTheDocument();
+
+    // Çapraz Sıralar: açı ve satır aralığı görünür, yoğunluk veya geçiş yönü gizli
+    const diagonalBtn = screen.getByRole('button', { name: /^Çapraz Sıralar/i });
+    await user.click(diagonalBtn);
+    expect(diagonalBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Sıra açısı (derece)')).toBeInTheDocument();
+    expect(screen.getByLabelText('Satırlar arası boşluk (mm)')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Izgara adımı (mm)')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Sıra açısı (derece)'), { target: { value: '30' } });
+    expect(screen.getByText('30°')).toBeInTheDocument();
+
+    // Yoğundan Seyreğe Geçiş: yön ve başlangıç/bitiş yoğunluğu görünür
+    const gradBtn = screen.getByRole('button', { name: /^Yoğundan Seyreğe Geçiş/i });
+    await user.click(gradBtn);
+    expect(screen.getByLabelText('Başlangıç yoğunluğu')).toBeInTheDocument();
+    expect(screen.getByLabelText('Bitiş yoğunluğu')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Aşağı doğru' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Sıra açısı (derece)')).not.toBeInTheDocument();
+
+    // Kenar ve İç Dolgu: kenar taşı, iç dolgu türü ve tek boy dolgu seçici
+    const borderFillBtn = screen.getByRole('button', { name: /^Kenar ve İç Dolgu/i });
+    await user.click(borderFillBtn);
+    expect(screen.getByLabelText('Kenar sırası taşı')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: /Bal Peteği \(Tek boy\)/i }));
+    expect(screen.getByLabelText('İç dolgu taşı')).toBeInTheDocument();
+
+    // Çalışma sırasında bir taş boyunu kaldırınca tasarım kalan boylarla yeniden hesaplanır
+    await user.click(screen.getByLabelText(/SS16/i));
+    await waitFor(() => {
+      expect(screen.getByRole('img', { name: /Klasik Kalp şekli içinde [1-9]/i })).toBeInTheDocument();
+    });
+
+    // Dairesel / Spiral / Merkezden Dışa ve Çift Çizgi Takibi
+    await user.click(screen.getByRole('button', { name: /^Spiral Dizim/i }));
+    expect(screen.getByLabelText('Sıralar arası boşluk (mm)')).toBeInTheDocument();
+    expect(screen.getByLabelText('Merkez X')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^Merkezden Dışa/i }));
+    expect(screen.getByRole('radio', { name: /Merkez sık/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^Çift Çizgi Takibi/i }));
+    expect(screen.getByLabelText('Çizgiden uzaklık (mm)')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /İki taraf/i })).toBeInTheDocument();
+  });
 });
+
 
 
 

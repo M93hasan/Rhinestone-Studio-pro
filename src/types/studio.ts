@@ -78,7 +78,27 @@ export interface StoneSizeSpec {
   colorHex: string;
 }
 
-export type LayoutModeId = 'natural-mixed' | 'grid' | 'honeycomb' | 'contour' | 'line';
+export type LayoutModeId =
+  | 'natural-mixed'
+  | 'natural-sparse'
+  | 'free-mix'
+  | 'density-gradient'
+  | 'size-gradient'
+  | 'diagonal-rows'
+  | 'border-fill'
+  | 'circular'
+  | 'spiral'
+  | 'radial-outward'
+  | 'double-line'
+  | 'line'
+  | 'grid'
+  | 'honeycomb'
+  | 'contour';
+
+export type GradientDirection = 'right' | 'left' | 'down' | 'up';
+export type RadialDirection = 'uniform' | 'center-dense' | 'edge-dense';
+export type DoubleLineSide = 'both' | 'left' | 'right';
+export type BorderFillType = 'natural-mixed' | 'grid' | 'honeycomb';
 
 export interface LayoutModeOption {
   id: LayoutModeId;
@@ -108,6 +128,36 @@ export interface PlacementSettings {
   step: number;
   /** Rastgelelik / varyasyon tohumu */
   seed: number;
+  /** Yoğunluk yüzdesi (10–100): seyrek doğal, serbest karışım ve merkezden dışa için */
+  density?: number;
+  /** Geçiş yönü (yoğunluk ve boy geçişi modları için) */
+  gradientDirection?: GradientDirection;
+  /** Başlangıç yoğunluğu yüzdesi (10–100) */
+  startDensity?: number;
+  /** Bitiş yoğunluğu yüzdesi (10–100) */
+  endDensity?: number;
+  /** Çapraz sıralar açısı (derece) */
+  diagonalAngle?: number;
+  /** Çapraz sıralarda satırlar arası boşluk (mm) */
+  rowGap?: number;
+  /** Dairesel ve spiral dizimde sıralar arası boşluk (mm) */
+  ringGap?: number;
+  /** Merkez noktası yatay kaydırması (% -50..50) */
+  centerOffsetX?: number;
+  /** Merkez noktası dikey kaydırması (% -50..50) */
+  centerOffsetY?: number;
+  /** Merkezden dışa modunda yoğunluk yönü */
+  radialDirection?: RadialDirection;
+  /** Çift çizgi takibinde çizgiden uzaklık (mm) */
+  lineOffset?: number;
+  /** Çift çizgi takibinde taraf seçimi */
+  doubleLineSide?: DoubleLineSide;
+  /** Kenar ve iç dolgu modunda kenar taş boyu ID */
+  borderSizeId?: string;
+  /** Kenar ve iç dolgu modunda iç dolgu türü */
+  borderFillType?: BorderFillType;
+  /** Kenar ve iç dolgu modunda tek boy iç dolgu taş ID */
+  fillSizeId?: string;
 }
 
 export interface PlacedStone {
@@ -135,6 +185,8 @@ export interface PlacementResult {
   };
   boundary?: {stoneViolations:number;holeViolations:number};
   warningMessage?: string;
+  /** Seçilen yerleşim türü ve şekil uyumu hakkında açıklayıcı not veya uyarı */
+  layoutWarning?: string;
 }
 
 export type WorkerStatus = 'idle' | 'running' | 'ready' | 'error';

@@ -235,7 +235,10 @@ export function App() {
       setSettings((prev) => ({
         ...prev,
         shapeId,
-        layoutMode: found?.isOpen ? 'line' : prev.layoutMode,
+        layoutMode:
+          found?.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line'
+            ? 'line'
+            : prev.layoutMode,
       }));
       setZoom(1);
       setPan({ x: 0, y: 0 });
@@ -272,7 +275,10 @@ export function App() {
       setSettings((prev) => ({
         ...prev,
         shapeId: imported.id,
-        layoutMode: imported.isOpen ? 'line' : prev.layoutMode,
+        layoutMode:
+          imported.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line'
+            ? 'line'
+            : prev.layoutMode,
       }));
       setZoom(1);
       setPan({ x: 0, y: 0 });
@@ -318,7 +324,10 @@ export function App() {
         setCustomShape(imported);
         setSettings((prev) => ({
           ...prev,
-          layoutMode: imported.isOpen ? 'line' : prev.layoutMode,
+          layoutMode:
+            imported.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line'
+              ? 'line'
+              : prev.layoutMode,
         }));
         setSvgImportError(null);
       } catch (err) {
@@ -344,10 +353,11 @@ export function App() {
 
   const handleSelectLayoutMode = useCallback(
     (layoutMode: LayoutModeId) => {
+      const supportsOpenShape = layoutMode === 'line' || layoutMode === 'double-line';
       setSettings((prev) => ({
         ...prev,
         layoutMode,
-        shapeId: layoutMode !== 'line' && activeShape.isOpen ? 'heart' : prev.shapeId,
+        shapeId: !supportsOpenShape && activeShape.isOpen ? 'heart' : prev.shapeId,
       }));
     },
     [activeShape.isOpen],
@@ -391,12 +401,13 @@ export function App() {
     setAnnouncement('Yeni yerleşim varyasyonu üretildi.');
   }, []);
 
+  const isLineMode = settings.layoutMode === 'line' || settings.layoutMode === 'double-line';
   const exportReason = status !== 'ready' || !result || completedKey.current !== requestKey
     ? 'Güncel yerleşimin tamamlanmasını bekleyin.'
     : result.totalStones === 0 ? 'Önce en az bir taş yerleştirin.'
     : !result.clearance || result.clearance.stone.violations > 0 || result.clearance.hole.violations > 0
       ? 'İndirmek için taş ve delik aralığı ihlallerini giderin.'
-      : settings.layoutMode !== 'line' && (!result.boundary || result.boundary.stoneViolations > 0 || result.boundary.holeViolations > 0)
+      : !isLineMode && (!result.boundary || result.boundary.stoneViolations > 0 || result.boundary.holeViolations > 0)
         ? 'İndirmek için taş ve delik sınır ihlallerini giderin.' : null;
   const canExportSvg = exportReason === null;
 
@@ -428,7 +439,7 @@ export function App() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      window.setTimeout(() => URL.revokeObjectURL?.(url), 1000);
       setErrorMessage(null);
       setAnnouncement(
         `Kesim SVG indirildi: ${cutSvgFilename(activeShape.name)} (${result.stones.length} delik). ${formatLicenseBadge(updatedLicense)}`,
@@ -483,7 +494,7 @@ export function App() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      window.setTimeout(() => URL.revokeObjectURL?.(url), 1000);
       setErrorMessage(null);
       setAnnouncement(
         `Kesim DXF indirildi: ${cutDxfFilename(activeShape.name)} (${result.stones.length} delik). ${formatLicenseBadge(updatedLicense)}`,
