@@ -27,7 +27,7 @@ export function placeAlongLine({ points, closed = false, size, gap, gapBasis, st
   const minimum = diameter + gap;
   if (!Number.isFinite(minimum)) throw new Error('Invalid spacing');
   if (startOffset > length || (closed && startOffset >= length)) throw new Error('Start offset outside line');
-  const candidates = closed ? Math.floor(length/minimum) : Math.floor((length-startOffset)/minimum)+1;
+  const candidates = closed ? Math.floor((length + 1e-12) / minimum) : Math.floor((length - startOffset + 1e-12) / minimum) + 1;
   if (candidates > 20000) throw new Error('Candidate limit exceeded');
   if (!candidates) return {stones:[], rejected:0, length};
   const spacing = closed ? length/candidates : minimum;
@@ -35,8 +35,17 @@ export function placeAlongLine({ points, closed = false, size, gap, gapBasis, st
   const cells = new Map();
   const key = (x,y) => `${x},${y}`;
   let rejected = 0;
+  function findSegment(position) {
+    let low = 0, high = segments.length - 1;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (position <= segments[mid].start + segments[mid].length + 1e-10) high = mid;
+      else low = mid + 1;
+    }
+    return segments[low];
+  }
   function attempt(position, order) {
-    const segment = segments.find(s => position <= s.start+s.length+1e-10) ?? segments[segments.length-1];
+    const segment = findSegment(position);
     const t = Math.max(0,Math.min(1,(position-segment.start)/segment.length));
     const point = {x:segment.a.x+(segment.b.x-segment.a.x)*t,y:segment.a.y+(segment.b.y-segment.a.y)*t};
     const cx=Math.floor(point.x/minimum), cy=Math.floor(point.y/minimum);
@@ -51,20 +60,55 @@ export function placeAlongLine({ points, closed = false, size, gap, gapBasis, st
     return true;
   }
   for (let i=0; i<candidates; i++) {
-    const position = closed ? (startOffset+i*spacing)%length : startOffset+i*spacing;
+    const position = closed ? (startOffset+i*spacing)%length : Math.min(length, startOffset+i*spacing);
     if (!attempt(position,i*spacing)) rejected++;
   }
-  // Probe between initial candidates without moving existing stones.
+  // Probe between initial candidates without moving existing stones, then
+  // refine any remaining large arc-length gaps centered outward.
   if (refine) {
     const extent = closed ? length : length-startOffset;
     const increment = spacing/4;
-    const probes = Math.floor(extent/increment);
+    const probes = Math.floor((extent + 1e-12)/increment);
     for (let i=1; i<=probes; i++) {
+      if (i%4 === 0) continue;
       const offset=i*increment;
       if (closed && offset >= length-1e-10) break;
-      if (i%4 === 0) continue;
-      const position=closed ? (startOffset+offset)%length : startOffset+offset;
+      if (!closed && offset > extent + 1e-10) break;
+      const position=closed ? (startOffset+offset)%length : Math.min(length, startOffset+offset);
       attempt(position,offset);
+    }
+    placed.sort((a,b)=>a.order-b.order);
+    const intervals = [];
+    for (let i=0; i+1<placed.length; i++) intervals.push([placed[i].order, placed[i+1].order]);
+    if (closed && placed.length > 0) intervals.push([placed[placed.length-1].order, placed[0].order + length]);
+    else if (!closed && placed.length > 0) {
+      if (placed[0].order > minimum) intervals.push([0, placed[0].order]);
+      if (extent - placed[placed.length-1].order > minimum) intervals.push([placed[placed.length-1].order, extent]);
+    }
+    const maxSubdivisions = 256;
+    const minProbeStep = Math.min(0.025, minimum / 64);
+    for (let idx = 0; idx < intervals.length; idx++) {
+      const [lo, hi] = intervals[idx];
+      const span = hi - lo;
+      if (span <= minimum * 1.5) continue;
+      const steps = Math.min(maxSubdivisions, Math.max(16, Math.ceil(span / minProbeStep)));
+      const mid = Math.floor(steps / 2);
+      for (let d = 0; d <= mid; d++) {
+        const idxs = d === 0 ? [mid] : [mid - d, mid + d];
+        let placedOffset = null;
+        for (const k of idxs) {
+          if (k <= 0 || k >= steps) continue;
+          const rawOffset = lo + (span * k) / steps;
+          const offset = closed ? rawOffset % length : rawOffset;
+          const position = closed ? (startOffset + offset) % length : Math.min(length, startOffset + offset);
+          if (attempt(position, offset)) { placedOffset = rawOffset; break; }
+        }
+        if (placedOffset !== null) {
+          if (placedOffset - lo > minimum * 1.5) intervals.push([lo, placedOffset]);
+          if (hi - placedOffset > minimum * 1.5) intervals.push([placedOffset, hi]);
+          break;
+        }
+      }
     }
   }
   placed.sort((a,b)=>a.order-b.order);

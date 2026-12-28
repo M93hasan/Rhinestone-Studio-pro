@@ -42,3 +42,29 @@ test('spatial search matches independent all-pairs check for mixed sizes', () =>
   assert.equal(report.stone.violations,expected.stone);
   assert.equal(report.hole.violations,expected.hole);
 });
+
+test('enforces exact 0.4 mm threshold for mixed physical stone and cut hole diameters', () => {
+  // SS20 (4.8/5.0) + SS6 (2.0/2.2): stone sum/2 = 3.4, hole sum/2 = 3.6.
+  const exactStone = [
+    { x: 0, y: 0, stoneDiameter: 4.8, holeDiameter: 5.0 },
+    { x: 3.8, y: 0, stoneDiameter: 2.0, holeDiameter: 2.2 },
+  ];
+  const r1 = checkClearances(exactStone, { stoneGap: 0.4, holeGap: 0.4 });
+  assert.equal(r1.stone.violations, 0);
+  assert.equal(r1.hole.violations, 1);
+
+  const exactHole = [
+    { x: 0, y: 0, stoneDiameter: 4.8, holeDiameter: 5.0 },
+    { x: 4.0, y: 0, stoneDiameter: 2.0, holeDiameter: 2.2 },
+  ];
+  const r2 = checkClearances(exactHole, { stoneGap: 0.4, holeGap: 0.4 });
+  assert.equal(r2.stone.violations, 0);
+  assert.equal(r2.hole.violations, 0);
+
+  const underStone = [
+    { x: 0, y: 0, stoneDiameter: 4.8, holeDiameter: 5.0 },
+    { x: 3.7999, y: 0, stoneDiameter: 2.0, holeDiameter: 2.2 },
+  ];
+  assert.equal(checkClearances(underStone, { stoneGap: 0.4, holeGap: 0.4 }).stone.violations, 1);
+  assert.throws(() => checkClearances(exactHole, { stoneGap: Infinity }));
+});

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { placeStones } from './placement.mjs';
+import { checkClearances } from './clearance.mjs';
 
 const rectangle = (x1, y1, x2, y2) => [{x:x1,y:y1},{x:x2,y:y1},{x:x2,y:y2},{x:x1,y:y2}];
 const config = {outer: rectangle(0,0,20,20), holes:[rectangle(8,8,12,12)], sizes:[{id:'large',stoneDiameter:4,holeDiameter:4.2},{id:'small',stoneDiameter:2,holeDiameter:2.2}], gap:0.4, edgeGap:0.3, gapBasis:'hole', step:0.5, seed:42};
@@ -63,4 +64,85 @@ test('accepts explicitly closed polygon rings without changing the inputs', () =
   const holes = config.holes.map(r => [...r, {...r[0]}]);
   assert.deepEqual(placeStones({...config, outer, holes}), placeStones(config));
   assert.equal(outer.length, 5);
+});
+
+test('fills gaps with small stones across mixed catalog sizes while keeping exact diameters and 0.4 mm gap', () => {
+  const catalog = [
+    { id: 'ss6', stoneDiameter: 2.0, holeDiameter: 2.2 },
+    { id: 'ss10', stoneDiameter: 2.8, holeDiameter: 3.0 },
+    { id: 'ss16', stoneDiameter: 4.0, holeDiameter: 4.2 },
+    { id: 'ss20', stoneDiameter: 4.8, holeDiameter: 5.0 },
+  ];
+  const lookup = new Map(catalog.map(s => [s.id, s]));
+  const outer = rectangle(0, 0, 36, 36);
+  const holes = [rectangle(14, 14, 22, 22)];
+  for (const gapBasis of ['stone', 'hole']) {
+    const base = placeStones({ outer, holes, sizes: catalog, gap: 0.4, edgeGap: 0.8, gapBasis, step: 1.5, seed: 42, refine: false });
+    const refined = placeStones({ outer, holes, sizes: catalog, gap: 0.4, edgeGap: 0.8, gapBasis, step: 1.5, seed: 42, refine: true });
+    assert.ok(refined.length > base.length);
+    assert.deepEqual(refined.slice(0, base.length), base);
+    assert.ok(refined.some(s => s.id === 'ss20') && refined.some(s => s.id === 'ss6'));
+
+    const report = checkClearances(refined, { stoneGap: 0.4, holeGap: 0.4 });
+    assert.equal(report[gapBasis].violations, 0);
+
+    for (const s of refined) {
+      const spec = lookup.get(s.id);
+      assert.equal(s.stoneDiameter, spec.stoneDiameter);
+      assert.equal(s.holeDiameter, spec.holeDiameter);
+      const r = (gapBasis === 'stone' ? s.stoneDiameter : s.holeDiameter) / 2 + 0.8;
+      assert.ok(s.x >= r - 1e-8 && s.x <= 36 - r + 1e-8 && s.y >= r - 1e-8 && s.y <= 36 - r + 1e-8);
+      const dx = Math.max(14 - s.x, 0, s.x - 22);
+      const dy = Math.max(14 - s.y, 0, s.y - 22);
+      assert.ok(Math.hypot(dx, dy) >= r - 1e-8);
+    }
+
+    // Verify no missed SS6 pocket remains on a fine 0.25 mm probe grid.
+    const ss6Diam = gapBasis === 'stone' ? 2.0 : 2.2;
+    const ss6Req = ss6Diam / 2 + 0.8;
+    for (let y = ss6Req; y <= 36 - ss6Req; y += 0.25) {
+      for (let x = ss6Req; x <= 36 - ss6Req; x += 0.25) {
+        if (x > 14 && x < 22 && y > 14 && y < 22) continue;
+        const hdx = Math.max(14 - x, 0, x - 22), hdy = Math.max(14 - y, 0, y - 22);
+        if (Math.hypot(hdx, hdy) + 1e-9 < ss6Req) continue;
+        const blocked = refined.some(s => {
+          const d = gapBasis === 'stone' ? s.stoneDiameter : s.holeDiameter;
+          return Math.hypot(s.x - x, s.y - y) + 1e-9 < (d + ss6Diam) / 2 + 0.4;
+        });
+        assert.ok(blocked, `Unexpected empty SS6 pocket at (${x}, ${y}) for gapBasis=${gapBasis}`);
+      }
+    }
+  }
+});
+
+test('tucks small stones into sharp star tips and rejects malformed null inputs', () => {
+  const star = [];
+  for (let i = 0; i < 10; i++) {
+    const a = (i * Math.PI) / 5 - Math.PI / 2;
+    const r = i % 2 === 0 ? 43 : 19;
+    star.push({ x: Number((45 + Math.cos(a) * r).toFixed(2)), y: Number((45 + Math.sin(a) * r).toFixed(2)) });
+  }
+  const sizes = [
+    { id: 'ss6', stoneDiameter: 2.0, holeDiameter: 2.2 },
+    { id: 'ss10', stoneDiameter: 2.8, holeDiameter: 3.0 },
+    { id: 'ss20', stoneDiameter: 4.8, holeDiameter: 5.0 },
+  ];
+  const base = placeStones({ outer: star, sizes, gap: 0.4, edgeGap: 0.8, gapBasis: 'stone', step: 1.5, seed: 7, refine: false });
+  const refined = placeStones({ outer: star, sizes, gap: 0.4, edgeGap: 0.8, gapBasis: 'stone', step: 1.5, seed: 7, refine: true });
+  assert.ok(refined.length > base.length);
+  assert.ok(refined.filter(s => s.id === 'ss6').length > base.filter(s => s.id === 'ss6').length);
+  assert.deepEqual(refined.slice(0, base.length), base);
+  assert.equal(checkClearances(refined, { stoneGap: 0.4, holeGap: 0.4 }).stone.violations, 0);
+
+  // Acute narrow tip where coarse grid misses the tip apex completely.
+  const wedge = [{ x: 10, y: 0 }, { x: 16, y: 24 }, { x: 4, y: 24 }];
+  const wedgeBase = placeStones({ outer: wedge, sizes: [sizes[0]], gap: 0.4, edgeGap: 0.4, gapBasis: 'stone', step: 2.5, seed: 1, refine: false });
+  const wedgeRefined = placeStones({ outer: wedge, sizes: [sizes[0]], gap: 0.4, edgeGap: 0.4, gapBasis: 'stone', step: 2.5, seed: 1, refine: true });
+  assert.ok(wedgeRefined.length > wedgeBase.length);
+  assert.ok(wedgeRefined.some(s => s.y < 7));
+  assert.equal(checkClearances(wedgeRefined, { stoneGap: 0.4, holeGap: 0.4 }).stone.violations, 0);
+
+  assert.throws(() => placeStones({ ...config, outer: [null, { x: 10, y: 0 }, { x: 0, y: 10 }] }), /Invalid coordinates/);
+  assert.throws(() => placeStones({ ...config, sizes: [null] }), /Invalid sizes/);
+  assert.throws(() => placeStones({ ...config, refine: 'yes' }), /Invalid settings/);
 });
