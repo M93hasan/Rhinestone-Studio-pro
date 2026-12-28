@@ -2,9 +2,17 @@ import parseString from 'dxf/lib/parseString';
 import { describe, expect, it } from 'vitest';
 import { buildCutDxfExport, shapeToDxfReference } from './dxfExport';
 import { prepareCutDxfExport } from '../../worker/cutExport';
+import { SHAPE_PRESETS } from '../data/presets';
 import type { PlacedStone, ShapePreset } from '../types/studio';
 
 describe('DXF kesim çıktısı (R2000 mm)', () => {
+  it('hazır açık ve kapalı şekillerde sunucu ve yerel referans çıktıları eşleşir', () => {
+    const stones: PlacedStone[] = [{ id: 'ss10-1', x: 10, y: 10, sizeId: 'ss10', ssCode: 'SS10', stoneDiameter: 2.8, holeDiameter: 3, colorHex: '#0f766e' }];
+    for (const shape of SHAPE_PRESETS) {
+      const local = buildCutDxfExport(stones, shape.name, { includeReference: true, shape }).dxfText;
+      expect(prepareCutDxfExport(stones, 0.4, shape.heightMm, shapeToDxfReference(shape))).toBe(local);
+    }
+  });
   it('delik çapına göre $INSUNITS=4 milimetre CIRCLE ve dosya adı üretir', () => {
     const stones: PlacedStone[] = [
       {
