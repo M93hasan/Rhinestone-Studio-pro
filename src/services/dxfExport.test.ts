@@ -1,6 +1,7 @@
 import parseString from 'dxf/lib/parseString';
 import { describe, expect, it } from 'vitest';
-import { buildCutDxfExport } from './dxfExport';
+import { buildCutDxfExport, shapeToDxfReference } from './dxfExport';
+import { prepareCutDxfExport } from '../../worker/cutExport';
 import type { PlacedStone, ShapePreset } from '../types/studio';
 
 describe('DXF kesim çıktısı (R2000 mm)', () => {
@@ -95,6 +96,7 @@ describe('DXF kesim çıktısı (R2000 mm)', () => {
       },
     ];
     const exported = buildCutDxfExport(stones, shape.name, { includeReference: true, shape });
+    expect(prepareCutDxfExport(stones, 0.4, shape.heightMm, shapeToDxfReference(shape))).toBe(exported.dxfText);
     const parsed = parseString(exported.dxfText) as {
       entities: Array<{ type: string; layer: string; closed?: boolean }>;
     };
@@ -105,3 +107,4 @@ describe('DXF kesim çıktısı (R2000 mm)', () => {
     expect(parsed.entities.some((e) => e.type === 'TEXT' && e.layer === 'LABELS')).toBe(true);
   });
 });
+
