@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { StoneSizeSpec } from '../types/studio';
 
-type Props = { catalog: StoneSizeSpec[]; onSave: (stone: StoneSizeSpec) => void };
+type Props = { catalog: StoneSizeSpec[]; onSave: (stone: StoneSizeSpec) => boolean | void };
 
 export function StoneCatalogEditor({ catalog, onSave }: Props) {
   const [selected, setSelected] = useState('new');
@@ -23,7 +23,8 @@ export function StoneCatalogEditor({ catalog, onSave }: Props) {
     }
     if (selected === 'new' && catalog.length >= 150) { setError('En fazla 150 taş boyu eklenebilir.'); return; }
     const previous = catalog.find((item) => item.id === selected);
-    onSave({ id: previous?.id ?? `custom-${crypto.randomUUID()}`, ssCode: cleanName, label: previous?.label ?? 'Özel', colorHex: color, stoneDiameter: actual, holeDiameter: cut });
+    const applied = onSave({ id: previous?.id ?? `custom-${crypto.randomUUID()}`, ssCode: cleanName, label: previous?.label ?? 'Özel', colorHex: color, stoneDiameter: actual, holeDiameter: cut });
+    if (applied === false) return;
     if (!previous) select('new'); else setError('');
   }
 

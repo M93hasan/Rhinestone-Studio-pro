@@ -6,7 +6,7 @@ import type { PlacementResult, PlacementSettings, ShapePreset, StoneSizeSpec } f
 
 export const MAX_PROJECT_BYTES = 10 * 1024 * 1024;
 export type DxfSource = { text: string; fileName: string; scale: number; selectedLayers: string[] };
-export type Project = { shape: ShapePreset; settings: PlacementSettings; catalog: StoneSizeSpec[]; result: PlacementResult; rawDxfSource: DxfSource | null };
+export type Project = { shape: ShapePreset; settings: PlacementSettings; catalog: StoneSizeSpec[]; result: PlacementResult; rawDxfSource: DxfSource | null; manualEdits?: boolean };
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const number = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
 const string = (v: unknown, max = 200): v is string => typeof v === 'string' && v.length <= max;
@@ -24,7 +24,7 @@ export function parseProject(text: string): Project {
   if (new Blob([text]).size > MAX_PROJECT_BYTES) throw new Error('Proje dosyası 10 MB sınırını aşıyor.');
   let data: unknown;
   try { data = JSON.parse(text); } catch { return fail(); }
-  if (!object(data) || data.format !== 'rhinestone-studio-project' || data.version !== 1) return fail();
+  if (!object(data) || data.format !== 'rhinestone-studio-project' || data.version !== 1 || (data.manualEdits !== undefined && typeof data.manualEdits !== 'boolean')) return fail();
   const s = data.shape, p = data.settings, c = data.catalog, r = data.result, d = data.rawDxfSource;
   if (!object(s) || !object(p) || !Array.isArray(c) || !object(r) || c.length < 1 || c.length > 150 || !c.every(validStoneSize) || new Set(c.map(x => x.id)).size !== c.length) return fail();
   const catalog = c as StoneSizeSpec[];
@@ -57,5 +57,5 @@ export function parseProject(text: string): Project {
     clearance: checkClearances(stones, { stoneGap: settings.gap, holeGap: settings.gap, maxExamples: 0 }),
     boundary: settings.layoutMode === 'line' || settings.layoutMode === 'double-line' || settings.layoutMode === 'multi-line' ? undefined : checkBoundaries(shape, stones, settings.edgeGap),
     warningMessage: settings.gapBasis === 'stone' ? 'Mesafe kontrolü taş çapına göredir; lazer delik çapları için çakışma güvencesi vermez.' : 'Mesafe kontrolü delik çapına göredir; gerçek taş çapları için çakışma güvencesi vermez.' };
-  return { shape, settings, catalog, result, rawDxfSource: (d ?? null) as DxfSource | null };
+  return { shape, settings, catalog, result, rawDxfSource: (d ?? null) as DxfSource | null, manualEdits: data.manualEdits !== false };
 }

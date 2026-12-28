@@ -36,6 +36,11 @@ describe('Bilgisayara proje kaydetme', () => {
       expect(parseProject(serializeProject({...project,settings:next})).settings).toMatchObject({...next,shapeId:'custom-svg'});
     }
   });
+  it('elle düzenleme bilgisini saklar ve eski proje dosyalarını korumalı açar', () => {
+    expect(parseProject(serializeProject({...project,manualEdits:true})).manualEdits).toBe(true);
+    expect(parseProject(serializeProject({...project,manualEdits:false})).manualEdits).toBe(false);
+    expect(parseProject(serializeProject(project)).manualEdits).toBe(true);
+  });
   it('bozuk veriyi ve geçersiz taş konumlarını reddeder', () => {
     expect(() => parseProject('{')).toThrow();
     const value = JSON.parse(serializeProject(project));

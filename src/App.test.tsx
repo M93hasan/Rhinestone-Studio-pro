@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { SHAPE_PRESETS, STONE_SIZE_CATALOG } from './data/presets';
 import { calculatePlacement } from './services/realPlacement';
+import { editPlacement } from './services/manualPlacement';
 import { serializeProject } from './services/projectFile';
 import type { PlacementSettings } from './types/studio';
 
@@ -24,6 +25,29 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     await waitFor(() => expect(screen.getByRole('img', { name: new RegExp(`Klasik Kalp şekli içinde ${result.totalStones} adet taş önizlemesi`, 'i') })).toBeInTheDocument());
     confirm.mockRestore();
   }, 15000);
+  it('elle düzenlenmiş projeyi açar ve yeniden hesaplamadan önce korur', async () => {
+    const user=userEvent.setup();
+    const settings: PlacementSettings = {shapeId:'heart',selectedSizeIds:['ss10'],lineSizeId:'ss10',layoutMode:'natural-mixed',gap:.4,edgeGap:.8,gapBasis:'hole',step:1.5,seed:1,density:50};
+    const shape=SHAPE_PRESETS.find(item=>item.id==='heart')!;
+    const initial=calculatePlacement(shape,STONE_SIZE_CATALOG.filter(item=>item.id==='ss10'),settings);
+    const edited=editPlacement(initial,shape,settings,{type:'remove',id:initial.stones[0].id});
+    const text=serializeProject({shape,settings,catalog:STONE_SIZE_CATALOG,result:edited,rawDxfSource:null,manualEdits:true});
+    const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(true).mockReturnValueOnce(false).mockReturnValueOnce(true);
+    vi.stubGlobal('PointerEvent', MouseEvent);
+    try {
+      const view=render(<App />);
+      await user.upload(screen.getByLabelText('Proje dosyası seç'),new File([text],'proje.rhinestone',{type:'application/json'}));
+      await waitFor(()=>expect(screen.getByRole('img',{name:new RegExp(`Klasik Kalp şekli içinde ${edited.totalStones} adet`,'i')})).toBeInTheDocument());
+      await user.click(screen.getByRole('button',{name:'Taş sil'}));
+      const stone=view.container.querySelector('[data-stone-id]'); expect(stone).not.toBeNull();
+      fireEvent.pointerDown(stone!,{button:0});
+      const event=new Event('beforeunload',{cancelable:true}); window.dispatchEvent(event); expect(event.defaultPrevented).toBe(true);
+      const grid=screen.getByRole('button',{name:/^Düzenli Izgara/i});
+      await user.click(grid); expect(confirm).toHaveBeenCalledTimes(2); expect(grid).toHaveAttribute('aria-pressed','false');
+      await user.click(grid); expect(confirm).toHaveBeenCalledTimes(3); expect(grid).toHaveAttribute('aria-pressed','true');
+    } finally { confirm.mockRestore(); vi.unstubAllGlobals(); }
+  }, 20000);
+
   it('düzenlenen taş ve delik ölçülerini yenileme sonrası korur', async () => {
     const user = userEvent.setup();
     const view = render(<App />);

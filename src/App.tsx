@@ -74,6 +74,8 @@ export function App() {
   const [pan, setPan] = useState<Point2D>({ x: 0, y: 0 });
   const [result, setResult] = useState<PlacementResult | null>(null);
   const [manualHistory, setManualHistory] = useState<PlacementResult[]>([]);
+  const [manualBase, setManualBase] = useState(false);
+  const [unsavedManual, setUnsavedManual] = useState(false);
   const [status, setStatus] = useState<WorkerStatus>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState<string>('');
@@ -215,6 +217,17 @@ export function App() {
     [stoneCatalog, settings.selectedSizeIds],
   );
   const requestKey = JSON.stringify([activeShape, selectedSizes, settings, runCounter]);
+  const hasManualEdits = manualBase || manualHistory.length > 0;
+  const confirmRecalculation = useCallback(() => !hasManualEdits || window.confirm(
+    'Bu işlem yerleşimi yeniden hesaplayacak ve elle yaptığınız taş düzenlemelerini kaldıracak. Önce projeyi bilgisayarınıza kaydedebilirsiniz. Devam edilsin mi?',
+  ), [hasManualEdits]);
+
+  useEffect(() => {
+    if (!unsavedManual) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [unsavedManual]);
 
   useEffect(() => {
     let cancelled = false;
@@ -228,6 +241,8 @@ export function App() {
       return;
     }
     restoredProject.current = null;
+    setManualBase(false);
+    setUnsavedManual(false);
     setStatus('running');
     setErrorMessage(null);
 
@@ -254,7 +269,7 @@ export function App() {
   const handleSaveProject = useCallback(() => {
     if (!result || status !== 'ready' || completedKey.current !== requestKey) return;
     try {
-      const text = serializeProject({ shape: activeShape, settings, catalog: stoneCatalog, result, rawDxfSource: activeShape.id === 'custom-svg' ? rawDxfSource : null });
+      const text = serializeProject({ shape: activeShape, settings, catalog: stoneCatalog, result, rawDxfSource: activeShape.id === 'custom-svg' ? rawDxfSource : null, manualEdits: hasManualEdits });
       const url = URL.createObjectURL(new Blob([text], { type: 'application/json;charset=utf-8' }));
       const link = document.createElement('a');
       link.href = url;
@@ -262,9 +277,10 @@ export function App() {
       document.body.appendChild(link); link.click(); link.remove();
       const revoke = URL.revokeObjectURL.bind(URL);
       window.setTimeout(() => revoke(url), 1000);
+      setUnsavedManual(false);
       setAnnouncement('Proje bilgisayarınıza indirildi.');
     } catch (err) { setErrorMessage(err instanceof Error ? err.message : 'Proje kaydedilemedi.'); }
-  }, [activeShape, settings, stoneCatalog, result, rawDxfSource, status, requestKey]);
+  }, [activeShape, settings, stoneCatalog, result, rawDxfSource, status, requestKey, hasManualEdits]);
 
   const handleOpenProject = useCallback(async (file: File) => {
     try {
@@ -276,6 +292,7 @@ export function App() {
       if (!window.confirm('Açılan proje mevcut çalışmanın yerini alacak. Devam edilsin mi?')) return;
       const sizes = project.catalog.filter(s => project.settings.selectedSizeIds.includes(s.id));
       restoredProject.current = { key: JSON.stringify([project.shape, sizes, project.settings, runCounter]), result: project.result };
+      setManualBase(project.manualEdits ?? true); setUnsavedManual(false);
       setStoneCatalog(project.catalog); setCustomShape(project.shape); setRawDxfSource(project.rawDxfSource); setSettings(project.settings);
       setZoom(1); setPan({ x: 0, y: 0 }); setSvgImportError(null);
       setAnnouncement('Proje açıldı.');
@@ -284,6 +301,7 @@ export function App() {
 
   const handleSelectShape = useCallback(
     (shapeId: string) => {
+      if (shapeId === settings.shapeId || !confirmRecalculation()) return;
       const found = allShapes.find((s) => s.id === shapeId);
       setSettings((prev) => ({
         ...prev,
@@ -297,7 +315,7 @@ export function App() {
       setPan({ x: 0, y: 0 });
       if (found) setAnnouncement(`Şekil seçildi: ${found.name}`);
     },
-    [allShapes],
+    [allShapes, settings.shapeId, confirmRecalculation],
   );
 
   const handleUploadSvgFile = useCallback(async (file: File) => {
@@ -313,6 +331,7 @@ export function App() {
             });
       const isDxf = isDxfContent(text, file.name);
       const imported = isDxf ? importDxfShape(text, file.name, { scale: 1 }) : importSvgShape(text, file.name);
+      if (!confirmRecalculation()) return;
       setSvgImportError(null);
       setCustomShape(imported);
       setRawDxfSource(
@@ -339,7 +358,7 @@ export function App() {
     } catch (err) {
       setSvgImportError(err instanceof Error ? err.message : 'Dosya okunamadı.');
     }
-  }, []);
+  }, [confirmRecalculation]);
 
   const handleChangeDxfUnitScale = useCallback(
     (scaleMm: number) => {
@@ -349,6 +368,7 @@ export function App() {
           scale: scaleMm,
           layers: rawDxfSource.selectedLayers.length > 0 ? rawDxfSource.selectedLayers : undefined,
         });
+        if (!confirmRecalculation()) return;
         setRawDxfSource((prev) => (prev ? { ...prev, scale: scaleMm } : prev));
         setCustomShape(imported);
         setSvgImportError(null);
@@ -357,7 +377,7 @@ export function App() {
         setSvgImportError(err instanceof Error ? err.message : 'DXF ölçeği uygulanamadı.');
       }
     },
-    [rawDxfSource],
+    [rawDxfSource, confirmRecalculation],
   );
 
   const handleToggleDxfLayer = useCallback(
@@ -373,6 +393,7 @@ export function App() {
           scale: rawDxfSource.scale,
           layers: next,
         });
+        if (!confirmRecalculation()) return;
         setRawDxfSource((prev) => (prev ? { ...prev, selectedLayers: next } : prev));
         setCustomShape(imported);
         setSettings((prev) => ({
@@ -387,14 +408,16 @@ export function App() {
         setSvgImportError(err instanceof Error ? err.message : 'DXF katman filtresi uygulanamadı.');
       }
     },
-    [rawDxfSource, customShape?.layers],
+    [rawDxfSource, customShape?.layers, confirmRecalculation],
   );
 
   const handleChangeCustomShapeWidth = useCallback((widthMm: number) => {
+    if (!customShape || !Number.isFinite(widthMm) || widthMm <= 0 || widthMm === customShape.widthMm || !confirmRecalculation()) return;
     setCustomShape((prev) => (prev ? scaleShapePreset(prev, widthMm) : prev));
-  }, []);
+  }, [customShape, confirmRecalculation]);
 
   const handleToggleSize = useCallback((sizeId: string) => {
+    if (!confirmRecalculation()) return;
     setSettings((prev) => {
       const exists = prev.selectedSizeIds.includes(sizeId);
       const nextIds = exists
@@ -402,19 +425,22 @@ export function App() {
         : [...prev.selectedSizeIds, sizeId];
       return { ...prev, selectedSizeIds: nextIds };
     });
-  }, []);
+  }, [confirmRecalculation]);
 
   const handleSaveStone = useCallback((stone: StoneSizeSpec) => {
+    if (!confirmRecalculation()) return false;
     const exists = stoneCatalog.some((item) => item.id === stone.id);
     const next = exists ? stoneCatalog.map((item) => item.id === stone.id ? stone : item) : [...stoneCatalog, stone];
     setStoneCatalog(next);
     if (!exists) setSettings((prev) => ({ ...prev, selectedSizeIds: [...prev.selectedSizeIds, stone.id] }));
     const saved = saveStoneCatalog(next);
     setAnnouncement(saved ? `${stone.ssCode} taş ölçüleri güncellendi.` : 'Taş ölçüleri tarayıcıya kaydedilemedi; sayfa yenilenince kaybolabilir.');
-  }, [stoneCatalog]);
+    return true;
+  }, [stoneCatalog, confirmRecalculation]);
 
   const handleSelectLayoutMode = useCallback(
     (layoutMode: LayoutModeId) => {
+      if (layoutMode === settings.layoutMode || !confirmRecalculation()) return;
       const supportsOpenShape = layoutMode === 'line' || layoutMode === 'double-line' || layoutMode === 'multi-line';
       setSettings((prev) => ({
         ...prev,
@@ -422,26 +448,29 @@ export function App() {
         shapeId: !supportsOpenShape && activeShape.isOpen ? 'heart' : prev.shapeId,
       }));
     },
-    [activeShape.isOpen],
+    [activeShape.isOpen, settings.layoutMode, confirmRecalculation],
   );
 
   const handleUpdateSettings = useCallback((patch: Partial<PlacementSettings>) => {
+    if (!confirmRecalculation()) return;
     setSettings((prev) => ({ ...prev, ...patch }));
-  }, []);
+  }, [confirmRecalculation]);
 
   const handleManualEdit = useCallback((action: ManualAction) => {
     if (!result || status !== 'ready' || completedKey.current !== requestKey) return;
     try {
       const next = editPlacement(result, activeShape, settings, action);
+      if (manualHistory.length >= 20) setManualBase(true);
       setManualHistory(prev => [...prev.slice(-19), result]);
+      setUnsavedManual(true);
       setResult(next); setErrorMessage(null); setAnnouncement('Taş düzenlendi. Projeyi kaydetmeyi unutmayın.');
     } catch (err) { setErrorMessage(err instanceof Error ? err.message : 'Taş düzenlenemedi.'); }
-  }, [result, status, requestKey, activeShape, settings]);
+  }, [result, status, requestKey, activeShape, settings, manualHistory.length]);
 
   const handleUndoManualEdit = useCallback(() => {
     const previous = manualHistory[manualHistory.length - 1];
     if (!previous || status !== 'ready' || completedKey.current !== requestKey) return;
-    setResult(previous); setManualHistory(history => history.slice(0,-1)); setErrorMessage(null); setAnnouncement('Son taş düzenlemesi geri alındı.');
+    setResult(previous); setManualHistory(history => history.slice(0,-1)); setUnsavedManual(true); setErrorMessage(null); setAnnouncement('Son taş düzenlemesi geri alındı.');
   }, [manualHistory, status, requestKey]);
 
   const handleChangeDisplayMode = useCallback((mode: PreviewDisplayMode) => {
@@ -469,14 +498,16 @@ export function App() {
   }, []);
 
   const handleRerun = useCallback(() => {
+    if (!confirmRecalculation()) return;
     setRunCounter((c) => c + 1);
     setAnnouncement('Yerleşim yeniden hesaplandı.');
-  }, []);
+  }, [confirmRecalculation]);
 
   const handleRerunWithNewSeed = useCallback(() => {
+    if (!confirmRecalculation()) return;
     setSettings((prev) => ({ ...prev, seed: prev.seed + 1 }));
     setAnnouncement('Yeni yerleşim varyasyonu üretildi.');
-  }, []);
+  }, [confirmRecalculation]);
 
   const isLineMode = settings.layoutMode === 'line' || settings.layoutMode === 'double-line' || settings.layoutMode === 'multi-line';
   const exportReason = status !== 'ready' || !result || completedKey.current !== requestKey

@@ -22,7 +22,7 @@ interface LeftSidebarProps {
   dxfSelectedLayers?: string[];
   onToggleDxfLayer?: (layer: string) => void;
   stoneCatalog: StoneSizeSpec[];
-  onSaveStone: (stone: StoneSizeSpec) => void;
+  onSaveStone: (stone: StoneSizeSpec) => boolean | void;
   selectedSizeIds: string[];
   onToggleSize: (sizeId: string) => void;
   layoutModes: LayoutModeOption[];
