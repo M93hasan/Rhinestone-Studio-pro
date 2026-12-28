@@ -189,6 +189,12 @@ export const STONE_SIZE_CATALOG: StoneSizeSpec[] = [
 ];
 
 export const LAYOUT_MODES: LayoutModeOption[] = [
+  { id:'wave-rows', name:'Dalga Dizimi', description:'Taşları ayarlanabilir dalgalı sıralar boyunca dizer.', available:true, badgeText:'Dalga' },
+  { id:'zigzag-rows', name:'Zikzak Dizimi', description:'Kırık zikzak çizgiler boyunca sıralar oluşturur.', available:true, badgeText:'Zikzak' },
+  { id:'mosaic', name:'Mozaik Dizimi', description:'Seçili taşları boy ve renkleriyle dönüşümlü dizer.', available:true, badgeText:'Mozaik' },
+  { id:'multi-line', name:'Çok Sıralı Çizgi Takibi', description:'Çizginin seçilen taraflarına birden fazla paralel sıra dizer.', available:true, badgeText:'Çok sıra' },
+  { id:'stepped-rings', name:'Kademeli Halka', description:'Merkezden dışa doğru taş boylarını değiştirir.', available:true, badgeText:'Halka' },
+  { id:'regional', name:'Bölgesel Dizim', description:'Şekli ikiye ayırıp her bölgede farklı dizim kullanır.', available:true, badgeText:'Bölgeler' },
   {
     id: 'natural-mixed',
     name: 'Doğal Karışık — Sık',

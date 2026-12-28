@@ -242,6 +242,21 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     }
   });
 
+  it('yeni desenlerin ayarlarını ve elle düzenleme araçlarını gösterir', async () => {
+    const user=userEvent.setup(); render(<App />);
+    await user.click(screen.getByRole('button',{name:/^Dalga Dizimi/i}));
+    expect(screen.getByLabelText('Dalga yüksekliği (mm)')).toBeInTheDocument();
+    await user.click(screen.getByRole('button',{name:/^Bölgesel Dizim/i}));
+    await user.selectOptions(screen.getByLabelText('İlk bölge'),'honeycomb');
+    expect(screen.getByLabelText('İlk bölge')).toHaveValue('honeycomb');
+    expect(screen.getByLabelText('İkinci bölge')).toBeInTheDocument();
+    await user.click(screen.getByRole('button',{name:/^Çok Sıralı Çizgi Takibi/i}));
+    expect(screen.getByLabelText('Her taraftaki sıra sayısı')).toHaveValue(2);
+    await user.click(screen.getByRole('button',{name:'Tuvale taş ekle'}));
+    expect(screen.getByLabelText('Eklenecek taş')).toBeInTheDocument();
+    expect(screen.getByText(/Eklemek için konuma tıkla/i)).toBeInTheDocument();
+  }, 15000);
+
   it('yeni yerleşim türlerine geçildiğinde yalnızca o türe ait ayarları gösterir ve önizlemeyi günceller', async () => {
     const user = userEvent.setup();
     render(<App />);
@@ -293,7 +308,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     await user.click(screen.getByRole('button', { name: /^Çift Çizgi Takibi/i }));
     expect(screen.getByLabelText('Çizgiden uzaklık (mm)')).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /İki taraf/i })).toBeInTheDocument();
-  });
+  }, 15000);
 });
 
 

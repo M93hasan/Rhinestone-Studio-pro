@@ -31,6 +31,21 @@ export function LayoutPatternIcon({
   mode: LayoutModeId;
   className?: string;
 }) {
+  if (['wave-rows','zigzag-rows','mosaic','multi-line','stepped-rings','regional'].includes(mode)) {
+    const points: Record<string, number[][]> = {
+      'wave-rows': [[6,14],[12,10],[18,14],[24,18],[30,14],[6,26],[12,22],[18,26],[24,30],[30,26]],
+      'zigzag-rows': [[6,17],[12,10],[18,17],[24,10],[30,17],[6,29],[12,22],[18,29],[24,22],[30,29]],
+      'mosaic': [[8,8],[18,8],[28,8],[8,18],[18,18],[28,18],[8,28],[18,28],[28,28]],
+      'multi-line': [[7,11],[16,8],[25,11],[33,17],[7,20],[16,17],[25,20],[33,26],[7,29],[16,26],[25,29]],
+      'stepped-rings': [[20,20],[20,9],[31,20],[20,31],[9,20],[12,12],[28,12],[28,28],[12,28]],
+      'regional': [[7,8],[15,8],[7,17],[15,17],[7,26],[15,26],[24,9],[31,13],[25,19],[31,25],[23,29]],
+    };
+    return <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" className={className}>
+      <rect x="2" y="2" width="36" height="36" rx="8" stroke="currentColor" strokeOpacity=".22" />
+      {mode === 'regional' && <path d="M20 5 V35" stroke="currentColor" strokeOpacity=".4" strokeDasharray="2 2" />}
+      {points[mode].map(([x,y],i)=><circle key={i} cx={x} cy={y} r={mode==='mosaic' && i%2===0 ? 3.3 : mode==='stepped-rings' && i===0 ? 4 : 2.1} fill="currentColor" fillOpacity={i%2===0?.9:.55} />)}
+    </svg>;
+  }
   if (mode === 'line') {
     return (
       <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" className={className}>

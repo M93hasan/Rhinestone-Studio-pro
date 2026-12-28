@@ -1,4 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
+import type { ManualAction } from '../services/manualPlacement';
+import type { StoneSizeSpec } from '../types/studio';
 import { AlertCircle, Eye, Move } from 'lucide-react';
 import type {
   PlacedStone,
@@ -10,6 +12,10 @@ import type {
 } from '../types/studio';
 
 interface PreviewCanvasProps {
+  onManualEdit: (action: ManualAction) => void;
+  onUndoManualEdit: () => void;
+  undoEnabled: boolean;
+  selectedSizes: StoneSizeSpec[];
   shape: ShapePreset;
   layoutModeName?: string;
   result: PlacementResult | null;
@@ -27,6 +33,10 @@ function ringToPath(ring: Point2D[], open = false): string {
 }
 
 export function PreviewCanvas({
+  onManualEdit,
+  onUndoManualEdit,
+  undoEnabled,
+  selectedSizes,
   shape,
   layoutModeName,
   result,
@@ -41,6 +51,9 @@ export function PreviewCanvas({
   const dragStartRef = useRef<{ clientX: number; clientY: number; panX: number; panY: number } | null>(
     null,
   );
+  const [editMode, setEditMode] = useState<'pan'|'add'|'move'|'remove'>('pan');
+  const [selectedStoneId, setSelectedStoneId] = useState<string | null>(null);
+  const [manualSize, setManualSize] = useState('');
   const [hoveredStone, setHoveredStone] = useState<PlacedStone | null>(null);
 
   const bounds = useMemo(() => {
@@ -79,6 +92,19 @@ export function PreviewCanvas({
 
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     if (e.button !== 0) return;
+    if (editMode !== 'pan') {
+      const target = e.target instanceof Element ? e.target.closest('[data-stone-id]') : null;
+      const id = target?.getAttribute('data-stone-id');
+      if (editMode === 'remove') { if (id) onManualEdit({type:'remove',id}); return; }
+      if (editMode === 'move' && id) { setSelectedStoneId(id); return; }
+      const matrix = e.currentTarget.getScreenCTM();
+      if (!matrix) return;
+      const p = e.currentTarget.createSVGPoint(); p.x=e.clientX; p.y=e.clientY;
+      const point = p.matrixTransform(matrix.inverse());
+      if (editMode === 'add') { const size = selectedSizes.find(s=>s.id===manualSize) ?? selectedSizes[0]; if(size) onManualEdit({type:'add',point:{x:point.x,y:point.y},size}); }
+      if (editMode === 'move' && selectedStoneId) { onManualEdit({type:'move',id:selectedStoneId,point:{x:point.x,y:point.y}}); setSelectedStoneId(null); }
+      return;
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
     dragStartRef.current = {
       clientX: e.clientX,
@@ -152,6 +178,13 @@ export function PreviewCanvas({
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2" aria-label="Elle taş düzenleme">
+        <span className="text-xs font-semibold">Elle düzenle:</span>
+        {([['pan','Tuvali taşı'],['add','Tuvale taş ekle'],['move','Taş taşı'],['remove','Taş sil']] as const).map(([id,label]) => <button key={id} type="button" aria-pressed={editMode===id} disabled={id !== 'pan' && (status !== 'ready' || !result)} onClick={()=>{setEditMode(id);setSelectedStoneId(null)}} className="rounded border px-2 py-1 text-xs aria-pressed:bg-slate-200">{label}</button>)}
+        <button type="button" disabled={!undoEnabled} onClick={onUndoManualEdit} className="rounded border px-2 py-1 text-xs disabled:opacity-50">Geri al</button>
+        {editMode==='add' && <select aria-label="Eklenecek taş" value={selectedSizes.some(s=>s.id===manualSize)?manualSize:(selectedSizes[0]?.id ?? '')} onChange={e=>setManualSize(e.target.value)} className="rounded border px-2 py-1 text-xs">{selectedSizes.map(s=><option key={s.id} value={s.id}>{s.ssCode}</option>)}</select>}
+        {editMode!=='pan' && <span className="text-xs text-[var(--studio-muted)]">{editMode==='add'?'Eklemek için konuma tıkla.':editMode==='remove'?'Silmek için taşa tıkla.':selectedStoneId?'Yeni konuma tıkla.':'Önce taş seç.'} Ayar değişirse yeniden hesaplanır; önce projeyi kaydet.</span>}
+      </div>
       {/* Hata bannerı */}
       {errorMessage && (
         <div
@@ -194,7 +227,7 @@ export function PreviewCanvas({
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
           onWheel={handleWheel}
-          className="block h-full w-full cursor-grab touch-none active:cursor-grabbing"
+          className={`block h-full w-full touch-none ${editMode === 'pan' ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair'}`}
         >
           {/* Şekil dolgu ve dış sınır */}
           <path
@@ -289,6 +322,8 @@ export function PreviewCanvas({
             return (
               <g
                 key={stone.id}
+                data-stone-id={stone.id}
+                opacity={selectedStoneId === stone.id ? 0.45 : 1}
                 onPointerEnter={() => setHoveredStone(stone)}
                 onPointerLeave={() => setHoveredStone((curr) => (curr?.id === stone.id ? null : curr))}
               >

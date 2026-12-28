@@ -30,6 +30,12 @@ describe('Bilgisayara proje kaydetme', () => {
     expect(loaded.result.boundary).toBeUndefined();
   });
 
+  it('eklenen yerleşim türlerini ve bölge ayarlarını proje dosyasında saklar', () => {
+    for (const layoutMode of ['wave-rows','zigzag-rows','mosaic','multi-line','stepped-rings','regional'] as const) {
+      const next = {...settings,layoutMode,regionSplit:40,regionAxis:'horizontal' as const,regionFirst:'honeycomb' as const,regionSecond:'grid' as const,waveAmplitude:3,waveLength:20,multiLineRows:3};
+      expect(parseProject(serializeProject({...project,settings:next})).settings).toMatchObject({...next,shapeId:'custom-svg'});
+    }
+  });
   it('bozuk veriyi ve geçersiz taş konumlarını reddeder', () => {
     expect(() => parseProject('{')).toThrow();
     const value = JSON.parse(serializeProject(project));

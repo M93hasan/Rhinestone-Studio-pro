@@ -6,6 +6,7 @@ import { LicenseDialog } from './components/LicenseDialog';
 import { PreviewCanvas } from './components/PreviewCanvas';
 import { RightInspector } from './components/RightInspector';
 import { LAYOUT_MODES, SHAPE_PRESETS } from './data/presets';
+import { editPlacement, type ManualAction } from './services/manualPlacement';
 import { loadStoneCatalog, saveStoneCatalog } from './services/stoneCatalog';
 import { MAX_PROJECT_BYTES, parseProject, serializeProject } from './services/projectFile';
 import { loadPlacementPreferences, savePlacementPreferences } from './services/placementPreferences';
@@ -72,6 +73,7 @@ export function App() {
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<Point2D>({ x: 0, y: 0 });
   const [result, setResult] = useState<PlacementResult | null>(null);
+  const [manualHistory, setManualHistory] = useState<PlacementResult[]>([]);
   const [status, setStatus] = useState<WorkerStatus>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState<string>('');
@@ -216,6 +218,7 @@ export function App() {
 
   useEffect(() => {
     let cancelled = false;
+    setManualHistory([]);
     if (restoredProject.current?.key === requestKey) {
       completedKey.current = requestKey;
       setResult(restoredProject.current.result);
@@ -286,7 +289,7 @@ export function App() {
         ...prev,
         shapeId,
         layoutMode:
-          found?.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line'
+          found?.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line' && prev.layoutMode !== 'multi-line'
             ? 'line'
             : prev.layoutMode,
       }));
@@ -326,7 +329,7 @@ export function App() {
         ...prev,
         shapeId: imported.id,
         layoutMode:
-          imported.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line'
+          imported.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line' && prev.layoutMode !== 'multi-line'
             ? 'line'
             : prev.layoutMode,
       }));
@@ -375,7 +378,7 @@ export function App() {
         setSettings((prev) => ({
           ...prev,
           layoutMode:
-            imported.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line'
+            imported.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line' && prev.layoutMode !== 'multi-line'
               ? 'line'
               : prev.layoutMode,
         }));
@@ -412,7 +415,7 @@ export function App() {
 
   const handleSelectLayoutMode = useCallback(
     (layoutMode: LayoutModeId) => {
-      const supportsOpenShape = layoutMode === 'line' || layoutMode === 'double-line';
+      const supportsOpenShape = layoutMode === 'line' || layoutMode === 'double-line' || layoutMode === 'multi-line';
       setSettings((prev) => ({
         ...prev,
         layoutMode,
@@ -425,6 +428,21 @@ export function App() {
   const handleUpdateSettings = useCallback((patch: Partial<PlacementSettings>) => {
     setSettings((prev) => ({ ...prev, ...patch }));
   }, []);
+
+  const handleManualEdit = useCallback((action: ManualAction) => {
+    if (!result || status !== 'ready' || completedKey.current !== requestKey) return;
+    try {
+      const next = editPlacement(result, activeShape, settings, action);
+      setManualHistory(prev => [...prev.slice(-19), result]);
+      setResult(next); setErrorMessage(null); setAnnouncement('Taş düzenlendi. Projeyi kaydetmeyi unutmayın.');
+    } catch (err) { setErrorMessage(err instanceof Error ? err.message : 'Taş düzenlenemedi.'); }
+  }, [result, status, requestKey, activeShape, settings]);
+
+  const handleUndoManualEdit = useCallback(() => {
+    const previous = manualHistory[manualHistory.length - 1];
+    if (!previous || status !== 'ready' || completedKey.current !== requestKey) return;
+    setResult(previous); setManualHistory(history => history.slice(0,-1)); setErrorMessage(null); setAnnouncement('Son taş düzenlemesi geri alındı.');
+  }, [manualHistory, status, requestKey]);
 
   const handleChangeDisplayMode = useCallback((mode: PreviewDisplayMode) => {
     setDisplayMode(mode);
@@ -460,7 +478,7 @@ export function App() {
     setAnnouncement('Yeni yerleşim varyasyonu üretildi.');
   }, []);
 
-  const isLineMode = settings.layoutMode === 'line' || settings.layoutMode === 'double-line';
+  const isLineMode = settings.layoutMode === 'line' || settings.layoutMode === 'double-line' || settings.layoutMode === 'multi-line';
   const exportReason = status !== 'ready' || !result || completedKey.current !== requestKey
     ? 'Güncel yerleşimin tamamlanmasını bekleyin.'
     : result.totalStones === 0 ? 'Önce en az bir taş yerleştirin.'
@@ -624,6 +642,10 @@ export function App() {
         />
 
         <PreviewCanvas
+          onManualEdit={handleManualEdit}
+          onUndoManualEdit={handleUndoManualEdit}
+          undoEnabled={manualHistory.length > 0}
+          selectedSizes={selectedSizes}
           shape={activeShape}
           layoutModeName={LAYOUT_MODES.find((m) => m.id === settings.layoutMode)?.name}
           result={result}

@@ -14,7 +14,7 @@ Bu dal, PR #22 ve PR #23 çalışmalarının `ebb3285` sürümünü temel alır.
 - [ ] Diğer açık PR'ların kapsamını kontrol et, yinelenen değişikliklerden kaçın; gerekli düzeltmeleri entegre et.
 - [ ] Test sonuçları ve gerçek uygulama kontrolü sonrası main ve üretim dağıtımını planla.
 
-## CorelDRAW makrosu — planlandı, henüz geliştirilmedi
+- [x] Dalga, zikzak, mozaik, çok sıralı çizgi, kademeli halka ve iki bölgeli dizim; taşları elle ekleme, taşıma ve silme.\n- [ ] Yeni desenleri ve elle düzenlemeyi gerçek kullanıcı tasarımlarıyla dene; bölgesel dizimi gerektiğinde iki bölgenin ötesine genişlet.\n\n## CorelDRAW makrosu — planlandı, henüz geliştirilmedi
 
 - [ ] Hedef CorelDRAW sürümünde VBA ve makro desteğini doğrula; çalışma ortamını ve güvenli dağıtım biçimini belirle.
 - [ ] CorelDRAW'da seçili vektörleri, açık/kapalı çizgileri, iç boşlukları ve ölçü birimini doğru oku.

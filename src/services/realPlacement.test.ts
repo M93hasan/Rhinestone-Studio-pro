@@ -44,6 +44,16 @@ describe('Gerçek motor bağlantısı', () => {
       expect(sparse.clearance?.hole.violations).toBe(0);
     }
   });
+  it('yeni türleri şekil ve seçili taşlarla çalıştırır', () => {
+    const shape=SHAPE_PRESETS.find(s=>s.id==='heart')!;
+    const sizes=STONE_SIZE_CATALOG.filter(s=>['ss6','ss10','ss16'].includes(s.id));
+    for(const layoutMode of ['wave-rows','zigzag-rows','mosaic','stepped-rings','regional','multi-line'] as const) {
+      const result=calculatePlacement(shape,sizes,{...settings,layoutMode,lineSizeId:'ss10',density:100});
+      expect(result.totalStones,layoutMode).toBeGreaterThan(0);
+      expect(result.clearance?.hole.violations,layoutMode).toBe(0);
+      if(layoutMode!=='multi-line') expect(result.boundary?.holeViolations,layoutMode).toBe(0);
+    }
+  });
   it('ayrı SVG parçalarının her ikisine de yerleşim yapar', () => {
     const shape=importSvgShape('<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100"><rect width="20" height="20"/><rect x="60" width="20" height="20"/></svg>');
     const sizes=STONE_SIZE_CATALOG.filter(s=>s.id==='ss10');

@@ -79,6 +79,12 @@ export interface StoneSizeSpec {
 }
 
 export type LayoutModeId =
+  | 'wave-rows'
+  | 'zigzag-rows'
+  | 'mosaic'
+  | 'multi-line'
+  | 'stepped-rings'
+  | 'regional'
   | 'natural-mixed'
   | 'natural-sparse'
   | 'free-mix'
@@ -132,6 +138,13 @@ export interface PlacementSettings {
   lineOffset?: number;
   /** Yoğunluk yüzdesi (10–100): seyrek doğal, serbest karışım ve merkezden dışa için */
   density?: number;
+  waveAmplitude?: number;
+  waveLength?: number;
+  multiLineRows?: number;
+  regionAxis?: 'vertical' | 'horizontal';
+  regionSplit?: number;
+  regionFirst?: BorderFillType;
+  regionSecond?: BorderFillType;
   /** Geçiş yönü (yoğunluk ve boy geçişi modları için) */
   gradientDirection?: GradientDirection;
   /** Başlangıç yoğunluğu yüzdesi (10–100) */

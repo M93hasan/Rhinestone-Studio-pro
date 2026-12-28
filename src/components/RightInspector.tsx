@@ -24,6 +24,9 @@ interface RightInspectorProps {
 const SINGLE_STONE_MODES: LayoutModeId[] = [
   'line',
   'double-line',
+  'multi-line',
+  'wave-rows',
+  'zigzag-rows',
   'contour',
   'grid',
   'honeycomb',
@@ -43,6 +46,11 @@ const SEEDED_MODES: LayoutModeId[] = [
 
 function singleStoneDescription(mode: LayoutModeId): string {
   switch (mode) {
+    case 'wave-rows':
+    case 'zigzag-rows':
+      return 'Tek boy kullanılır; dalga yüksekliği ve uzunluğu ayarlanabilir.';
+    case 'multi-line':
+      return 'Tek boy kullanılır; çizginin iki yanında ayarlanabilir sayıda sıra oluşturur.';
     case 'line':
       return 'Tek boy kullanılır; taş merkezleri çizgiyi izler. Kenar payı çizgi modunda uygulanmaz.';
     case 'double-line':
@@ -72,7 +80,7 @@ export function RightInspector({
 }: RightInspectorProps) {
   const basisNoteId = 'gap-basis-safety-note';
   const mode = settings.layoutMode;
-  const isLineMode = mode === 'line' || mode === 'double-line';
+  const isLineMode = mode === 'line' || mode === 'double-line' || mode === 'multi-line';
   const showSingleStoneSelect = SINGLE_STONE_MODES.includes(mode);
   const showSeedControl =
     SEEDED_MODES.includes(mode) ||
@@ -119,7 +127,7 @@ export function RightInspector({
           {showSingleStoneSelect && (
             <div>
               <label htmlFor="line-stone" className="mb-1 block text-sm font-medium text-[var(--studio-ink)]">
-                {mode === 'line' || mode === 'double-line'
+                {mode === 'line' || mode === 'double-line' || mode === 'multi-line'
                   ? 'Çizgide kullanılacak taş'
                   : 'Yerleşimde kullanılacak taş'}
               </label>
@@ -401,7 +409,7 @@ export function RightInspector({
           )}
 
           {/* Dairesel ve Spiral sıra aralığı */}
-          {(mode === 'circular' || mode === 'spiral') && (
+          {(mode === 'circular' || mode === 'spiral' || mode === 'stepped-rings') && (
             <div>
               <div className="mb-1 flex items-center justify-between gap-2">
                 <label htmlFor="input-ring-gap" className="text-sm font-medium text-[var(--studio-ink)]">
@@ -511,7 +519,7 @@ export function RightInspector({
           )}
 
           {/* Çift Çizgi Takibi ayarları */}
-          {mode === 'double-line' && (
+          {(mode === 'double-line' || mode === 'multi-line') && (
             <div className="flex flex-col gap-3">
               <div>
                 <div className="mb-1 flex items-center justify-between gap-2">
@@ -609,6 +617,18 @@ export function RightInspector({
             </div>
           </div>
 
+          {(mode === 'wave-rows' || mode === 'zigzag-rows') && <div className="space-y-2">
+            <label className="block text-sm">Dalga yüksekliği (mm) <input aria-label="Dalga yüksekliği (mm)" type="number" min={0} max={20} step={0.5} value={settings.waveAmplitude ?? 2} onChange={e => onUpdateSettings({waveAmplitude:Math.max(0,Math.min(20,Number(e.target.value)))})} className="ml-2 w-20 rounded border px-2" /></label>
+            <label className="block text-sm">Dalga uzunluğu (mm) <input aria-label="Dalga uzunluğu (mm)" type="number" min={2} max={100} step={1} value={settings.waveLength ?? 16} onChange={e => onUpdateSettings({waveLength:Math.max(2,Math.min(100,Number(e.target.value)))})} className="ml-2 w-20 rounded border px-2" /></label>
+          </div>}
+          {mode === 'multi-line' && <label className="text-sm">Her taraftaki sıra sayısı <input aria-label="Her taraftaki sıra sayısı" type="number" min={1} max={5} step={1} value={settings.multiLineRows ?? 2} onChange={e => onUpdateSettings({multiLineRows:Math.round(Math.max(1,Math.min(5,Number(e.target.value))))})} className="ml-2 w-16 rounded border px-2" /></label>}
+          {mode === 'mosaic' && <p className="text-xs text-[var(--studio-muted)]">Seçili taşlar sırayla kullanılır. Aynı çapta farklı renkler için katalogdan farklı renkli taşlar ekleyin.</p>}
+          {mode === 'regional' && <div className="space-y-2">
+            <label className="block text-sm">Bölme yönü <select aria-label="Bölme yönü" value={settings.regionAxis ?? 'vertical'} onChange={e => onUpdateSettings({regionAxis:e.target.value as 'vertical'|'horizontal'})} className="ml-2 rounded border px-2"><option value="vertical">Sol / sağ</option><option value="horizontal">Üst / alt</option></select></label>
+            <label className="block text-sm">Bölme noktası (%) <input aria-label="Bölme noktası (%)" type="number" min={10} max={90} value={settings.regionSplit ?? 50} onChange={e=>onUpdateSettings({regionSplit:Math.max(10,Math.min(90,Number(e.target.value)))})} className="ml-2 w-16 rounded border px-2" /></label>
+            {(['regionFirst','regionSecond'] as const).map((key,index) => <label key={key} className="block text-sm">{index === 0 ? 'İlk bölge' : 'İkinci bölge'} <select aria-label={index===0?'İlk bölge':'İkinci bölge'} value={settings[key] ?? (index===0?'grid':'natural-mixed')} onChange={e=>onUpdateSettings({[key]:e.target.value as BorderFillType})} className="ml-2 rounded border px-2"><option value="natural-mixed">Doğal karışık</option><option value="grid">Izgara</option><option value="honeycomb">Bal peteği</option></select></label>)}
+            <p className="text-xs text-[var(--studio-muted)]">Bölge sınırında taşlar arası mesafe korunur.</p>
+          </div>}
           {/* Çizgi boyunca yerleşimde çizgiden normal uzaklık */}
           {settings.layoutMode === 'line' && <div>
             <label htmlFor="input-line-offset" className="text-sm font-medium text-[var(--studio-ink)]">Çizgi ofseti (mm)</label>

@@ -8,6 +8,7 @@ import {
   placeRadialOutward,
   placeSpiralStones,
 } from '../../engine/pattern-placement.mjs';
+import { placeWavyRows, placeMosaic, placeSteppedRings, placeRegional, placeMultipleLines } from '../../engine/extended-layouts.mjs';
 import { placeDoubleLine } from '../../engine/double-line-placement.mjs';
 import { checkClearances } from '../../engine/clearance.mjs';
 import { placeContourStones } from '../../engine/contour-placement.mjs';
@@ -52,7 +53,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
   let placed: EngineStone[] = [];
   let layoutWarning: string | undefined;
 
-  const isLineMode = settings.layoutMode === 'line' || settings.layoutMode === 'double-line';
+  const isLineMode = settings.layoutMode === 'line' || settings.layoutMode === 'double-line' || settings.layoutMode === 'multi-line';
 
   if (settings.layoutMode === 'line') {
     const size = sizes.find((s) => s.id === settings.lineSizeId) ?? sizes[0];
@@ -86,6 +87,9 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
         }
         return kept;
       }, []);
+  } else if (settings.layoutMode === 'multi-line') {
+    const size = sizes.find((s) => s.id === settings.lineSizeId) ?? sizes[0];
+    placed = placeMultipleLines({rings:buildPathRings(shape),size,gap:settings.gap,gapBasis:settings.gapBasis,lineOffset:settings.doubleLineOffset ?? 1,side:settings.doubleLineSide ?? 'both',rowCount:settings.multiLineRows ?? 2});
   } else if (settings.layoutMode === 'double-line') {
     const size = sizes.find((s) => s.id === settings.lineSizeId) ?? sizes[0];
     const rings = buildPathRings(shape);
@@ -100,7 +104,16 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
   } else {
     if (shape.isOpen) throw new Error('Açık çizgiler için çizgi takibini veya çift çizgi takibini seçin.');
 
-    if (settings.layoutMode === 'contour') {
+    if (settings.layoutMode === 'wave-rows' || settings.layoutMode === 'zigzag-rows') {
+      const size = sizes.find(s => s.id === settings.lineSizeId) ?? sizes[0];
+      placed = components.flatMap(c => placeWavyRows({ ...c, size, gap:settings.gap, edgeGap:settings.edgeGap, gapBasis:settings.gapBasis, amplitude:settings.waveAmplitude ?? 2, wavelength:settings.waveLength ?? 16, zigzag:settings.layoutMode === 'zigzag-rows' }));
+    } else if (settings.layoutMode === 'mosaic') {
+      placed = components.flatMap(c => placeMosaic({ ...c,sizes,gap:settings.gap,edgeGap:settings.edgeGap,gapBasis:settings.gapBasis }));
+    } else if (settings.layoutMode === 'stepped-rings') {
+      placed = components.flatMap(c => placeSteppedRings({ ...c,sizes,gap:settings.gap,edgeGap:settings.edgeGap,gapBasis:settings.gapBasis,ringGap:settings.ringGap ?? 0.8 }));
+    } else if (settings.layoutMode === 'regional') {
+      placed = components.flatMap(c => placeRegional({ ...c,sizes,gap:settings.gap,edgeGap:settings.edgeGap,gapBasis:settings.gapBasis,step:settings.step,seed:settings.seed,axis:settings.regionAxis ?? 'vertical',split:settings.regionSplit ?? 50,first:settings.regionFirst ?? 'grid',second:settings.regionSecond ?? 'natural-mixed' }));
+    } else if (settings.layoutMode === 'contour') {
       const size = sizes.find((s) => s.id === settings.lineSizeId) ?? sizes[0];
       placed = components.flatMap((component) =>
         placeContourStones({

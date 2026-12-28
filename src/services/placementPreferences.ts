@@ -16,11 +16,11 @@ export function loadPlacementPreferences(fallback: PlacementSettings, catalog: S
     const selectedSizeIds = Array.isArray(p.selectedSizeIds) && p.selectedSizeIds.length <= 100 && p.selectedSizeIds.every((id) => typeof id === 'string' && ids.has(id)) ? [...new Set(p.selectedSizeIds as string[])] : fallback.selectedSizeIds;
     const extras: Partial<PlacementSettings> = {};
     const optionalNumbers: Array<[keyof PlacementSettings, number, number]> = [
-      ['startDensity',10,100], ['endDensity',10,100], ['diagonalAngle',-90,90], ['rowGap',0,10], ['ringGap',0,10], ['centerOffsetX',-50,50], ['centerOffsetY',-50,50], ['doubleLineOffset',0,10],
+      ['waveAmplitude',0,20], ['waveLength',2,100], ['multiLineRows',1,5], ['regionSplit',10,90], ['startDensity',10,100], ['endDensity',10,100], ['diagonalAngle',-90,90], ['rowGap',0,10], ['ringGap',0,10], ['centerOffsetX',-50,50], ['centerOffsetY',-50,50], ['doubleLineOffset',0,10],
     ];
-    for (const [key,min,max] of optionalNumbers) if (numbersValid(p[key], min, max)) Object.assign(extras, { [key]: p[key] });
+    for (const [key,min,max] of optionalNumbers) if (numbersValid(p[key], min, max) && (key !== 'multiLineRows' || Number.isInteger(p[key]))) Object.assign(extras, { [key]: p[key] });
     const choices: Array<[keyof PlacementSettings, string[]]> = [
-      ['gradientDirection',['right','left','up','down']], ['radialDirection',['uniform','center-dense','edge-dense']], ['doubleLineSide',['both','left','right']], ['borderFillType',['natural-mixed','grid','honeycomb']],
+      ['regionAxis',['vertical','horizontal']], ['regionFirst',['natural-mixed','grid','honeycomb']], ['regionSecond',['natural-mixed','grid','honeycomb']], ['gradientDirection',['right','left','up','down']], ['radialDirection',['uniform','center-dense','edge-dense']], ['doubleLineSide',['both','left','right']], ['borderFillType',['natural-mixed','grid','honeycomb']],
     ];
     for (const [key,allowed] of choices) if (typeof p[key] === 'string' && allowed.includes(p[key] as string)) Object.assign(extras, { [key]: p[key] });
     for (const key of ['borderSizeId','fillSizeId'] as const) if (typeof p[key] === 'string' && ids.has(p[key] as string)) Object.assign(extras, { [key]: p[key] });
