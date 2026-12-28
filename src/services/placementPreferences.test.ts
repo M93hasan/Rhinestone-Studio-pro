@@ -1,0 +1,19 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { STONE_SIZE_CATALOG } from '../data/presets';
+import type { PlacementSettings } from '../types/studio';
+import { loadPlacementPreferences, savePlacementPreferences } from './placementPreferences';
+
+const initial: PlacementSettings = { shapeId: 'heart', selectedSizeIds: ['ss10'], layoutMode: 'natural-mixed', lineSizeId: 'ss10', gap: 0.4, edgeGap: 0.8, gapBasis: 'hole', step: 1.5, seed: 1 };
+afterEach(() => localStorage.clear());
+
+describe('Yerleşim tercihleri', () => {
+  it('aralık, boy ve yerleşim ayarlarını yenileme sonrası geri yükler', () => {
+    const saved = { ...initial, gap: 0.7, edgeGap: 1.2, layoutMode: 'grid' as const, selectedSizeIds: ['ss10', 'ss20'] };
+    savePlacementPreferences(saved);
+    expect(loadPlacementPreferences(initial, STONE_SIZE_CATALOG)).toEqual(saved);
+  });
+  it('bozuk değerleri ve kaydedilmemiş özel şekli varsayılanlarla değiştirir', () => {
+    localStorage.setItem('rhinestone-placement-preferences-v1', JSON.stringify({ ...initial, shapeId: 'custom-svg', gap: -20, selectedSizeIds: ['missing'] }));
+    expect(loadPlacementPreferences(initial, STONE_SIZE_CATALOG)).toEqual(initial);
+  });
+});

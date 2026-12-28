@@ -116,11 +116,21 @@ describe('SVG içe aktarma', () => {
     expect(mixed.openPaths).toHaveLength(1);
   });
 
-  it('güvensiz DOCTYPE, script ve harici href içeren SVG dosyalarını reddeder', () => {
-    expect(() => importSvgShape('<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>')).toThrow(/DOCTYPE/i);
+  it('basit SVG DOCTYPE başlıklarını dış kaynağa erişmeden içe aktarır', () => {
+    for (const doctype of ['<!DOCTYPE svg>', '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">', "<!DOCTYPE svg SYSTEM 'https://example.test/svg.dtd'>"]) {
+      const result = importSvgShape(`${doctype}<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>`);
+      expect(result.widthMm).toBe(10);
+      expect(result.heightMm).toBe(10);
+    }
+  });
+
+  it('ENTITY, dahili DTD, script ve harici href içeren SVG dosyalarını reddeder', () => {
+    expect(() => importSvgShape('<!DOCTYPE svg [<!ENTITY x "deneme">]><svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>')).toThrow(/DOCTYPE|ENTITY/i);
+    expect(() => importSvgShape('<!ENTITY x SYSTEM "https://example.test/x"><svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>')).toThrow(/ENTITY/i);
     expect(() => importSvgShape('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="10" height="10"/></svg>')).toThrow(/script/i);
     expect(() => importSvgShape('<svg xmlns="http://www.w3.org/2000/svg"><use href="https://example.com/a.svg#x"/></svg>')).toThrow(/harici/i);
   });
 });
+
 
 

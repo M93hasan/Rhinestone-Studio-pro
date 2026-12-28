@@ -1,9 +1,24 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 
+afterEach(() => localStorage.clear());
+
 describe('Rhinestone Studio Pro Arayüzü', () => {
+  it('düzenlenen taş ve delik ölçülerini yenileme sonrası korur', async () => {
+    const user = userEvent.setup();
+    const view = render(<App />);
+    await user.click(screen.getByText('Taş ölçülerini düzenle / ekle'));
+    await user.selectOptions(screen.getByLabelText('Düzenlenecek taş boyu'), 'ss20');
+    const hole = screen.getByLabelText('Lazer delik çapı (mm)');
+    await user.clear(hole); await user.type(hole, '5.2');
+    await user.click(screen.getByRole('button', { name: 'Ölçüleri kaydet' }));
+    expect(JSON.parse(localStorage.getItem('rhinestone-stone-catalog-v1') ?? '[]')).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'ss20', stoneDiameter: 4.8, holeDiameter: 5.2 })]));
+    view.unmount();
+    render(<App />);
+    expect(screen.getByLabelText(/SS20/i).closest('label')).toHaveTextContent(/Delik:\s*5\.2\s*mm/i);
+  }, 15000);
   it('Türkçe ana başlıkları, görünüm araç çubuğunu ve taş özeti tablosunu gösterir', async () => {
     render(<App />);
 

@@ -655,14 +655,19 @@ export function importSvgShape(svgText: string, fileName = 'yuklenen-sekil.svg')
   if (!svgText || !svgText.trim()) {
     throw new Error('SVG dosyası boş.');
   }
-  if (/<!DOCTYPE|<!ENTITY/i.test(svgText)) {
-    throw new Error('SVG içinde DOCTYPE ve ENTITY tanımları güvenlik nedeniyle desteklenmiyor.');
+  // Some drawing programs add a standard SVG doctype. Remove only simple
+  // declarations before parsing; never load a DTD or expand declared entities.
+  const quoted = `(?:"[^"<>\\[\\]]*"|'[^'<>\\[\\]]*')`;
+  const simpleSvgDoctype = new RegExp(`<!DOCTYPE\\s+svg(?:\\s+(?:PUBLIC\\s+${quoted}\\s+${quoted}|SYSTEM\\s+${quoted}))?\\s*>`, 'gi');
+  const cleanSvg = svgText.replace(simpleSvgDoctype, '');
+  if (/<!DOCTYPE|<!ENTITY/i.test(cleanSvg)) {
+    throw new Error('SVG içindeki özel DOCTYPE veya ENTITY tanımları güvenlik nedeniyle desteklenmiyor.');
   }
   if (/<\?xml-stylesheet\b/i.test(svgText)) {
     throw new Error('Harici SVG stil sayfaları (xml-stylesheet) desteklenmiyor; stilleri SVG içine gömün.');
   }
 
-  const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
+  const doc = new DOMParser().parseFromString(cleanSvg, 'image/svg+xml');
   const parserError = doc.querySelector('parsererror');
   const svgEl = doc.documentElement;
   if (parserError || !svgEl || svgEl.tagName.toLowerCase() !== 'svg') {
@@ -1168,3 +1173,4 @@ export function importSvgShape(svgText: string, fileName = 'yuklenen-sekil.svg')
     heightMm: Number((rawH * sy).toFixed(6)),
   };
 }
+

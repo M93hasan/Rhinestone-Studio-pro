@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { CircleDot, FileUp, Layers, Shapes, Sparkles } from 'lucide-react';
 import type { LayoutModeId, LayoutModeOption, ShapePreset, StoneSizeSpec } from '../types/studio';
 import { LayoutPatternIcon, ShapeThumbnail } from './icons/StudioIcons';
+import { StoneCatalogEditor } from './StoneCatalogEditor';
 
 interface LeftSidebarProps {
   shapes: ShapePreset[];
@@ -18,6 +19,7 @@ interface LeftSidebarProps {
   dxfSelectedLayers?: string[];
   onToggleDxfLayer?: (layer: string) => void;
   stoneCatalog: StoneSizeSpec[];
+  onSaveStone: (stone: StoneSizeSpec) => void;
   selectedSizeIds: string[];
   onToggleSize: (sizeId: string) => void;
   layoutModes: LayoutModeOption[];
@@ -40,6 +42,7 @@ export function LeftSidebar({
   dxfSelectedLayers,
   onToggleDxfLayer,
   stoneCatalog,
+  onSaveStone,
   selectedSizeIds,
   onToggleSize,
   layoutModes,
@@ -338,6 +341,7 @@ export function LeftSidebar({
           })}
         </div>
 
+        <StoneCatalogEditor catalog={stoneCatalog} onSave={onSaveStone} />
         {selectedSizeIds.length === 0 && (
           <p
             role="alert"
@@ -415,5 +419,6 @@ export function LeftSidebar({
     </aside>
   );
 }
+
 
 

@@ -1,0 +1,33 @@
+import { LAYOUT_MODES, SHAPE_PRESETS } from '../data/presets';
+import type { PlacementSettings, StoneSizeSpec } from '../types/studio';
+
+const KEY = 'rhinestone-placement-preferences-v1';
+
+/** Restores only known, bounded preferences; imported designs are saved separately. */
+export function loadPlacementPreferences(fallback: PlacementSettings, catalog: StoneSizeSpec[]): PlacementSettings {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return fallback;
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return fallback;
+    const p = value as Record<string, unknown>;
+    const ids = new Set(catalog.map((item) => item.id));
+    const numbersValid = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+    const selectedSizeIds = Array.isArray(p.selectedSizeIds) && p.selectedSizeIds.length <= 100 && p.selectedSizeIds.every((id) => typeof id === 'string' && ids.has(id)) ? [...new Set(p.selectedSizeIds as string[])] : fallback.selectedSizeIds;
+    return {
+      shapeId: typeof p.shapeId === 'string' && SHAPE_PRESETS.some((shape) => shape.id === p.shapeId) ? p.shapeId : fallback.shapeId,
+      selectedSizeIds,
+      layoutMode: LAYOUT_MODES.find((mode) => mode.available && mode.id === p.layoutMode)?.id ?? fallback.layoutMode,
+      lineSizeId: typeof p.lineSizeId === 'string' && ids.has(p.lineSizeId) ? p.lineSizeId : fallback.lineSizeId,
+      gap: numbersValid(p.gap, 0, 10) ? p.gap as number : fallback.gap,
+      edgeGap: numbersValid(p.edgeGap, 0, 15) ? p.edgeGap as number : fallback.edgeGap,
+      gapBasis: p.gapBasis === 'stone' || p.gapBasis === 'hole' ? p.gapBasis : fallback.gapBasis,
+      step: numbersValid(p.step, 0.5, 4) ? p.step as number : fallback.step,
+      seed: numbersValid(p.seed, 1, 2147483647) && Number.isInteger(p.seed) ? p.seed as number : fallback.seed,
+    };
+  } catch { return fallback; }
+}
+
+export function savePlacementPreferences(value: PlacementSettings): void {
+  try { localStorage.setItem(KEY, JSON.stringify(value)); } catch { /* Storage may be disabled. */ }
+}

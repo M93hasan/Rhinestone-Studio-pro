@@ -5,7 +5,9 @@ import { LeftSidebar } from './components/LeftSidebar';
 import { LicenseDialog } from './components/LicenseDialog';
 import { PreviewCanvas } from './components/PreviewCanvas';
 import { RightInspector } from './components/RightInspector';
-import { LAYOUT_MODES, SHAPE_PRESETS, STONE_SIZE_CATALOG } from './data/presets';
+import { LAYOUT_MODES, SHAPE_PRESETS } from './data/presets';
+import { loadStoneCatalog, saveStoneCatalog } from './services/stoneCatalog';
+import { loadPlacementPreferences, savePlacementPreferences } from './services/placementPreferences';
 import {
   consumeOneDownload,
   detectCloudflareBackend,
@@ -28,6 +30,7 @@ import type {
   Point2D,
   PreviewDisplayMode,
   ShapePreset,
+  StoneSizeSpec,
   WorkerStatus,
 } from './types/studio';
 
@@ -52,7 +55,8 @@ function isAdminLocation(): boolean {
 }
 
 export function App() {
-  const [settings, setSettings] = useState<PlacementSettings>(INITIAL_SETTINGS);
+  const [stoneCatalog, setStoneCatalog] = useState<StoneSizeSpec[]>(loadStoneCatalog);
+  const [settings, setSettings] = useState<PlacementSettings>(() => loadPlacementPreferences(INITIAL_SETTINGS, stoneCatalog));
   const [customShape, setCustomShape] = useState<ShapePreset | null>(null);
   const [rawDxfSource, setRawDxfSource] = useState<{
     text: string;
@@ -81,6 +85,8 @@ export function App() {
   if (!adapterRef.current) {
     adapterRef.current = new PlacementAdapter();
   }
+
+  useEffect(() => { savePlacementPreferences(settings); }, [settings]);
 
   useEffect(() => {
     return () => {
@@ -199,10 +205,10 @@ export function App() {
   );
 
   const selectedSizes = useMemo(
-    () => STONE_SIZE_CATALOG.filter((s) => settings.selectedSizeIds.includes(s.id)),
-    [settings.selectedSizeIds],
+    () => stoneCatalog.filter((s) => settings.selectedSizeIds.includes(s.id)),
+    [stoneCatalog, settings.selectedSizeIds],
   );
-  const requestKey = JSON.stringify([activeShape, settings, runCounter]);
+  const requestKey = JSON.stringify([activeShape, selectedSizes, settings, runCounter]);
 
   useEffect(() => {
     let cancelled = false;
@@ -341,6 +347,15 @@ export function App() {
       return { ...prev, selectedSizeIds: nextIds };
     });
   }, []);
+
+  const handleSaveStone = useCallback((stone: StoneSizeSpec) => {
+    const exists = stoneCatalog.some((item) => item.id === stone.id);
+    const next = exists ? stoneCatalog.map((item) => item.id === stone.id ? stone : item) : [...stoneCatalog, stone];
+    setStoneCatalog(next);
+    if (!exists) setSettings((prev) => ({ ...prev, selectedSizeIds: [...prev.selectedSizeIds, stone.id] }));
+    const saved = saveStoneCatalog(next);
+    setAnnouncement(saved ? `${stone.ssCode} taş ölçüleri güncellendi.` : 'Taş ölçüleri tarayıcıya kaydedilemedi; sayfa yenilenince kaybolabilir.');
+  }, [stoneCatalog]);
 
   const handleSelectLayoutMode = useCallback(
     (layoutMode: LayoutModeId) => {
@@ -539,7 +554,8 @@ export function App() {
           onChangeDxfUnitScale={handleChangeDxfUnitScale}
           dxfSelectedLayers={rawDxfSource?.selectedLayers}
           onToggleDxfLayer={handleToggleDxfLayer}
-          stoneCatalog={STONE_SIZE_CATALOG}
+          stoneCatalog={stoneCatalog}
+          onSaveStone={handleSaveStone}
           selectedSizeIds={settings.selectedSizeIds}
           onToggleSize={handleToggleSize}
           layoutModes={LAYOUT_MODES}
