@@ -47,7 +47,7 @@ import type {
 const INITIAL_SETTINGS: PlacementSettings = {
   shapeId: 'heart',
   selectedSizeIds: ['ss16', 'ss10', 'ss6'],
-  layoutMode: 'natural-mixed',
+  layoutMode: 'free-mix',
   lineSizeId: 'ss16',
   gap: 0.4,
   edgeGap: 0.8,
@@ -307,7 +307,7 @@ export function App() {
     const level = settings.optimizationLevel ?? 'dense';
     const isHeavyMode =
       !activeShape.isOpen &&
-      settings.layoutMode === 'natural-mixed' &&
+      settings.layoutMode === 'free-mix' &&
       (level === 'maximum' || level === 'ultra');
 
     const runPreviewRequest = (overrideLevel?: PlacementSettings['optimizationLevel'], trackProgress = false) => {
@@ -386,6 +386,9 @@ export function App() {
   }, [comparisonView, previousResult, optimizedResult, result]);
 
   const [tool, setTool] = useState<EditTool>('pan');
+  useEffect(() => {
+    setTool(settings.layoutMode === 'density-gradient' ? 'gradient' : 'pan');
+  }, [settings.layoutMode]);
   const [manualSizeId, setManualSizeId] = useState('ss10');
   const [feedback, setFeedback] = useState('');
   const editSerial = useRef(0);
@@ -411,7 +414,7 @@ export function App() {
     setFeedback('');
   };
   const editPoint = (point: Point2D) => {
-    if (!activeResult || !ready || tool === 'pan') return;
+    if (!activeResult || !ready || tool === 'gradient' || tool === 'pan') return;
     const existing = activeResult.stones;
     let action: Edit;
     if (tool === 'erase') {
@@ -450,13 +453,29 @@ export function App() {
     } catch (err) { setErrorMessage(err instanceof Error ? err.message : 'Proje kaydedilemedi.'); }
   }, [activeShape, settings, stoneCatalog, activeResult, rawDxfSource, displayMode, status, isOptimizing, requestKey]);
 
-  const handleOpenProject = useCallback(async (file: File) => {
+  const handleOpenProject = useCallback(async (file: File, settingsOnly=false) => {
     try {
       if (file.size > MAX_PROJECT_BYTES) throw new Error('Proje dosyası 10 MB sınırını aşıyor.');
       const text = typeof file.text === 'function' ? await file.text() : await new Promise<string>((resolve, reject) => {
         const reader = new FileReader(); reader.onload = () => resolve(String(reader.result ?? '')); reader.onerror = () => reject(new Error('Dosya okunamadı.')); reader.readAsText(file);
       });
       const project = parseProject(text);
+      if (settingsOnly) {
+        if (activeShape.isOpen && !['line','double-line'].includes(project.settings.layoutMode)) {
+          throw new Error('Bu ayarlar için kapalı bir şekil seçin.');
+        }
+        if (!window.confirm('Mevcut şekil korunacak. Taş ölçüleri ve yerleşim ayarları dosyadan alınacak, elle yapılan düzenlemeler temizlenecek. Devam edilsin mi?')) return;
+        const ids = new Set(project.settings.selectedSizeIds);
+        const imported = project.catalog.filter(s=>ids.has(s.id));
+        const catalog = [...stoneCatalog.filter(s=>!ids.has(s.id)),...imported];
+        if (catalog.length>150) throw new Error('Taş kataloğu 150 ölçüyü aşamaz.');
+        setStoneCatalog(catalog);
+        setSettings({...project.settings,shapeId:activeShape.id});
+        setHistory({shape:activeShape,edits:[],cursor:0,floor:0});
+        setRunCounter(n=>n+1);
+        setAnnouncement('Ayarlar mevcut şekle uygulandı.');
+        return;
+      }
       if (!window.confirm('Açılan proje mevcut çalışmanın yerini alacak. Lazer kesiminde projedeki gerçek taş ölçüleri kullanılacak. Eski ayrı kesim payları uygulanmayacak. Devam edilsin mi?')) return;
       adapterRef.current?.cancelCurrent(true);
       const sizes = project.catalog.filter(s => project.settings.selectedSizeIds.includes(s.id));
@@ -474,7 +493,7 @@ export function App() {
       setZoom(1); setPan({ x: 0, y: 0 }); setSvgImportError(null);
       setAnnouncement('Proje açıldı.');
     } catch (err) { setErrorMessage(err instanceof Error ? err.message : 'Proje açılamadı.'); }
-  }, [runCounter]);
+  }, [runCounter,activeShape,stoneCatalog]);
 
   const handleSelectShape = useCallback(
     (shapeId: string) => {
@@ -1010,7 +1029,7 @@ export function App() {
       <div className="studio-workspace">
         <LeftSidebar
           onSaveProject={handleSaveProject}
-          onOpenProject={(file) => void handleOpenProject(file)}
+          onOpenProject={handleOpenProject}
           projectSaveEnabled={status === 'ready' && !isOptimizing && !!activeResult && completedKey.current === requestKey}
           shapes={allShapes}
           selectedShapeId={settings.shapeId}

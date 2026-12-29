@@ -55,7 +55,7 @@ export function LayoutPatternIcon({
       </svg>
     );
   }
-  if (mode === 'natural-mixed') {
+  if (mode === 'free-mix') {
     return (
       <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" className={className}>
         <rect x="2" y="2" width="36" height="36" rx="8" stroke="currentColor" strokeOpacity="0.22" />
@@ -66,32 +66,6 @@ export function LayoutPatternIcon({
         <circle cx="18.8" cy="20.2" r="2" fill="currentColor" fillOpacity="0.55" />
         <circle cx="31.2" cy="17.2" r="1.7" fill="currentColor" fillOpacity="0.5" />
         <circle cx="19" cy="10.2" r="1.6" fill="currentColor" fillOpacity="0.5" />
-      </svg>
-    );
-  }
-  if (mode === 'natural-sparse') {
-    return (
-      <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" className={className}>
-        <rect x="2" y="2" width="36" height="36" rx="8" stroke="currentColor" strokeOpacity="0.22" />
-        <circle cx="11.5" cy="13" r="3.3" fill="currentColor" fillOpacity="0.85" />
-        <circle cx="28" cy="12.5" r="2.2" fill="currentColor" fillOpacity="0.65" />
-        <circle cx="20.5" cy="22" r="2.8" fill="currentColor" fillOpacity="0.75" />
-        <circle cx="11.5" cy="29.5" r="2" fill="currentColor" fillOpacity="0.6" />
-        <circle cx="29" cy="28.5" r="3.3" fill="currentColor" fillOpacity="0.85" />
-      </svg>
-    );
-  }
-  if (mode === 'free-mix') {
-    return (
-      <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" className={className}>
-        <rect x="2" y="2" width="36" height="36" rx="8" stroke="currentColor" strokeOpacity="0.22" />
-        <circle cx="10.5" cy="11.5" r="2.1" fill="currentColor" fillOpacity="0.65" />
-        <circle cx="21" cy="12.5" r="3.8" fill="currentColor" fillOpacity="0.88" />
-        <circle cx="30.5" cy="11" r="2.4" fill="currentColor" fillOpacity="0.72" />
-        <circle cx="13" cy="23" r="3.6" fill="currentColor" fillOpacity="0.88" />
-        <circle cx="23.5" cy="24" r="1.9" fill="currentColor" fillOpacity="0.58" />
-        <circle cx="30" cy="27.5" r="3.2" fill="currentColor" fillOpacity="0.8" />
-        <circle cx="16.5" cy="31" r="2" fill="currentColor" fillOpacity="0.62" />
       </svg>
     );
   }

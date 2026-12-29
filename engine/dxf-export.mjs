@@ -1,3 +1,4 @@
+import { cutColors } from './cut-colors.mjs';
 /**
  * R2000 (AC1015) milimetre tabanlı DXF kesim çıktısı.
  * M93hasan/nesting (web/src/export/dxf.ts) şablonuna uygun olarak her taş deliği için
@@ -97,8 +98,9 @@ export function exportCutDxf(stones, options = {}) {
   };
 
   let entities = '';
+  const colors = cutColors(stones);
   for (const s of stones) {
-    entities += circleEntity(s.x, s.y, s.holeDiameter / 2, 'HOLES');
+    entities += circleEntity(s.x, s.y, s.holeDiameter / 2, 'HOLES', colors.get(s.holeDiameter)?.aci);
   }
 
   if (reference) {

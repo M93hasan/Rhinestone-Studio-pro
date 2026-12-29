@@ -6,7 +6,7 @@ import { StoneCatalogEditor } from './StoneCatalogEditor';
 
 interface LeftSidebarProps {
   onSaveProject: () => void;
-  onOpenProject: (file: File) => void;
+  onOpenProject: (file: File, settingsOnly?: boolean) => void;
   projectSaveEnabled: boolean;
   shapes: ShapePreset[];
   selectedShapeId: string;
@@ -57,6 +57,7 @@ export function LeftSidebar({
 }: LeftSidebarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const editor = useRef<{ edit: (id: string) => void }>(null);
+  const templateRef = useRef<HTMLInputElement>(null);
   const projectInputRef = useRef<HTMLInputElement>(null);
 
   const detailCount = customShape?.detailContours?.length ?? 0;
@@ -74,7 +75,10 @@ export function LeftSidebar({
           <button type="button" onClick={() => projectInputRef.current?.click()} className="studio-interactive rounded-lg border border-[var(--studio-border)] px-3 py-2 text-xs font-semibold">Proje aç</button>
           <input ref={projectInputRef} type="file" accept=".rhinestone,application/json" aria-label="Proje dosyası seç" className="visually-hidden" onChange={(e) => { const file = e.target.files?.[0]; if (file) onOpenProject(file); e.target.value = ''; }} />
         </div>
-        <p className="mt-1 text-xs text-[var(--studio-muted)]">Proje dosyası bilgisayarınıza kaydedilir.</p>
+        <button type="button" onClick={()=>templateRef.current?.click()} className="studio-interactive mt-2 w-full rounded-lg border border-[var(--studio-border)] px-3 py-2 text-xs font-semibold">Projeden ayarları al</button>
+        <input ref={templateRef} type="file" accept=".rhinestone" aria-label="Ayarları alınacak proje" className="visually-hidden"
+          onChange={e=>{const file=e.target.files?.[0]; if(file) onOpenProject(file,true); e.target.value='';}}/>
+        <p className="mt-1 text-xs text-[var(--studio-muted)]">Yeni numaranın şeklini açıp kayıtlı projenin ayarlarını uygulayabilirsin.</p>
       </section>
       {/* Şekil seçimi */}
       <section aria-labelledby="heading-shapes">

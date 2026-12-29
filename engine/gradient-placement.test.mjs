@@ -55,3 +55,10 @@ test('size gradient shifts average stone size along direction while preserving e
     assert.equal(s.holeDiameter, spec.holeDiameter);
   }
 });
+
+test('large designs adapt both candidate grids and respect an oblique density axis',()=>{
+  const stones=placeDensityGradient({outer:rectangle(0,0,360,250),sizes,gap:0.4,
+    gapBasis:'stone',step:0.5,axis:{start:{x:60,y:40},end:{x:300,y:210}}});
+  assert.ok(stones.filter(p=>p.x<180 && p.y<125).length > 2*stones.filter(p=>p.x>180 && p.y>125).length);
+  assert.ok(stones.every(p=>sizes.some(s=>s.id===p.id && s.stoneDiameter===p.stoneDiameter)));
+});

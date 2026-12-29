@@ -10,6 +10,7 @@ export interface DensityGradientOptions {
   edgeGap?: number;
   gapBasis: 'stone' | 'hole';
   direction?: GradientDirection;
+  axis?: {start:Point; end:Point};
   startDensity?: number;
   endDensity?: number;
   step?: number;

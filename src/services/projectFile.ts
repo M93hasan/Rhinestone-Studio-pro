@@ -1,3 +1,4 @@
+import { validAxis } from './gradientAxis';
 import { checkClearances } from '../../engine/clearance.mjs';
 import { checkBoundaries } from './boundaryCheck';
 import { computeActualRatios, computePlacementMetrics } from './placementMetrics';
@@ -24,7 +25,27 @@ const strings = (v: unknown) => Array.isArray(v) && v.length <= 1000 && v.every(
 const fail = (): never => { throw new Error('Geçersiz veya desteklenmeyen proje dosyası.'); };
 
 export function serializeProject(project: Project): string {
-  const json = JSON.stringify({ format: 'rhinestone-studio-project', version: 1, ...project });
+  // Preserve chosen colours unless two used diameters have the same colour.
+  const used=new Set(project.result.stones.map(s=>s.sizeId));
+  const colors=new Map<number,string>();
+  const taken=new Set<string>();
+  let index=0;
+  const catalog=project.catalog.map(size=>{
+    if (!used.has(size.id)) return size;
+    const diameter=size.stoneDiameter;
+    let colorHex=colors.get(diameter) ?? size.colorHex;
+    if (!colors.has(diameter)) {
+      while (taken.has(colorHex.toLowerCase())) {
+        colorHex='#'+((0x2563eb+index++*0x9e3779)&0xffffff).toString(16).padStart(6,'0');
+      }
+      taken.add(colorHex.toLowerCase());
+      colors.set(diameter,colorHex);
+    }
+    return {...size,colorHex};
+  });
+  const stones=project.result.stones.map(s=>({...s,colorHex:colors.get(s.stoneDiameter) ?? s.colorHex}));
+  const json = JSON.stringify({ format: 'rhinestone-studio-project', version: 1, ...project,
+    catalog, result:{...project.result,stones} });
   if (new Blob([json]).size > MAX_PROJECT_BYTES) throw new Error('Proje dosyası 10 MB sınırını aşıyor.');
   return json;
 }
@@ -44,8 +65,13 @@ export function parseProject(text: string): Project {
   const components = (v: unknown) => Array.isArray(v) && v.length <= 1000 && v.every(x => object(x) && metadata(x) && ring(x.outer) && rings(x.holes));
   const paths = (v: unknown) => Array.isArray(v) && v.length <= 1000 && v.every(x => object(x) && metadata(x) && ring(x.points));
   if ((s.importWarning !== undefined && !string(s.importWarning, 5000)) || (s.importWarnings !== undefined && !strings(s.importWarnings)) || (s.importIssues !== undefined && !strings(s.importIssues)) || (s.unitlessDxf !== undefined && typeof s.unitlessDxf !== 'boolean') || !string(s.name) || !string(s.description, 2000) || typeof s.hasHoles !== 'boolean' || !ring(s.outer) || !rings(s.holes) || (s.extraComponents !== undefined && !components(s.extraComponents)) || (s.detailContours !== undefined && !paths(s.detailContours)) || (s.openPaths !== undefined && !paths(s.openPaths)) || (s.layers !== undefined && !strings(s.layers)) || (s.auxMarks !== undefined && (!Array.isArray(s.auxMarks) || s.auxMarks.length > 1000 || !s.auxMarks.every(x => object(x) && point(x.point) && (x.kind === 'point' || ((x.kind === 'text' || x.kind === 'mtext') && string(x.text, 5000) && number(x.heightMm, 0, 1e7) && number(x.rotationDeg, -360000, 360000)))))) || vertices > 20000 || !number(s.widthMm, 0.001, 1e7) || !number(s.heightMm, 0.001, 1e7) || (s.isOpen !== undefined && typeof s.isOpen !== 'boolean') || (s.sourceFormat !== undefined && !['preset','svg','dxf'].includes(String(s.sourceFormat)))) return fail();
+  // Preserve saved coordinates. Only future recalculations use the remaining mixed mode.
+  if (p.layoutMode === 'natural-sparse' || p.layoutMode === 'natural-mixed') {
+    p.layoutMode = 'free-mix';
+  }
   const ids = new Set(catalog.map(x => x.id));
   if (!Array.isArray(p.selectedSizeIds) || p.selectedSizeIds.length < 1 || p.selectedSizeIds.length > 150 || !p.selectedSizeIds.every(x => typeof x === 'string' && ids.has(x)) || new Set(p.selectedSizeIds).size !== p.selectedSizeIds.length || !LAYOUT_MODES.some(m => m.available && m.id === p.layoutMode) || (s.isOpen === true && p.layoutMode !== 'line' && p.layoutMode !== 'double-line') || (p.lineSizeId !== undefined && (typeof p.lineSizeId !== 'string' || !ids.has(p.lineSizeId))) || !number(p.gap,0,10) || !number(p.edgeGap,0,15) || !number(p.step,0.5,4) || !number(p.seed,1,2147483647) || !Number.isInteger(p.seed) || !number(p.density ?? 100,10,100) || !number(p.lineOffset ?? 0,-15,15) || !['stone','hole'].includes(String(p.gapBasis))) return fail();
+  if (p.gradientAxis !== undefined && !validAxis(p.gradientAxis)) return fail();
   const optionalNumber = (key: string, min: number, max: number) => p[key] === undefined || number(p[key], min, max);
   const optionalChoice = (key: string, values: string[]) => p[key] === undefined || (typeof p[key] === 'string' && values.includes(p[key] as string));
   if (!optionalNumber('startDensity',10,100) || !optionalNumber('endDensity',10,100) || !optionalNumber('diagonalAngle',-90,90) || !optionalNumber('rowGap',0,10) || !optionalNumber('ringGap',0,10) || !optionalNumber('centerOffsetX',-50,50) || !optionalNumber('centerOffsetY',-50,50) || !optionalNumber('doubleLineOffset',0,10) || !optionalChoice('gradientDirection',['right','left','up','down']) || !optionalChoice('radialDirection',['uniform','center-dense','edge-dense']) || !optionalChoice('doubleLineSide',['both','left','right']) || !optionalChoice('borderFillType',['natural-mixed','grid','honeycomb']) || !optionalChoice('optimizationLevel',['quick','balanced','dense','maximum','ultra']) || !optionalChoice('ratioMode',['strict','balanced','density','free-fill']) || (p.borderSizeId !== undefined && (typeof p.borderSizeId !== 'string' || !ids.has(p.borderSizeId))) || (p.fillSizeId !== undefined && (typeof p.fillSizeId !== 'string' || !ids.has(p.fillSizeId))) || (p.sizeRatios !== undefined && (!object(p.sizeRatios) || !Object.entries(p.sizeRatios).every(([k, v]) => ids.has(k) && number(v, 0, 100))))) return fail();

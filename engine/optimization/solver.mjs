@@ -228,6 +228,7 @@ export async function solve(input,options) {
   const c=context(input,ratioMode)
   let cancelled=false, completed=0, initial=0, stale=0
   c.stop=()=> (cancelled ||= !!shouldCancel?.()) || elapsed()>=timeBudgetMs
+  c.gapCache=new Map()
   let best=audit([],c)
   const cap=Math.ceil(c.estimate*c.density/100)
   const preview=onProgress && c.active.every(({size})=>
@@ -238,6 +239,7 @@ export async function solve(input,options) {
     if (!next.valid || (points.length===best.stones.length &&
         next.metrics.stoneCoveragePercent<=best.metrics.stoneCoveragePercent)) return false
     best=next
+    c.gapCache.clear()
     if (preview && initialised) report(current,100*(current-1)/maxVariants,true)
     return true
   }

@@ -1,15 +1,38 @@
 import { describe, expect, it } from 'vitest';
-import { SHAPE_PRESETS, STONE_SIZE_CATALOG } from '../data/presets';
+import { LAYOUT_MODES, SHAPE_PRESETS, STONE_SIZE_CATALOG } from '../data/presets';
 import { calculatePlacement } from './realPlacement';
 import { parseProject, serializeProject } from './projectFile';
 import type { PlacementSettings } from '../types/studio';
 
 describe('Bilgisayara proje kaydetme', () => {
-  const settings: PlacementSettings = { shapeId: 'heart', selectedSizeIds: ['ss10'], layoutMode: 'natural-mixed', lineSizeId: 'ss10', gap: 0.4, edgeGap: 0.8, gapBasis: 'stone', step: 1.5, seed: 1, density: 50 };
+  const settings: PlacementSettings = { shapeId: 'heart', selectedSizeIds: ['ss10'], layoutMode: 'free-mix', lineSizeId: 'ss10', gap: 0.4, edgeGap: 0.8, gapBasis: 'stone', step: 1.5, seed: 1, density: 50 };
   const catalog = [...STONE_SIZE_CATALOG, { id: 'custom-1', ssCode: 'Özel', label: 'Özel taş', stoneDiameter: 3.1, holeDiameter: 3.4, colorHex: '#112233' }];
   const shape = SHAPE_PRESETS.find(item => item.id === 'heart')!;
   const result = calculatePlacement(shape, catalog.filter(item => item.id === 'ss10'), settings);
   const project = { shape, catalog, settings, result, rawDxfSource: null };
+
+  it('farklı ölçüler aynı renkliyse ayırır ve göreli geçiş çizgisini saklar',()=>{
+    const sizes=catalog.slice(0,4).map(s=>({...s,colorHex:'#cc3300'}));
+    const gradientAxis={start:{x:0.12,y:0.3},end:{x:0.8,y:0.95}};
+    const options: PlacementSettings={...settings,layoutMode:'density-gradient',gradientAxis,
+      selectedSizeIds:sizes.map(s=>s.id),lineSizeId:sizes[0].id,density:100};
+    const data={...project,catalog:sizes,settings:options,result:calculatePlacement(shape,sizes,options)};
+    const loaded=parseProject(serializeProject(data));
+    expect(new Set(loaded.result.stones.map(s=>s.colorHex)).size).toBe(4);
+    expect(loaded.settings.gradientAxis).toEqual(gradientAxis);
+    gradientAxis.end=gradientAxis.start;
+    expect(()=>parseProject(serializeProject(data))).toThrow();
+  });
+
+  it.each(['natural-sparse', 'natural-mixed'])('%s menüden kalksa da eski proje konumlarını korur', mode => {
+    expect(LAYOUT_MODES.map(item => item.id)).not.toContain(mode);
+    const legacy = JSON.parse(serializeProject(project));
+    legacy.settings.layoutMode = mode;
+    const loaded = parseProject(JSON.stringify(legacy));
+    expect(loaded.settings.layoutMode).toBe('free-mix');
+    expect(loaded.settings.density).toBe(settings.density);
+    expect(loaded.result.stones).toEqual(result.stones);
+  });
 
   it('şekli, ayarları, özel taşları ve gerçek taş konumlarını geri yükler', () => {
     const loaded = parseProject(serializeProject(project));

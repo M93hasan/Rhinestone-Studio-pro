@@ -1,3 +1,4 @@
+import { GradientHandles } from './GradientHandles';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { CanvasTools, type CanvasToolProps } from './CanvasTools';
 import { manualStone, blockedReason } from '../services/manualPlacement';
@@ -53,7 +54,7 @@ export const PreviewCanvas = memo(function PreviewCanvas({
   pan,
   onChangePan, tools, editPoint,
 }: PreviewCanvasProps) {
-  const editing = tools && tools.tool !== 'pan' && tools.ready;
+  const editing = tools && tools.tool !== 'gradient' && tools.tool !== 'pan' && tools.ready;
   const [cursor, setCursor] = useState<Point2D | null>(null);
   const candidate = cursor && editing && tools.tool === 'add' ? manualStone(cursor, tools.size, 'cursor') : null;
   const allowed = candidate && tools && !blockedReason(shape, tools.settings, result?.stones ?? [], candidate);
@@ -532,6 +533,9 @@ export const PreviewCanvas = memo(function PreviewCanvas({
         />
 
         {/* Alt bilgi çubuğu */}
+        {tools?.tool === 'gradient' && tools.settings.layoutMode === 'density-gradient' && stageSize.width>0 && stageSize.height>0 &&
+          <GradientHandles shape={shape} tools={tools} viewBox={viewBoxBox.str}
+            scale={computeViewportTransform(viewBoxBox,stageSize.width,stageSize.height).scale}/>}
         {candidate && <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" viewBox={viewBoxBox.str}>
           <circle cx={candidate.x} cy={candidate.y} r={Math.max(candidate.stoneDiameter,candidate.holeDiameter)/2}
             fill={allowed ? '#10b981' : '#ef4444'} fillOpacity=".22" stroke={allowed ? '#047857' : '#dc2626'}

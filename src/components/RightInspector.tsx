@@ -102,8 +102,6 @@ const SINGLE_STONE_MODES: LayoutModeId[] = [
 ];
 
 const SEEDED_MODES: LayoutModeId[] = [
-  'natural-mixed',
-  'natural-sparse',
   'free-mix',
   'density-gradient',
   'size-gradient',
@@ -160,8 +158,6 @@ export function RightInspector({
     SEEDED_MODES.includes(mode) ||
     (mode === 'border-fill' && (settings.borderFillType ?? 'natural-mixed') === 'natural-mixed');
   const supportsRatios =
-    mode === 'natural-mixed' ||
-    mode === 'natural-sparse' ||
     mode === 'free-mix' ||
     (mode === 'border-fill' && (settings.borderFillType ?? 'natural-mixed') === 'natural-mixed');
   const selectedIds = selectedSizes.map((s) => s.id);
@@ -172,7 +168,7 @@ export function RightInspector({
   const activeRatioModeInfo = RATIO_MODES.find((r) => r.id === ratioMode) ?? RATIO_MODES[1];
   const hasZeroRatioStone = selectedSizes.some((s) => clampRatioValue(settings.sizeRatios?.[s.id] ?? 0) === 0);
 
-  const density = settings.density ?? (mode === 'natural-sparse' ? 55 : 75);
+  const density = settings.density ?? 75;
   const gradientDirection = settings.gradientDirection ?? 'right';
   const startDensity = settings.startDensity ?? 100;
   const endDensity = settings.endDensity ?? 20;
@@ -421,7 +417,7 @@ export function RightInspector({
         </h2>
 
         <div className="flex flex-col gap-4">
-          {mode === 'natural-mixed' && (
+          {mode === 'free-mix' && (
             <fieldset className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] p-3">
               <legend className="px-1 text-xs font-semibold text-[var(--studio-ink)]">
                 Yerleşim Kalitesi
@@ -460,7 +456,7 @@ export function RightInspector({
             </fieldset>
           )}
 
-          {!['natural-sparse', 'free-mix', 'radial-outward'].includes(mode) && <div>
+          {mode !== 'radial-outward' && <div>
             <div className="mb-1 flex items-center justify-between gap-2">
               <label htmlFor="input-density" className="text-sm font-medium text-[var(--studio-ink)]">Taş sıklığı / yoğunluğu</label>
               <span className="font-mono-num text-xs font-semibold">%{settings.density ?? 100}</span>
@@ -586,8 +582,8 @@ export function RightInspector({
             </div>
           )}
 
-          {/* Doğal Seyrek, Serbest Karışım ve Merkezden Dışa yoğunluk ayarı */}
-          {(mode === 'natural-sparse' || mode === 'free-mix' || mode === 'radial-outward') && (
+          {/* Merkezden Dışa yoğunluk ayarı */}
+          {mode === 'radial-outward' && (
             <div>
               <div className="mb-1 flex items-center justify-between gap-2">
                 <label htmlFor="input-density" className="text-sm font-medium text-[var(--studio-ink)]">
@@ -632,7 +628,7 @@ export function RightInspector({
                   <label
                     key={dir.id}
                     className={`studio-transition flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
-                      gradientDirection === dir.id
+                      (mode !== 'density-gradient' || !settings.gradientAxis) && gradientDirection === dir.id
                         ? 'border-[var(--studio-accent)] bg-white text-[var(--studio-ink)]'
                         : 'border-[var(--studio-border)] bg-transparent text-[var(--studio-muted)]'
                     }`}
@@ -641,8 +637,8 @@ export function RightInspector({
                       type="radio"
                       name="gradientDirection"
                       value={dir.id}
-                      checked={gradientDirection === dir.id}
-                      onChange={() => onUpdateSettings({ gradientDirection: dir.id })}
+                      checked={(mode !== 'density-gradient' || !settings.gradientAxis) && gradientDirection === dir.id}
+                      onChange={() => onUpdateSettings({ gradientDirection: dir.id, ...(mode==='density-gradient' ? {gradientAxis:undefined} : {}) })}
                     />
                     <span>{dir.label}</span>
                   </label>
@@ -1013,8 +1009,8 @@ export function RightInspector({
 
           {/* Örnekleme adımı (Doğal Sık) ve varyasyon tohumu */}
           {showSeedControl && (
-            <div className={`grid gap-2.5 ${mode === 'natural-mixed' ? 'grid-cols-2' : 'grid-cols-1'}`}>
-              {mode === 'natural-mixed' && (
+            <div className={`grid gap-2.5 ${mode === 'free-mix' ? 'grid-cols-2' : 'grid-cols-1'}`}>
+              {mode === 'free-mix' && (
                 <div>
                   <label htmlFor="input-step" className="mb-1 block text-xs font-medium text-[var(--studio-muted)]">
                     Izgara adımı (mm)

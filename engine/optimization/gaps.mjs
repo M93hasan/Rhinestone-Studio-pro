@@ -19,7 +19,13 @@ function voids(points,c,r) {
   const {width,height,minX,minY}=c.bounds
   function score(x,y) {
     let d=Math.min(c.cell,c.wall(x,y)-c.edgeGap)
-    grid.near(x,y,2,p=>{ d=Math.min(d,Math.hypot(x-p.x,y-p.y)-p.r-c.gap) })
+    if (d<=0) return d
+    grid.near(x,y,2,p=>{
+      const dx=x-p.x, dy=y-p.y
+      if (dx*dx+dy*dy<=(d+p.r+c.gap+1e-9)**2) {
+        d=Math.min(d,Math.hypot(dx,dy)-p.r-c.gap)
+      }
+    })
     return d
   }
   function visit(x,y) {
@@ -58,19 +64,27 @@ function voids(points,c,r) {
 // sizes. Contacts propagate into the surrounding packing during descent.
 export function insert(points,c,types,accept,variant) {
   for (const type of types) {
-    const gaps=voids(points,c,type.r)
-    for (const site of gaps.slice(0,3)) {
+    // Repeated variants on the same accepted layout share identical voids.
+    let gaps=c.gapCache.get(type)
+    if (!gaps) {
+      gaps=voids(points,c,type.r).slice(0,3).map(site=>({...site,failed:new Set()}))
+      c.gapCache.set(type,gaps)
+    }
+    for (const site of gaps) {
       if (c.stop()) return false
+      const shift=variant%2===0 && site.d<type.r ? (variant/2)%(Math.min(points.length,5)+1) : 0
+      if (site.failed.has(shift)) continue
       const distance=p=>(p.x-site.x)**2+(p.y-site.y)**2
       const trial=points.map(p=>({...p})).sort((a,b)=>distance(a)-distance(b))
       const cluster=trial.splice(0,5)
       cluster.push({x:site.x,y:site.y,...type})
-      if (variant%2===0 && site.d<type.r) {
+      if (shift) {
         const coords=cluster.map(({x,y})=>({x,y}))
-        cluster.forEach((p,i)=>Object.assign(p,coords[(i+variant/2)%coords.length]))
+        cluster.forEach((p,i)=>Object.assign(p,coords[(i+shift)%coords.length]))
       }
       trial.push(...cluster)
       if (relax(trial,c,350) && accept(trial)) return true
+      site.failed.add(shift)
     }
   }
   return false
