@@ -1,3 +1,5 @@
+import {profile} from '../../engine/stone-profile.mjs';
+import {measure} from '../services/forms';
 import { SelectionTools } from './SelectionTools';
 import { GradientHandles } from './GradientHandles';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
@@ -541,15 +543,18 @@ export const PreviewCanvas = memo(function PreviewCanvas({
           <GradientHandles shape={shape} tools={tools} viewBox={viewBoxBox.str}
             scale={computeViewportTransform(viewBoxBox,stageSize.width,stageSize.height).scale}/>}
         {candidate && <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" viewBox={viewBoxBox.str}>
+          {candidate.form && candidate.form!=='round'?<polygon
+            points={profile(candidate.form,candidate.width!,candidate.height!).points.map(p=>(p.x+candidate.x)+','+(p.y+candidate.y)).join(' ')}
+            fill={allowed?'#10b981':'#ef4444'} fillOpacity=".22" stroke={allowed?'#047857':'#dc2626'} strokeWidth="2" vectorEffect="non-scaling-stroke"/>:
           <circle cx={candidate.x} cy={candidate.y} r={Math.max(candidate.stoneDiameter,candidate.holeDiameter)/2}
             fill={allowed ? '#10b981' : '#ef4444'} fillOpacity=".22" stroke={allowed ? '#047857' : '#dc2626'}
-            strokeWidth="2" vectorEffect="non-scaling-stroke"/>
+            strokeWidth="2" vectorEffect="non-scaling-stroke"/>}
         </svg>}
         <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-center justify-between gap-2">
           <div className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface)]/95 px-2.5 py-1.5 text-xs text-[var(--studio-ink)] shadow-sm">
             {hoveredStone ? (
               <span className="font-mono-num">
-                <strong>{hoveredStone.ssCode}</strong> · Ø {hoveredStone.stoneDiameter} mm · ({hoveredStone.x.toFixed(1)},{' '}
+                <strong>{hoveredStone.ssCode}</strong> · {measure(hoveredStone)} · ({hoveredStone.x.toFixed(1)},{' '}
                 {hoveredStone.y.toFixed(1)})
               </span>
             ) : (

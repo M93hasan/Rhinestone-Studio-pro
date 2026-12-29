@@ -21,7 +21,7 @@ export function stoneAt(stones: PlacedStone[], point: Point2D) {
 export function manualStone(point: Point2D, size: StoneSizeSpec, id: string): PlacedStone {
   return {
     x: +point.x.toFixed(6), y: +point.y.toFixed(6), id, sizeId: size.id, manual: true,
-    ssCode: size.ssCode, stoneDiameter: size.stoneDiameter,
+    form:size.form,width:size.width,height:size.height, ssCode: size.ssCode, stoneDiameter: size.stoneDiameter,
     holeDiameter: size.holeDiameter, colorHex: size.colorHex,
   };
 }
@@ -62,6 +62,7 @@ export function composeEdits(base: PlacementResult, edits: Edit[], catalog: Ston
     !pins.some(p => conflicts(p, s, settings.gap)));
   stones.push(...pins);
   const used = new Set([...settings.selectedSizeIds, ...pins.map(p => p.sizeId)]);
+  if (settings.contourSizeId) used.add(settings.contourSizeId);
   const result = buildPlacementResultFromStones({
     stones, settings, shape, sizes: catalog.filter(s => used.has(s.id)),
     initialStoneCount: base.totalStones, elapsedMs: base.elapsedMs,

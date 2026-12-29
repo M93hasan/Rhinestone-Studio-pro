@@ -1,3 +1,5 @@
+import {measure} from '../services/forms';
+import { ContourChoice } from './ContourChoice';
 import { BarChart3, CheckCircle2, Gauge, History, Percent, Ruler, Shuffle, Square } from 'lucide-react';
 import {
   computeMaxRatioDeviation,
@@ -27,6 +29,7 @@ interface RightInspectorProps {
   onChangeRatio?: (sizeId: string, value: number) => void;
   onNormalizeRatios?: () => void;
   selectedSizes: StoneSizeSpec[];
+  catalog: StoneSizeSpec[];
   summarySizes?: StoneSizeSpec[];
   result: PlacementResult | null;
   isOptimizing?: boolean;
@@ -136,7 +139,7 @@ export function RightInspector({
   onRerunWithNewSeed,
   onChangeRatio,
   onNormalizeRatios,
-  selectedSizes,
+  selectedSizes, catalog,
   summarySizes = selectedSizes,
   result,
   isOptimizing = false,
@@ -183,6 +186,7 @@ export function RightInspector({
   const borderFillType = settings.borderFillType ?? 'natural-mixed';
 
   const metrics = result?.metrics;
+  const contourCount=result?.stones.filter(s=>s.contour).length ?? 0;
   const progressGain = optimizationProgress
     ? optimizationProgress.bestStoneCount - optimizationProgress.initialStoneCount
     : 0;
@@ -417,6 +421,9 @@ export function RightInspector({
         </h2>
 
         <div className="flex flex-col gap-4">
+          {!shape.isOpen && mode!=='contour' && mode!=='border-fill' &&
+            <ContourChoice catalog={catalog} value={settings.contourSizeId}
+              onChange={contourSizeId=>onUpdateSettings({contourSizeId})}/>}
           {mode === 'free-mix' && (
             <fieldset className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] p-3">
               <legend className="px-1 text-xs font-semibold text-[var(--studio-ink)]">
@@ -484,7 +491,7 @@ export function RightInspector({
                 {selectedSizes.length === 0 && <option value="">Önce taş boyu seçin</option>}
                 {selectedSizes.map((size) => (
                   <option key={size.id} value={size.id}>
-                    {size.ssCode} · {size.stoneDiameter} mm
+                    {size.ssCode} · {measure(size)}
                   </option>
                 ))}
               </select>
@@ -503,16 +510,16 @@ export function RightInspector({
                   id="border-stone"
                   className="w-full rounded-lg border border-[var(--studio-border)] bg-white p-2 text-xs text-[var(--studio-ink)]"
                   value={
-                    selectedSizes.some((s) => s.id === settings.borderSizeId)
+                    settings.contourSizeId ?? (selectedSizes.some((s) => s.id === settings.borderSizeId)
                       ? settings.borderSizeId
-                      : selectedSizes[0]?.id ?? ''
+                      : selectedSizes[0]?.id ?? '')
                   }
-                  onChange={(e) => onUpdateSettings({ borderSizeId: e.target.value })}
+                  onChange={(e) => onUpdateSettings({ borderSizeId: e.target.value, contourSizeId:e.target.value })}
                 >
                   {selectedSizes.length === 0 && <option value="">Önce taş boyu seçin</option>}
-                  {selectedSizes.map((size) => (
+                  {catalog.map((size) => (
                     <option key={size.id} value={size.id}>
-                      {size.ssCode} · Taş {size.stoneDiameter} mm
+                      {size.ssCode} · Taş {measure(size)}
                     </option>
                   ))}
                 </select>
@@ -573,7 +580,7 @@ export function RightInspector({
                     {selectedSizes.length === 0 && <option value="">Önce taş boyu seçin</option>}
                     {selectedSizes.map((size) => (
                       <option key={size.id} value={size.id}>
-                        {size.ssCode} · Taş {size.stoneDiameter} mm
+                        {size.ssCode} · Taş {measure(size)}
                       </option>
                     ))}
                   </select>
@@ -1106,7 +1113,7 @@ export function RightInspector({
                           />
                           <span>{size.ssCode}</span>
                           <span className="font-mono-num text-[11px] font-normal text-[var(--studio-muted)]">
-                            ({size.stoneDiameter} mm)
+                            ({measure(size)})
                           </span>
                         </label>
                         <div className="flex items-center gap-1">
@@ -1352,6 +1359,9 @@ export function RightInspector({
           </div>
         </div>
 
+        {contourCount>0 && result && <p className="my-2 text-xs text-stone-600">
+          Kontur {contourCount} taş · Diğer {result.totalStones-contourCount} taş. Oranlar tüm taşları kapsar.
+        </p>}
         <table className="w-full border-collapse text-left text-xs">
           <caption className="visually-hidden">Boya göre taş adet ve oran dağılımı</caption>
           <thead>
@@ -1374,7 +1384,7 @@ export function RightInspector({
             {summarySizes.map((size) => {
               const count = result?.countsBySize[size.id] ?? 0;
               const actualPct = result?.actualRatios?.[size.id];
-              const targetPct = result?.targetRatios?.[size.id];
+              const targetPct = contourCount ? undefined : result?.targetRatios?.[size.id];
               const withinTolerance =
                 targetPct !== undefined && actualPct !== undefined
                   ? isRatioWithinTolerance(targetPct, actualPct, result?.ratioMode ?? ratioMode, result?.totalStones ?? 0)
@@ -1392,7 +1402,7 @@ export function RightInspector({
                     </span>
                   </td>
                   <td className="font-mono-num py-2 px-1.5 text-[11px] text-[var(--studio-muted)]">
-                    {size.stoneDiameter} mm
+                    {measure(size)}
                   </td>
                   <td className="font-mono-num py-2 px-1.5 text-right font-semibold text-[var(--studio-ink)]">
                     {count}

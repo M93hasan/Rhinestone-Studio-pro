@@ -1,3 +1,4 @@
+import type { ProfileSpec } from '../engine/stone-profile.mjs';
 import { checkClearances, type ClearanceStone } from '../engine/clearance.mjs';
 import { exportCutSvg } from '../engine/svg-export.mjs';
 import { exportCutDxf, type DxfExportReference } from '../engine/dxf-export.mjs';
@@ -62,7 +63,7 @@ function validateReference(value: unknown): asserts value is DxfExportReference 
   }
 }
 
-export function prepareCutDxfExport(stones: ClearanceStone[], gap: number, heightMm?: number, reference?: unknown): string {
+export function prepareCutDxfExport(stones: (ClearanceStone & ProfileSpec)[], gap: number, heightMm?: number, reference?: unknown): string {
   validateCut(stones, gap);
   // A horizontal open line has zero height and is a valid DXF reference.
   if (heightMm !== undefined && (!Number.isFinite(heightMm) || heightMm < 0 || heightMm > 1e8)) {

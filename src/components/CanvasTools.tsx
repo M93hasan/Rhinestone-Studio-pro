@@ -1,4 +1,5 @@
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Eraser, Hand, PlusCircle, Redo2, Shuffle, Undo2 } from 'lucide-react';
+import {measure} from '../services/forms';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Eraser, Hand, PlusCircle, Redo2, Undo2 } from 'lucide-react';
 import type { EditTool, Edit } from '../services/manualPlacement';
 import type { PlacementSettings, StoneSizeSpec } from '../types/studio';
 
@@ -14,13 +15,13 @@ export interface CanvasToolProps {
   update: (patch: Partial<PlacementSettings>) => void;
   undo?: () => void;
   redo?: () => void;
-  next: () => void;
+
   ready: boolean;
   open: boolean;
   message: string;
 }
 
-export function CanvasTools({tool, select, size, catalog, choose, settings, update, undo, redo, next, ready, open, message}: CanvasToolProps) {
+export function CanvasTools({tool, select, size, catalog, choose, settings, update, undo, redo, ready, open, message}: CanvasToolProps) {
   const gradient = settings.layoutMode === 'density-gradient';
   const mixed = settings.layoutMode === 'free-mix';
   const strength = Math.abs((settings.startDensity ?? 100) - (settings.endDensity ?? 20));
@@ -31,17 +32,13 @@ export function CanvasTools({tool, select, size, catalog, choose, settings, upda
       <button aria-pressed={tool === 'add'} onClick={() => select('add')}><PlusCircle/>Taş ekle</button>
       <select aria-label="Elle eklenecek taş boyu" value={size.id}
         onChange={e => { choose(e.target.value); select('add'); }}>
-        {catalog.map(s => <option key={s.id} value={s.id}>{s.ssCode} · {s.stoneDiameter} mm</option>)}
+        {catalog.map(s => <option key={s.id} value={s.id}>{s.ssCode} · {measure(s)}</option>)}
       </select>
       <button aria-pressed={tool === 'erase'} onClick={() => select('erase')}><Eraser/>Sil</button>
       <button disabled={!undo || !ready} aria-label="Taş düzenlemesini geri al" title="Geri al" onClick={undo}><Undo2/></button>
       <button disabled={!redo || !ready} aria-label="Taş düzenlemesini yinele" title="Yinele" onClick={redo}><Redo2/></button>
     </div>
     {!open && <div className="canvas-row">
-      <button aria-pressed={gradient} onClick={() => update(gradient ? {layoutMode:'free-mix'} :
-        {layoutMode:'density-gradient', startDensity:settings.startDensity ?? 100, endDensity:settings.endDensity ?? 20, density:100})}>
-        <span className="fade-sample"/>Yoğun → Seyrek
-      </button>
       {gradient && <>
         <button aria-pressed={tool==='gradient'} onClick={()=>select(tool==='gradient'?'pan':'gradient')}>Geçiş çiz</button>
         <button onClick={()=>update({startDensity:settings.endDensity ?? 20,endDensity:settings.startDensity ?? 100})}>Ters çevir</button>
@@ -57,16 +54,15 @@ export function CanvasTools({tool, select, size, catalog, choose, settings, upda
         </label>
       </>}
       {mixed && <>
-        <button aria-pressed={!!settings.dispersion} onClick={()=>update({dispersion:settings.dispersion?0:60})}>Doğal dağınık</button>
-        {settings.dispersion!==undefined && <label className="flex items-center gap-2">Dağınıklık
-          <input type="range" className="w-24" min={0} max={100} step={5} value={settings.dispersion}
-            onChange={e=>update({dispersion:Number(e.target.value)})}/> %{settings.dispersion}
-        </label>}
+        <label className="flex items-center gap-2">Doğal dağınık
+          <input type="range" className="w-24" min={0} max={100} step={5} value={settings.dispersion??0}
+            onChange={e=>update({dispersion:Number(e.target.value)})}/> %{settings.dispersion??0}
+        </label>
       </>}
       {mixed && <button aria-pressed={!!settings.spreadLarge} onClick={() => update({spreadLarge:!settings.spreadLarge})}>
         Büyük taşları dağıt
       </button>}
-      {(mixed || gradient) && <button onClick={next} title="Aynı ayarlarla farklı bir dizilim oluştur"><Shuffle/>Yeni desen</button>}
+
     </div>}
     {gradient && tool==='gradient' && <div className="canvas-hint">Geçişi çizmek için sürükle. Uçlardan yönü ve uzunluğu değiştir.</div>}
     {tool !== 'select' && tool !== 'pan' && tool !== 'gradient' && <div aria-live="polite" className="canvas-hint">

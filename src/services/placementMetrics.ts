@@ -1,3 +1,4 @@
+import {profile} from '../../engine/stone-profile.mjs';
 import { checkClearances } from '../../engine/clearance.mjs';
 import { checkBoundaries } from './boundaryCheck';
 import { getNormalizedTargetRatios } from './ratioUtils';
@@ -218,6 +219,10 @@ export function computePlacementMetrics(params: {
   let holeArea = 0;
   for (let i = 0; i < stones.length; i++) {
     const s = stones[i];
+    if(s.form && s.form!=='round'){
+      const area=profile(s.form,s.width!,s.height!).area;
+      stoneArea+=area; holeArea+=area; continue;
+    }
     stoneArea += Math.PI * Math.pow(s.stoneDiameter / 2, 2);
     holeArea += Math.PI * Math.pow(s.holeDiameter / 2, 2);
   }

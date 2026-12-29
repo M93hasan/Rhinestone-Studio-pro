@@ -1,3 +1,4 @@
+import { startStudio, finishSetup } from './test/startStudio';
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
@@ -33,6 +34,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
   it('düzenlenen taş ölçüsünü yenileme sonrası korur', async () => {
     const user = userEvent.setup();
     const view = render(<App />);
+    await startStudio();
     await user.click(screen.getByRole('button', {name:'SS20 ölçüsünü düzenle'}));
     const hole = screen.getByLabelText('Gerçek taş çapı (mm)');
     await user.clear(hole); await user.type(hole, '5.2');
@@ -40,17 +42,19 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     expect(JSON.parse(localStorage.getItem('rhinestone-stone-catalog-v1') ?? '[]')).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'ss20', stoneDiameter: 5.2, holeDiameter: 5.2 })]));
     view.unmount();
     render(<App />);
+    await startStudio();
     expect(screen.getByRole('checkbox', {name:/SS20/i}).closest('label')).toHaveTextContent(/Ø\s*5\.2\s*mm/i);
   }, 15000);
   it('Türkçe ana başlıkları, görünüm araç çubuğunu ve taş özeti tablosunu gösterir', async () => {
     render(<App />);
+    await startStudio();
 
     expect(screen.getByRole('heading', { level: 1, name: /Rhinestone Studio Pro/i })).toBeInTheDocument();
     expect(screen.getByRole('toolbar', { name: /Önizleme ve tuval araçları/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Gerçekçi taş' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Teknik taş' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Teknik taş' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Lazer kesim' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Taş ve kesim' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Taş ve kesim' })).toBeNull();
 
     await waitFor(() => {
       expect(screen.getByRole('table')).toBeInTheDocument();
@@ -60,23 +64,22 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
   });
 
   it('şekil değiştirildiğinde önizleme başlığını günceller ve iç boşluklu şekli destekler', async () => {
-    const user = userEvent.setup();
     render(<App />);
-
-    const ringButton = screen.getByRole('button', { name: /Çift Halka/i });
-    await user.click(ringButton);
-
-    expect(ringButton).toHaveAttribute('aria-pressed', 'true');
+    await startStudio();
+    expect(screen.queryByText('Çift Halka')).toBeNull();
+    await waitFor(()=>expect(screen.getByText('Projeyi kaydet')).toBeEnabled(),{timeout:8000});
+    await startStudio('Çift Halka');
     await waitFor(() => {
       expect(
         screen.getByRole('img', { name: /Çift Halka şekli içinde .* taş önizlemesi/i }),
       ).toBeInTheDocument();
     });
-  });
+  }, 25000);
 
   it('lazer görünümünde tek taş ölçüsü kullanır', async () => {
     const user = userEvent.setup();
     render(<App />);
+    await startStudio();
 
     const holesBtn = screen.getByRole('button', { name: 'Lazer kesim' });
     await user.click(holesBtn);
@@ -90,6 +93,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
   it('hiç taş boyu seçilmediğinde uyarı gösterir', async () => {
     const user = userEvent.setup();
     render(<App />);
+    await startStudio();
 
     await user.click(screen.getByRole('checkbox', { name: /SS16/i }));
     await user.click(screen.getByRole('checkbox', { name: /SS10/i }));
@@ -104,6 +108,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
   it('sınır takibi modunu etkinleştirir ve tek taş seçimiyle yerleşim üretir', async () => {
     const user = userEvent.setup();
     render(<App />);
+    await startStudio();
     const contourBtn = screen.getByRole('button', { name: /^Sınır Takibi/i });
     expect(contourBtn).toHaveAttribute('aria-disabled', 'false');
     await user.click(contourBtn);
@@ -117,6 +122,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
   it('düzenli ızgara ve bal peteği yerleşim modlarına geçiş yapar', async () => {
     const user = userEvent.setup();
     render(<App />);
+    await startStudio();
 
     const gridBtn = screen.getByRole('button', { name: /^Düzenli Izgara/i });
     await user.click(gridBtn);
@@ -131,15 +137,14 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
   });
 
   it('açık çizgi seçildiğinde çizgi takibini ve tek taş seçimini gösterir', async () => {
-    const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getByRole('button', {name:/^Açık Çizgi 72/i}));
+    await startStudio('Açık Çizgi');
     expect(screen.getByRole('button', {name:/^Çizgi Takibi/i})).toHaveAttribute('aria-pressed','true');
     expect(screen.getByLabelText('Çizgide kullanılacak taş')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('img', {name:/Açık Çizgi şekli içinde [1-9]/i})).toBeInTheDocument());
   });
 
-  it('SVG yükler, hedef genişliği gösterir ve SVG İndir butonunu yönetir', async () => {
+  it('SVG yükler, hedef genişliği gösterir ve DXF İndir butonunu yönetir', async () => {
     const user = userEvent.setup();
     const origCreate = URL.createObjectURL;
     const origRevoke = URL.revokeObjectURL;
@@ -151,8 +156,9 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
 
     try {
       render(<App />);
+    await startStudio();
 
-      const exportBtn = screen.getByRole('button', { name: 'SVG İndir' });
+      const exportBtn = screen.getByRole('button', { name: 'DXF İndir' });
       await waitFor(() => expect(exportBtn).toHaveAttribute('aria-disabled', 'false'));
       fireEvent.change(screen.getByLabelText('Taşlar arası boşluk sayısal değer (mm)'), {target:{value:'0.9'}});
       expect(exportBtn).toHaveAttribute('aria-disabled','true');
@@ -163,18 +169,20 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
       const file = new File([svgContent], 'kare-rozet.svg', { type: 'image/svg+xml' });
       const fileInput = screen.getByLabelText('SVG veya DXF dosyası seç');
       await user.upload(fileInput, file);
+      await screen.findByText('Kullanacağın taşları seç');
+      finishSetup();
 
       await waitFor(() => {
         expect(screen.getByRole('img', { name: /kare-rozet şekli içinde [1-9]/i })).toBeInTheDocument();
         expect(screen.getByLabelText('Yüklenen şekil genişliği (mm)')).toBeInTheDocument();
-        expect(exportBtn).toHaveAttribute('aria-disabled', 'false');
+        expect(screen.getByRole('button', { name: 'DXF İndir' })).toHaveAttribute('aria-disabled', 'false');
       }, { timeout: 3000 });
 
-      await user.click(exportBtn);
+      await user.click(screen.getByRole('button', { name: 'DXF İndir' }));
       await waitFor(() => {
         expect(createMock).toHaveBeenCalledTimes(1);
         expect(anchorClickSpy).toHaveBeenCalledTimes(1);
-        expect(screen.getByRole('status')).toHaveTextContent(/kare-rozet-delikler\.svg/i);
+        expect(screen.getByRole('status')).toHaveTextContent(/kare-rozet-delikler\.dxf/i);
       });
     } finally {
       URL.createObjectURL = origCreate;
@@ -195,6 +203,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
 
     try {
       render(<App />);
+    await startStudio();
 
       const dxfContent = [
         '0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '4', '0', 'ENDSEC',
@@ -207,6 +216,8 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
       const dxfFile = new File([dxfContent], 'kalip-ornek.dxf', { type: 'application/dxf' });
       const fileInput = screen.getByLabelText('SVG veya DXF dosyası seç');
       await user.upload(fileInput, dxfFile);
+      await screen.findByText('Kullanacağın taşları seç');
+      finishSetup();
 
       await waitFor(() => {
         expect(screen.getByRole('img', { name: /kalip-ornek şekli içinde [1-9]/i })).toBeInTheDocument();
@@ -233,6 +244,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
   it('yeni yerleşim türlerine geçildiğinde yalnızca o türe ait ayarları gösterir ve önizlemeyi günceller', async () => {
     const user = userEvent.setup();
     render(<App />);
+    await startStudio();
 
     // Serbest Karışım başlangıçta seçili ve adım/tohum ayarları görünür
     expect(screen.getByLabelText('Izgara adımı (mm)')).toBeInTheDocument();
@@ -286,6 +298,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
   it('manuel taş dağılım oranlarını günceller, %100e tamamlar, taş çıkarınca kalanlarla hesaplar ve görünüm değişiminde yerleşimi sıfırlamaz', async () => {
     const user = userEvent.setup();
     render(<App />);
+    await startStudio();
 
     await waitFor(() => {
       expect(screen.getByTestId('ratio-total-badge')).toHaveTextContent('Toplam: %100');
@@ -296,12 +309,12 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     const ariaBefore = previewImgBefore.getAttribute('aria-label');
 
     // Görünüm modu değiştirmek yerleşimi yeniden hesaplamaz
-    await user.click(screen.getByRole('button', { name: 'Teknik taş' }));
-    expect(document.querySelector('canvas[data-display-mode="technical"]')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Lazer kesim' }));
+    expect(document.querySelector('canvas[data-display-mode="holes"]')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Klasik Kalp şekli içinde/i }).getAttribute('aria-label')).toBe(ariaBefore);
 
-    await user.click(screen.getByRole('button', { name: 'Taş ve kesim' }));
-    expect(document.querySelector('canvas[data-display-mode="both"]')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Gerçekçi taş' }));
+    expect(document.querySelector('canvas[data-display-mode="realistic"]')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Klasik Kalp şekli içinde/i }).getAttribute('aria-label')).toBe(ariaBefore);
 
     // Sayısal oran değiştirildiğinde toplam güncellenir ve %100'e orantılı tamamla çalışır
@@ -326,6 +339,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     const user = userEvent.setup();
     localStorage.removeItem('rhinestone-placement-preferences-v1');
     render(<App />);
+    await startStudio();
 
     // Yerleşim Kalitesi varsayılan olarak Sık seçili olmalı ve tüm seçenekler bulunmalı
     expect(screen.getByText('Yerleşim Kalitesi')).toBeInTheDocument();
@@ -378,3 +392,29 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
 
 
 
+
+it('önce dosya, sonra taşlar ve yerleşim seçilir, kontur bağımsız değişir',async()=>{
+  render(<App/>);
+  expect(screen.queryByText('Taş Boyları')).toBeNull();
+  expect(screen.queryByText('Yerleşimi oluştur')).toBeNull();
+  const text='<svg xmlns="http://www.w3.org/2000/svg" width="50mm" height="50mm" viewBox="0 0 50 50"><rect width="50" height="50"/></svg>';
+  await userEvent.upload(screen.getByLabelText('SVG veya DXF dosyası seç'),new File([text],'test.svg',{type:'image/svg+xml'}));
+  const next=await screen.findByText('Yerleşim tipine geç');
+  expect(next).toBeDisabled();
+  fireEvent.click(screen.getByRole('checkbox',{name:/SS16/}));
+  fireEvent.click(next);
+  expect(screen.getByText('Yerleşimi oluştur')).toBeDisabled();
+  fireEvent.click(screen.getByText('Düzenli Izgara'));
+  fireEvent.click(screen.getByLabelText('Kontura da taş diz'));
+  fireEvent.change(screen.getByLabelText('Kontur taşı'),{target:{value:'ss10'}});
+  fireEvent.click(screen.getByText('Yerleşimi oluştur'));
+  await screen.findByRole('img',{name:/test şekli içinde [1-9]/});
+  expect(screen.getByRole('checkbox',{name:/SS10/})).not.toBeChecked();
+  expect(screen.getByLabelText('Kontur taşı')).toHaveValue('ss10');
+  fireEvent.change(screen.getByLabelText('Kontur taşı'),{target:{value:'ss6'}});
+  expect(screen.getByLabelText('Kontur taşı')).toHaveValue('ss6');
+  fireEvent.click(screen.getByRole('checkbox',{name:/SS20/}));
+  fireEvent.click(screen.getByRole('button',{name:/^Serbest Karışım/}));
+  expect(screen.getByLabelText('Kontur taşı')).toHaveValue('ss6');
+  await waitFor(()=>expect(screen.getByText('Projeyi kaydet')).toBeEnabled());
+},15000);

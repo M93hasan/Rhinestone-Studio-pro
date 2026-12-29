@@ -1,7 +1,8 @@
+import {stoneArea} from './forms';
 import { optimizePlacement } from '../../engine/optimization/index.mjs';
 import { checkClearances } from '../../engine/clearance.mjs';
 import { checkBoundaries } from './boundaryCheck';
-import { computeActualRatios, computePlacementMetrics } from './placementMetrics';
+import { computeShapeArea, computeActualRatios, computePlacementMetrics } from './placementMetrics';
 import { getNormalizedTargetRatios } from './ratioUtils';
 import type { PlacedStone as EngineStone } from '../../engine/placement.mjs';
 import type {
@@ -115,7 +116,7 @@ function mapEngineStonesToPlaced(
       ...stone,
       id: `${size.id}-${index + 1}`,
       sizeId: size.id,
-      ssCode: size.ssCode,
+      form:size.form,width:size.width,height:size.height, ssCode: size.ssCode,
       colorHex: size.colorHex,
     };
   });
@@ -243,6 +244,7 @@ export async function runNaturalMixedOptimization(params: {
 
   if (registeredExternalOptimizer) {
     if (components.length === 1) {
+      const area=sizes.some(s=>s.form && s.form!=='round')?computeShapeArea(shape):0;
       let latestSnapshot: PlacedStone[] | undefined;
       const optimizerResult = await registeredExternalOptimizer(
         {
@@ -269,6 +271,7 @@ export async function runNaturalMixedOptimization(params: {
             if (p.bestStones) latestSnapshot = mapEngineStonesToPlaced(p.bestStones, lookup).stones;
             onProgress({
               ...p,
+              ...(area>0 && latestSnapshot ? {bestCoveragePercent:latestSnapshot.reduce((sum,s)=>sum+stoneArea(s),0)*100/area}:{}),
               initialStoneCount: initialStoneCount ?? p.initialStoneCount,
               bestStones: latestSnapshot,
             });
@@ -356,9 +359,9 @@ export async function runNaturalMixedOptimization(params: {
         addedStones:
           stones.length -
           (initialStoneCount ?? externalMetrics.initialStoneCount ?? computedMetrics.initialStoneCount),
-        emptySpacePercent:
-          externalMetrics.emptySpacePercent ??
-          Number(Math.max(0, 100 - (externalMetrics.stoneCoveragePercent ?? computedMetrics.stoneCoveragePercent)).toFixed(2)),
+        stoneCoveragePercent:computedMetrics.stoneCoveragePercent,
+        holeCoveragePercent:computedMetrics.holeCoveragePercent,
+        emptySpacePercent:computedMetrics.emptySpacePercent,
         actualRatios: externalMetrics.actualRatios ?? actualRatios,
         targetRatios: externalMetrics.targetRatios ?? computedMetrics.targetRatios,
         collisionCount: Math.max(externalMetrics.collisionCount ?? 0, computedMetrics.collisionCount),

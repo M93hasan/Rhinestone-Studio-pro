@@ -1,3 +1,4 @@
+import {measure} from '../services/forms';
 import { useEffect, useState, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { CanvasToolProps } from './CanvasTools';
@@ -84,7 +85,7 @@ export function SelectionTools({tools,stones,shape,stage,viewBox,scale}:{
         <button disabled={!groups.size} onClick={()=>apply('ungroup')}>Grubu çöz</button>
         <button onClick={()=>apply(locked?'unlock':'lock')}>{locked?'Kilidi aç':'Kilitle'}</button>
         <select aria-label="Seçime uygulanacak boy" value={size.id} onChange={e=>setSizeId(e.target.value)}>
-          {tools.catalog.map(s=><option key={s.id} value={s.id}>{s.ssCode} · {s.stoneDiameter} mm</option>)}
+          {tools.catalog.map(s=><option key={s.id} value={s.id}>{s.ssCode} · {measure(s)}</option>)}
         </select>
         <button onClick={()=>apply('resize')}>Boyu uygula</button>
       </fieldset>

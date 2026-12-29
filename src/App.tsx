@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { blockedReason, composeEdits, manualStone, stoneAt, type Edit, type EditTool } from './services/manualPlacement';
 import { AdminPanelDialog } from './components/AdminPanelDialog';
+import { PlacementSetup } from './components/PlacementSetup';
 import { HeaderBar } from './components/HeaderBar';
 import { LeftSidebar } from './components/LeftSidebar';
 import { LicenseDialog } from './components/LicenseDialog';
@@ -8,7 +9,7 @@ import { PreviewCanvas } from './components/PreviewCanvas';
 import { RightInspector } from './components/RightInspector';
 import { LAYOUT_MODES, SHAPE_PRESETS } from './data/presets';
 import { loadStoneCatalog, saveStoneCatalog } from './services/stoneCatalog';
-import { MAX_PROJECT_BYTES, parseProject, serializeProject } from './services/projectFile';
+import { type DxfSource, MAX_PROJECT_BYTES, parseProject, serializeProject } from './services/projectFile';
 import {
   loadDisplayModePreference,
   loadPlacementPreferences,
@@ -29,7 +30,6 @@ import {
 import { PlacementAdapter } from './services/placementAdapter';
 import { buildCutDxfExport, cutDxfFilename, shapeToDxfReference } from './services/dxfExport';
 import { importDxfShape, isDxfContent } from './services/dxfImport';
-import { buildCutSvgExport, cutSvgFilename } from './services/svgExport';
 import { importSvgShape, scaleShapePreset } from './services/svgImport';
 import type { BackendMode, EvaluatedLicense } from './types/license';
 import type {
@@ -72,6 +72,8 @@ function isAdminLocation(): boolean {
 export function App() {
   const [stoneCatalog, setStoneCatalog] = useState<StoneSizeSpec[]>(loadStoneCatalog);
   const [settings, setSettings] = useState<PlacementSettings>(() => loadPlacementPreferences(INITIAL_SETTINGS, stoneCatalog));
+  const [started,setStarted]=useState(false);
+  const [draft,setDraft]=useState<{shape?:ShapePreset; source?:DxfSource} | null>({});
   const [customShape, setCustomShape] = useState<ShapePreset | null>(null);
   const [rawDxfSource, setRawDxfSource] = useState<{
     text: string;
@@ -80,7 +82,7 @@ export function App() {
     selectedLayers: string[];
   } | null>(null);
   const [svgImportError, setSvgImportError] = useState<string | null>(null);
-  const [displayMode, setDisplayMode] = useState<PreviewDisplayMode>(() => loadDisplayModePreference('realistic'));
+  const [displayMode, setDisplayMode] = useState<PreviewDisplayMode>(() => loadDisplayModePreference('realistic')==='holes'?'holes':'realistic');
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<Point2D>({ x: 0, y: 0 });
   const [result, setResult] = useState<PlacementResult | null>(null);
@@ -235,7 +237,9 @@ export function App() {
     () => stoneCatalog.filter((s) => settings.selectedSizeIds.includes(s.id)),
     [stoneCatalog, settings.selectedSizeIds],
   );
-  const requestKey = JSON.stringify([activeShape, selectedSizes, settings, runCounter]);
+  const placementSizes=useMemo(()=>stoneCatalog.filter(s=>settings.selectedSizeIds.includes(s.id) ||
+    s.id===settings.contourSizeId),[stoneCatalog,settings.selectedSizeIds,settings.contourSizeId]);
+  const requestKey = JSON.stringify([activeShape, placementSizes, settings, runCounter]);
   const prevSettingsRef = useRef<PlacementSettings>(settings);
   const prevShapeWidthRef = useRef<number>(activeShape.widthMm);
   const explicitRunRef = useRef<boolean>(false);
@@ -252,6 +256,7 @@ export function App() {
 
   useEffect(() => {
     let cancelled = false;
+    if (!started) return;
     if (restoredProject.current?.key === requestKey) {
       completedKey.current = requestKey;
       prevSettingsRef.current = settings;
@@ -320,7 +325,7 @@ export function App() {
         setOptimizationProgress(null);
       }
       adapterRef.current
-        ?.runPreview(activeShape, selectedSizes, settings, {
+        ?.runPreview(activeShape, placementSizes, settings, {
           optimizationLevel: overrideLevel ?? level,
           ratioMode: settings.ratioMode ?? 'balanced',
           onProgress: trackProgress
@@ -376,7 +381,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [activeShape, selectedSizes, settings, runCounter, requestKey]);
+  }, [started, activeShape, placementSizes, settings, runCounter, requestKey]);
 
   const automaticResult = useMemo(() => {
     if (comparisonView === 'previous' && previousResult && optimizedResult) {
@@ -471,6 +476,7 @@ export function App() {
         }
         if (!window.confirm('Mevcut şekil korunacak. Taş ölçüleri ve yerleşim ayarları dosyadan alınacak, elle yapılan düzenlemeler temizlenecek. Devam edilsin mi?')) return;
         const ids = new Set(project.settings.selectedSizeIds);
+        if (project.settings.contourSizeId) ids.add(project.settings.contourSizeId);
         const imported = project.catalog.filter(s=>ids.has(s.id));
         const catalog = [...stoneCatalog.filter(s=>!ids.has(s.id)),...imported];
         if (catalog.length>150) throw new Error('Taş kataloğu 150 ölçüyü aşamaz.');
@@ -481,9 +487,11 @@ export function App() {
         setAnnouncement('Ayarlar mevcut şekle uygulandı.');
         return;
       }
-      if (!window.confirm('Açılan proje mevcut çalışmanın yerini alacak. Lazer kesiminde projedeki gerçek taş ölçüleri kullanılacak. Eski ayrı kesim payları uygulanmayacak. Devam edilsin mi?')) return;
+      if (started && !window.confirm('Açılan proje mevcut çalışmanın yerini alacak. Lazer kesiminde projedeki gerçek taş ölçüleri kullanılacak. Eski ayrı kesim payları uygulanmayacak. Devam edilsin mi?')) return;
       adapterRef.current?.cancelCurrent(true);
-      const sizes = project.catalog.filter(s => project.settings.selectedSizeIds.includes(s.id));
+      setStarted(true);
+      setDraft(null);
+      const sizes = project.catalog.filter(s => project.settings.selectedSizeIds.includes(s.id) || s.id===project.settings.contourSizeId);
       restoredProject.current = { key: JSON.stringify([project.shape, sizes, project.settings, runCounter]), result: project.result };
       const restored: Edit[] = project.result.stones.filter(s => s.manual).map(stone => ({kind:'add',stone}));
       setHistory({shape:project.shape, edits:restored.map(e=>[e]), cursor:restored.length, floor:restored.length});
@@ -493,12 +501,12 @@ export function App() {
       setRawDxfSource(project.rawDxfSource);
       setSettings(project.settings);
       if (project.displayMode) {
-        setDisplayMode(project.displayMode);
+        setDisplayMode(project.displayMode==='holes'?'holes':'realistic');
       }
       setZoom(1); setPan({ x: 0, y: 0 }); setSvgImportError(null);
       setAnnouncement('Proje açıldı.');
     } catch (err) { setErrorMessage(err instanceof Error ? err.message : 'Proje açılamadı.'); }
-  }, [runCounter,activeShape,stoneCatalog]);
+  }, [started,runCounter,activeShape,stoneCatalog]);
 
   const handleSelectShape = useCallback(
     (shapeId: string) => {
@@ -532,32 +540,35 @@ export function App() {
       const isDxf = isDxfContent(text, file.name);
       const imported = isDxf ? importDxfShape(text, file.name, { scale: 1 }) : importSvgShape(text, file.name);
       setSvgImportError(null);
-      setCustomShape(imported);
-      setRawDxfSource(
-        isDxf
-          ? {
-              text,
-              fileName: file.name,
-              scale: 1,
-              selectedLayers: imported.layers ?? [],
-            }
-          : null,
-      );
-      setSettings((prev) => ({
-        ...prev,
-        shapeId: imported.id,
-        layoutMode:
-          imported.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line'
-            ? 'line'
-            : prev.layoutMode,
-      }));
-      setZoom(1);
-      setPan({ x: 0, y: 0 });
-      setAnnouncement(`${isDxf ? 'DXF' : 'SVG'} şekli yüklendi: ${imported.name}`);
+      setErrorMessage(null);
+      setDraft({shape:imported,source:isDxf ? {text,fileName:file.name,scale:1,selectedLayers:imported.layers ?? []} : undefined});
     } catch (err) {
       setSvgImportError(err instanceof Error ? err.message : 'Dosya okunamadı.');
     }
   }, []);
+
+  function startPlacement(ids:string[],layoutMode:LayoutModeId,catalog:StoneSizeSpec[],contourSizeId?:string) {
+    const shape=draft?.shape;
+    if (!shape || !ids.length) return;
+    adapterRef.current?.cancelCurrent(true);
+    explicitRunRef.current=false;
+    setCustomShape(shape.id==='custom-svg'?shape:null);
+    setRawDxfSource(draft.source ?? null);
+    setStoneCatalog(catalog);
+    if (catalog!==stoneCatalog) saveStoneCatalog(catalog);
+    const same=ids.length===settings.selectedSizeIds.length && ids.every(id=>settings.selectedSizeIds.includes(id));
+    const ratios=same && ids.some(id=>(settings.sizeRatios?.[id] ?? 0)>0) ? settings.sizeRatios : undefined;
+    setSettings({...settings,shapeId:shape.id,selectedSizeIds:ids,layoutMode,contourSizeId,
+      lineSizeId:ids[0],borderSizeId:ids[0],fillSizeId:ids.at(-1),sizeRatios:syncRatiosForSelection(ids,ratios)});
+    setManualSizeId(ids[0]);
+    setHistory({shape,edits:[],cursor:0,floor:0});
+    selectTool(layoutMode==='density-gradient'?'gradient':'pan');
+    setResult(null);
+    setZoom(1);setPan({x:0,y:0});
+    setDraft(null);setStarted(true);
+    setRunCounter(c=>c+1);
+    setAnnouncement('Yerleşim hazırlanıyor.');
+  }
 
   const handleChangeDxfUnitScale = useCallback(
     (scaleMm: number) => {
@@ -706,11 +717,6 @@ export function App() {
     setAnnouncement('Tuval ekrana sığdırıldı.');
   }, []);
 
-  const handleRerun = useCallback(() => {
-    setRunCounter((c) => c + 1);
-    setAnnouncement('Yerleşim yeniden hesaplandı.');
-  }, []);
-
   const handleRerunWithNewSeed = useCallback(() => {
     setSettings((prev) => ({ ...prev, seed: prev.seed + 1 }));
     setAnnouncement('Yeni yerleşim varyasyonu üretildi.');
@@ -737,7 +743,7 @@ export function App() {
     setErrorMessage(null);
 
     adapterRef.current
-      ?.runPreview(activeShape, selectedSizes, settings, {
+      ?.runPreview(activeShape, placementSizes, settings, {
         optimizationLevel: targetLevel,
         ratioMode: settings.ratioMode ?? 'balanced',
         initialStoneCount: baseline?.totalStones,
@@ -788,7 +794,7 @@ export function App() {
       });
   }, [
     activeShape,
-    selectedSizes,
+    selectedSizes, placementSizes,
     settings,
     isOptimizing,
     comparisonView,
@@ -818,7 +824,7 @@ export function App() {
     const bestResult = buildPlacementResultFromStones({
       shape: activeShape,
       stones: optimizationProgress.bestStones,
-      sizes: selectedSizes,
+      sizes: placementSizes,
       settings,
       elapsedMs: optimizationProgress.elapsedMs,
       initialStoneCount: optimizationProgress.initialStoneCount,
@@ -849,7 +855,7 @@ export function App() {
     setStatus('ready');
     completedKey.current = requestKey;
     setAnnouncement(`En iyi ara sonuç uygulandı: ${bestResult.totalStones} taş.`);
-  }, [optimizationProgress, activeShape, selectedSizes, settings, previousResult, requestKey, isBetterOrEqualResult]);
+  }, [optimizationProgress, activeShape, placementSizes, settings, previousResult, requestKey, isBetterOrEqualResult]);
 
   const handleRevertToPrevious = useCallback(() => {
     explicitRunRef.current = false;
@@ -882,7 +888,7 @@ export function App() {
   }, [optimizedResult, requestKey]);
 
   const isLineMode = settings.layoutMode === 'line' || settings.layoutMode === 'double-line';
-  const canOptimizeDensity = settings.layoutMode !== 'density-gradient' && !activeShape.isOpen && selectedSizes.length > 0 && !isOptimizing;
+  const canOptimizeDensity = settings.layoutMode !== 'density-gradient' && (!settings.contourSizeId || settings.layoutMode==='free-mix') && !activeShape.isOpen && selectedSizes.length > 0 && !isOptimizing;
   const exportReason =
     status !== 'ready' || isOptimizing || !activeResult || completedKey.current !== requestKey
       ? 'Güncel yerleşimin tamamlanmasını bekleyin.'
@@ -900,52 +906,10 @@ export function App() {
                 activeResult.boundary.holeViolations > 0)
             ? 'İndirmek için taş sınırı ihlallerini giderin.'
             : null;
-  const canExportSvg = exportReason === null;
-
-  const handleExportSvg = useCallback(async () => {
-    if (!canExportSvg || !activeResult || exporting.current) return;
-    if (!activeLicense) {
-      setErrorMessage('SVG indirmek için giriş yap.');
-      setLicenseDialogOpen(true);
-      return;
-    }
-
-    exporting.current = true;
-    try {
-      let svgText: string;
-      let updatedLicense: EvaluatedLicense;
-      if (backendMode === 'cloudflare') {
-        const response = await fetch('/api/export/svg', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stones: activeResult.stones, gap: settings.gap }) });
-        const data = await response.json() as { svg?: string; license?: EvaluatedLicense; error?: string };
-        if (!response.ok || !data.svg || !data.license) throw new Error(data.error || 'SVG indirilemedi.');
-        svgText = data.svg;
-        updatedLicense = data.license;
-      } else { svgText = buildCutSvgExport(activeResult.stones, activeShape.name, 1).svgText; updatedLicense = await consumeOneDownload(backendMode, activeLicense.licenseKey); }
-      setActiveLicense(updatedLicense);
-      const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = cutSvgFilename(activeShape.name);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      const revoke = URL.revokeObjectURL.bind(URL);
-      window.setTimeout(() => revoke(url), 1000);
-      setErrorMessage(null);
-      setAnnouncement(
-        `Kesim SVG indirildi: ${cutSvgFilename(activeShape.name)} (${activeResult.stones.length} delik). ${formatLicenseBadge(updatedLicense)}`,
-      );
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'SVG dosyası oluşturulamadı.';
-      setErrorMessage(msg);
-      await refreshActiveLicense();
-      setLicenseDialogOpen(true);
-    } finally { exporting.current = false; }
-  }, [activeResult, activeLicense, backendMode, activeShape.name, refreshActiveLicense, canExportSvg, settings.gap]);
+  const canExportDxf = exportReason === null;
 
   const handleExportDxf = useCallback(async () => {
-    if (!canExportSvg || !activeResult || exporting.current) return;
+    if (!canExportDxf || !activeResult || exporting.current) return;
     if (!activeLicense) {
       setErrorMessage('DXF indirmek için giriş yap.');
       setLicenseDialogOpen(true);
@@ -963,7 +927,7 @@ export function App() {
           body: JSON.stringify({ stones: activeResult.stones, gap: settings.gap, heightMm: activeShape.heightMm, reference: shapeToDxfReference(activeShape) }),
         });
         if (response.status === 404) {
-          throw new Error('Sunucu DXF uç noktası (/api/export/dxf) henüz Worker tarafında etkinleştirilmedi; şimdilik SVG İndir kullanın.');
+          throw new Error('Sunucu DXF uç noktası (/api/export/dxf) henüz Worker tarafında etkinleştirilmedi; daha sonra tekrar deneyin.');
         }
         const data = (await response.json()) as { dxf?: string; license?: EvaluatedLicense; error?: string };
         if (!response.ok || !data.dxf || !data.license) throw new Error(data.error || 'DXF indirilemedi.');
@@ -1000,10 +964,16 @@ export function App() {
     } finally {
       exporting.current = false;
     }
-  }, [activeResult, activeLicense, backendMode, activeShape, refreshActiveLicense, canExportSvg, settings.gap]);
+  }, [activeResult, activeLicense, backendMode, activeShape, refreshActiveLicense, canExportDxf, settings.gap]);
 
+  const setup=draft!==null;
   return (
-    <div className="studio-shell">
+    <div className={setup ? 'setup-shell' : 'studio-shell'}>
+      {setup ? <PlacementSetup shape={draft.shape} catalog={stoneCatalog} settings={settings}
+        error={svgImportError || errorMessage} onAccount={()=>setLicenseDialogOpen(true)}
+        onFile={handleUploadSvgFile} onProject={handleOpenProject}
+        onShape={shape=>{setSvgImportError(null);setErrorMessage(null);setDraft({shape});}}
+        onCancel={started?()=>setDraft(null):undefined} onStart={startPlacement}/> : <>
       <a href="#onizleme-alani" className="visually-hidden px-3 py-2 bg-white text-sm font-semibold">
         Önizleme alanına atla
       </a>
@@ -1016,18 +986,15 @@ export function App() {
         onZoomIn={handleZoomIn}
         onZoomOut={handleZoomOut}
         onFitView={handleFitView}
-        onRerun={handleRerun}
         onOptimizeDensity={handleOptimizeDensity}
         canOptimizeDensity={canOptimizeDensity}
         isOptimizing={isOptimizing}
-        canExportSvg={canExportSvg}
+        canExportDxf={canExportDxf}
         exportReason={exportReason}
-        onExportSvg={() => void handleExportSvg()}
         onExportDxf={() => void handleExportDxf()}
         licenseLabel={activeLicense ? formatLicenseBadge(activeLicense) : 'Hesap'}
         licenseActive={Boolean(activeLicense?.canDownload)}
         onOpenLicenseDialog={() => setLicenseDialogOpen(true)}
-        status={status}
         announcement={announcement}
       />
 
@@ -1036,7 +1003,7 @@ export function App() {
           onSaveProject={handleSaveProject}
           onOpenProject={handleOpenProject}
           projectSaveEnabled={status === 'ready' && !isOptimizing && !!activeResult && completedKey.current === requestKey}
-          shapes={allShapes}
+          shapes={[activeShape]}
           selectedShapeId={settings.shapeId}
           onSelectShape={handleSelectShape}
           onUploadSvgFile={handleUploadSvgFile}
@@ -1053,7 +1020,7 @@ export function App() {
           onSaveStone={handleSaveStone}
           selectedSizeIds={settings.selectedSizeIds}
           onToggleSize={handleToggleSize}
-          layoutModes={LAYOUT_MODES}
+          layoutModes={activeShape.isOpen ? LAYOUT_MODES.filter(m=>m.id==='line'||m.id==='double-line') : LAYOUT_MODES}
           selectedLayoutMode={settings.layoutMode}
           onSelectLayoutMode={handleSelectLayoutMode}
         />
@@ -1075,7 +1042,6 @@ export function App() {
             settings, update:handleUpdateSettings, ready, open:!!activeShape.isOpen, message:feedback,
             undo:history.cursor > history.floor ? () => stepHistory(-1) : undefined,
             redo:history.cursor < history.edits.length ? () => stepHistory(1) : undefined,
-            next:handleRerunWithNewSeed,
           }}
           editPoint={editPoint}
         />
@@ -1088,6 +1054,7 @@ export function App() {
           onChangeRatio={handleChangeRatio}
           onNormalizeRatios={handleNormalizeRatios}
           selectedSizes={selectedSizes}
+          catalog={stoneCatalog}
           summarySizes={summarySizes}
           result={activeResult}
           isOptimizing={isOptimizing}
@@ -1104,6 +1071,7 @@ export function App() {
         />
       </div>
 
+      </>}
       <LicenseDialog
         open={licenseDialogOpen}
         onClose={() => setLicenseDialogOpen(false)}

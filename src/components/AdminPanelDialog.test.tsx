@@ -1,3 +1,4 @@
+import { startStudio } from '../test/startStudio';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,11 +19,12 @@ describe('Yönetim Paneli ve 5 İndirme Hakkı Akışı', () => {
 
     try {
       render(<App />);
+      await startStudio();
 
       const licenseBtn = await screen.findByRole('button', { name: /Hak: 5\/5/i });
       expect(licenseBtn).toBeInTheDocument();
 
-      const exportBtn = screen.getByRole('button', { name: 'SVG İndir' });
+      const exportBtn = screen.getByRole('button', { name: 'DXF İndir' });
       await waitFor(() => expect(exportBtn).toHaveAttribute('aria-disabled', 'false'), { timeout: 8000 });
 
       // 5 indirme hakkını tüket

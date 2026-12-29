@@ -252,3 +252,22 @@ progress.studio-progress:indeterminate {
   .canvas-row button, .canvas-row select { min-height: 37px; }
   .studio-canvas-frame { min-block-size: 35rem; }
 }
+
+.setup-choice {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  padding: .75rem;
+  border: 1px solid var(--studio-border);
+  border-radius: .75rem;
+  cursor: pointer;
+  text-align: left;
+  font-weight: 600;
+  font-size: .875rem;
+}
+.setup-choice:hover { background: var(--studio-surface-subtle); }
+.setup-choice:has(:checked), .setup-choice[aria-pressed=true] {
+  background: #fffbeb;
+  border-color: var(--studio-accent);
+}
+#heading-shapes, #heading-stones, #heading-layouts { scroll-margin-top: 4rem; }

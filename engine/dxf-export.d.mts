@@ -1,4 +1,5 @@
-export interface CutHole {
+import type {ProfileSpec} from './stone-profile.mjs';
+export interface CutHole extends ProfileSpec {
   x: number;
   y: number;
   holeDiameter: number;

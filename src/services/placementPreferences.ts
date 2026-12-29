@@ -35,7 +35,7 @@ export function loadPlacementPreferences(fallback: PlacementSettings, catalog: S
       if (typeof p[key] === 'string' && allowed.includes(p[key] as string)) Object.assign(extras, { [key]: p[key] });
       else if (fallback[key] !== undefined) Object.assign(extras, { [key]: fallback[key] });
     }
-    for (const key of ['borderSizeId','fillSizeId'] as const) if (typeof p[key] === 'string' && ids.has(p[key] as string)) Object.assign(extras, { [key]: p[key] });
+    for (const key of ['borderSizeId','fillSizeId','contourSizeId'] as const) if (typeof p[key] === 'string' && ids.has(p[key] as string)) Object.assign(extras, { [key]: p[key] });
     if (p.sizeRatios && typeof p.sizeRatios === 'object' && !Array.isArray(p.sizeRatios)) {
       const ratios: Record<string, number> = {};
       for (const [key, val] of Object.entries(p.sizeRatios as Record<string, unknown>)) {
