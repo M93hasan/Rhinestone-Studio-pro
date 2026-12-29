@@ -87,8 +87,9 @@ export function parseProject(text: string): Project {
     if (!object(v) || !point(v) || typeof v.sizeId !== 'string' || (!selected.has(v.sizeId) && v.manual !== true)) return fail();
     const size = map.get(v.sizeId); if (!size) return fail();
     const groupId = v.manual && typeof v.groupId==='string' && /^group:[0-9:]+$/.test(v.groupId) && v.groupId.length<80 ? v.groupId : undefined;
-    const contour=v.contour===true && v.sizeId===p.contourSizeId;
-    return { ...(contour?{contour:true}:{}), ...(groupId ? {groupId} : {}), ...(v.manual && v.locked===true ? {locked:true} : {}), ...(v.manual === true ? {manual:true} : {}), id: `${size.id}-${index + 1}`, x: v.x as number, y: v.y as number, sizeId: size.id, form:size.form,width:size.width,height:size.height, ssCode: size.ssCode, stoneDiameter: size.stoneDiameter, holeDiameter: size.holeDiameter, colorHex: size.colorHex };
+    if (v.angle!==undefined && !number(v.angle,0,360)) return fail();
+    const contour=v.contour===true && (v.sizeId===p.contourSizeId || p.layoutMode==='border-fill');
+    return { ...(typeof v.angle==="number"?{angle:v.angle}:{}), ...(contour?{contour:true}:{}), ...(groupId ? {groupId} : {}), ...(v.manual && v.locked===true ? {locked:true} : {}), ...(v.manual === true ? {manual:true} : {}), id: `${size.id}-${index + 1}`, x: v.x as number, y: v.y as number, sizeId: size.id, form:size.form,width:size.width,height:size.height, ssCode: size.ssCode, stoneDiameter: size.stoneDiameter, holeDiameter: size.holeDiameter, colorHex: size.colorHex };
   });
   if (d !== null && d !== undefined && (!object(d) || !string(d.text, MAX_PROJECT_BYTES) || !string(d.fileName) || !number(d.scale, 0.000001, 1e7) || !strings(d.selectedLayers))) return fail();
   const shape = { ...s, id: 'custom-svg' } as unknown as ShapePreset;

@@ -1,3 +1,4 @@
+import {StrokeTools} from './StrokeTools';
 import {profile} from '../../engine/stone-profile.mjs';
 import {measure} from '../services/forms';
 import { SelectionTools } from './SelectionTools';
@@ -57,7 +58,7 @@ export const PreviewCanvas = memo(function PreviewCanvas({
   pan,
   onChangePan, tools, editPoint,
 }: PreviewCanvasProps) {
-  const editing = tools && tools.tool !== 'select' && tools.tool !== 'gradient' && tools.tool !== 'pan' && tools.ready;
+  const editing = tools && (tools.tool==='add'||tools.tool==='erase') && tools.ready;
   const [cursor, setCursor] = useState<Point2D | null>(null);
   const candidate = cursor && editing && tools.tool === 'add' ? manualStone(cursor, tools.size, 'cursor') : null;
   const allowed = candidate && tools && !blockedReason(shape, tools.settings, result?.stones ?? [], candidate);
@@ -372,8 +373,12 @@ export const PreviewCanvas = memo(function PreviewCanvas({
       </div>
 
       {tools && <CanvasTools {...tools} />}
+      {tools && (tools.tool==='measure'||(tools.tool==='brush'&&!shape.isOpen)) && stageRef.current && result && stageSize.width>0 && stageSize.height>0 &&
+        <StrokeTools key={tools.tool+shape.id} stage={stageRef.current} tools={tools} viewBox={viewBoxBox.str}
+          shape={shape} stones={result.stones} onWheel={handleWheel}
+          scale={computeViewportTransform(viewBoxBox,stageSize.width,stageSize.height).scale}/>}
       {tools?.tool==='select' && stageRef.current && result && stageSize.width>0 && stageSize.height>0 &&
-        <SelectionTools stage={stageRef.current} viewBox={viewBoxBox.str} shape={shape} tools={tools} stones={result.stones}
+        <SelectionTools onWheel={handleWheel} stage={stageRef.current} viewBox={viewBoxBox.str} shape={shape} tools={tools} stones={result.stones}
           scale={computeViewportTransform(viewBoxBox,stageSize.width,stageSize.height).scale}/>}
       {/* Hata bannerı */}
       {errorMessage && (

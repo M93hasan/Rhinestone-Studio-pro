@@ -210,6 +210,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
           outer: component.outer,
           holes: component.holes,
           borderSize,
+          tagContour:true,
           fillType,
           fillSizes: sizes,
           fillSize,

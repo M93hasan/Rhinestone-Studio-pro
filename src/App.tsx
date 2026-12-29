@@ -423,7 +423,7 @@ export function App() {
     setHistory(h=>({...h,edits:[...h.edits.slice(0,h.cursor),batch],cursor:h.cursor+1}));
   };
   const editPoint = (point: Point2D) => {
-    if (!activeResult || !ready || tool === 'select' || tool === 'gradient' || tool === 'pan') return;
+    if (!activeResult || !ready || (tool !== 'add' && tool !== 'erase')) return;
     const existing = activeResult.stones;
     let action: Edit;
     if (tool === 'erase') {
@@ -497,6 +497,7 @@ export function App() {
       setHistory({shape:project.shape, edits:restored.map(e=>[e]), cursor:restored.length, floor:restored.length});
       selectTool('pan');
       setStoneCatalog(project.catalog);
+      setManualSizeId(project.settings.selectedSizeIds[0]);
       setCustomShape(project.shape);
       setRawDxfSource(project.rawDxfSource);
       setSettings(project.settings);

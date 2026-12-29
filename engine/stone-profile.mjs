@@ -29,3 +29,13 @@ export function profile(form,width,height){
   },0))/2;
   return {points,diameter,area};
 }
+
+// Canvas and DXF both use design coordinates (positive y down) until DXF export flips y.
+export function orientedProfile(stone) {
+  const {form,width,height,angle=0}=stone;
+  if(!Number.isFinite(angle)) throw new Error('Geçersiz taş açısı.');
+  const base=profile(form,width,height);
+  if(!angle) return base;
+  const radians=(angle%360)*Math.PI/180,c=Math.cos(radians),s=Math.sin(radians);
+  return {...base,points:base.points.map(p=>({x:c*p.x-s*p.y,y:s*p.x+c*p.y}))};
+}

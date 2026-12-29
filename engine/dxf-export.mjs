@@ -1,4 +1,4 @@
-import {profile} from './stone-profile.mjs';
+import {orientedProfile} from './stone-profile.mjs';
 import { cutColors } from './cut-colors.mjs';
 /**
  * R2000 (AC1015) milimetre tabanlı DXF kesim çıktısı.
@@ -106,7 +106,7 @@ export function exportCutDxf(stones, options = {}) {
   const colors=new Map(keys.map((k,i)=>[k,palette.get(i)]));
   for (const s of stones) {
     if(s.form!==undefined && s.form!=='round'){
-      const {points,diameter}=profile(s.form,s.width,s.height);
+      const {points,diameter}=orientedProfile(s);
       if(Math.abs(diameter-s.holeDiameter)>1e-7) throw new Error('Kesim ölçüsü uyuşmuyor.');
       entities+=polylineEntity(points.map(p=>({x:p.x+s.x,y:p.y+s.y})),true,'HOLES',colors.get(key(s))?.aci);
       continue;

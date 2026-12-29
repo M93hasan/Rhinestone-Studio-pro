@@ -271,3 +271,11 @@ progress.studio-progress:indeterminate {
   border-color: var(--studio-accent);
 }
 #heading-shapes, #heading-stones, #heading-layouts { scroll-margin-top: 4rem; }
+
+/* Keep the design in view when editing on compact displays. */
+.canvas-row select { max-inline-size: 100%; min-inline-size: 0; }
+.selection-tools { max-block-size: 24dvh; overflow: auto; }
+@media (max-width: 1023px) {
+  .studio-canvas-frame { order: -1; }
+  .studio-canvas-frame > .relative.flex-1 { min-block-size: 18rem; }
+}

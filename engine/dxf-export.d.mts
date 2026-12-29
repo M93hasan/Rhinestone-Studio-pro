@@ -1,5 +1,6 @@
 import type {ProfileSpec} from './stone-profile.mjs';
 export interface CutHole extends ProfileSpec {
+  angle?:number;
   x: number;
   y: number;
   holeDiameter: number;

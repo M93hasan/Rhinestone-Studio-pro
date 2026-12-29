@@ -66,7 +66,7 @@ export function buildCutDxfExport(
 ): CutDxfExportResult {
   const reference = options?.includeReference && options.shape ? shapeToDxfReference(options.shape) : undefined;
   const dxfText = exportCutDxf(
-    stones.map((s) => ({ form:s.form,width:s.width,height:s.height,x: s.x, y: s.y, holeDiameter: s.holeDiameter })),
+    stones.map((s) => ({ angle:s.angle,form:s.form,width:s.width,height:s.height,x: s.x, y: s.y, holeDiameter: s.holeDiameter })),
     {
       heightMm: options?.heightMm ?? options?.shape?.heightMm,
       includeReference: Boolean(reference),

@@ -1,4 +1,4 @@
-import {profile} from '../../engine/stone-profile.mjs';
+import {orientedProfile} from '../../engine/stone-profile.mjs';
 import type { PlacedStone, PreviewDisplayMode } from '../types/studio';
 
 interface RgbColor {
@@ -378,7 +378,7 @@ export function renderStonesOnCanvas(
     const holeR = (s.holeDiameter / 2) * scale;
 
     if(s.form && s.form!=='round'){
-      const {points}=profile(s.form,s.width!,s.height!);
+      const {points}=orientedProfile(s);
       ctx.beginPath();
       for(const p of points) ctx.lineTo(px+p.x*scale,py+p.y*scale);
       ctx.closePath();

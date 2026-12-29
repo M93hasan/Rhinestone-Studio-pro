@@ -1,8 +1,10 @@
+import {containsPoint} from './editGeometry';
+import {orientedProfile} from '../../engine/stone-profile.mjs';
 import { checkBoundaries } from './boundaryCheck';
 import { buildPlacementResultFromStones } from './placementMetrics';
 import type { PlacedStone, PlacementResult, PlacementSettings, Point2D, ShapePreset, StoneSizeSpec } from '../types/studio';
 
-export type EditTool = 'pan' | 'select' | 'gradient' | 'add' | 'erase';
+export type EditTool = 'pan' | 'brush' | 'measure' | 'select' | 'gradient' | 'add' | 'erase';
 export type Edit = { kind: 'add' | 'erase'; stone: PlacedStone };
 
 export function stoneAt(stones: PlacedStone[], point: Point2D) {
@@ -11,6 +13,7 @@ export function stoneAt(stones: PlacedStone[], point: Point2D) {
   for (const stone of stones) {
     const d = Math.hypot(point.x - stone.x, point.y - stone.y);
     if (d < best && d <= Math.max(stone.stoneDiameter, stone.holeDiameter) / 2) {
+      if(stone.form && stone.form!=='round' && !containsPoint(orientedProfile(stone).points,{x:point.x-stone.x,y:point.y-stone.y})) continue;
       best = d;
       hit = stone;
     }

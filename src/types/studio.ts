@@ -203,6 +203,7 @@ export interface PlacementSettings {
 }
 
 export interface PlacedStone extends ProfileSpec {
+  angle?: number;
   manual?: boolean;
   contour?: boolean;
   groupId?: string;
