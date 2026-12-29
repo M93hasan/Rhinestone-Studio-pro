@@ -1,32 +1,53 @@
-import type { Point2D, ShapeComponent, ShapePreset } from '../types/studio';
+import type {
+  Point2D,
+  ShapeAuxMark,
+  ShapeComponent,
+  ShapeDetailContour,
+  ShapeOpenPath,
+  ShapePreset,
+} from '../types/studio';
+import {
+  apply,
+  area,
+  bezier,
+  ellipse,
+  IDENTITY,
+  inside,
+  multiply,
+  ringCrosses,
+  type CadPoint,
+  type CadRing,
+  type Matrix,
+} from './cadGeometry';
 
-type Matrix = [number, number, number, number, number, number];
+/**
+ * SVG içe aktarıcı — M93hasan/nesting (web/src/import/svg.ts, geometry/flatten.ts,
+ * geometry/normalize.ts) güvenlik kuralları, adaptif eğri düzleştirme, çoklu açık çizgi,
+ * detay konturları, <style>, <use>/<symbol>, yuvarlatılmış <rect> ve iç içe <svg>
+ * desteğiyle güçlendirilmiştir.
+ */
+
+interface PaintStyle {
+  fill: string;
+  stroke: string;
+  fillRule: 'evenodd' | 'nonzero';
+  display: string;
+  visibility: string;
+  opacity: number;
+  fillOpacity: number;
+  strokeOpacity: number;
+}
 
 interface RawSubpath {
   points: Point2D[];
   closed: boolean;
   owner?: Element;
+  fillRule: 'evenodd' | 'nonzero';
+  strokeOnly: boolean;
+  strokeHex?: string;
 }
 
-const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
-
-function mulMatrix(a: Matrix, b: Matrix): Matrix {
-  return [
-    a[0] * b[0] + a[2] * b[1],
-    a[1] * b[0] + a[3] * b[1],
-    a[0] * b[2] + a[2] * b[3],
-    a[1] * b[2] + a[3] * b[3],
-    a[0] * b[4] + a[2] * b[5] + a[4],
-    a[1] * b[4] + a[3] * b[5] + a[5],
-  ];
-}
-
-function applyMatrix(m: Matrix, p: Point2D): Point2D {
-  return {
-    x: m[0] * p.x + m[2] * p.y + m[4],
-    y: m[1] * p.x + m[3] * p.y + m[5],
-  };
-}
+type CssRuleMap = Map<string, Record<string, string>>;
 
 function parseTransform(attr: string | null): Matrix {
   if (!attr) return IDENTITY;
@@ -58,7 +79,7 @@ function parseTransform(attr: string | null): Matrix {
       if (nums.length >= 3) {
         const cx = nums[1];
         const cy = nums[2];
-        m = mulMatrix([1, 0, 0, 1, cx, cy], mulMatrix([cos, sin, -sin, cos, 0, 0], [1, 0, 0, 1, -cx, -cy]));
+        m = multiply([1, 0, 0, 1, cx, cy], multiply([cos, sin, -sin, cos, 0, 0], [1, 0, 0, 1, -cx, -cy]));
       } else {
         m = [cos, sin, -sin, cos, 0, 0];
       }
@@ -67,9 +88,105 @@ function parseTransform(attr: string | null): Matrix {
     } else if (fn === 'skewY') {
       m = [1, Math.tan(((nums[0] ?? 0) * Math.PI) / 180), 0, 1, 0, 0];
     }
-    result = mulMatrix(result, m);
+    result = multiply(result, m);
   }
   return result;
+}
+
+function parseStyleDecl(raw: string | null): Record<string, string> {
+  const map: Record<string, string> = {};
+  if (!raw) return map;
+  for (const entry of raw.split(';')) {
+    const idx = entry.indexOf(':');
+    if (idx === -1) continue;
+    const key = entry.slice(0, idx).trim().toLowerCase();
+    const val = entry.slice(idx + 1).trim();
+    if (key && val) map[key] = val;
+  }
+  return map;
+}
+
+function parseInlineStyleSheets(svgEl: Element): CssRuleMap {
+  const rules: CssRuleMap = new Map();
+  for (const styleEl of Array.from(svgEl.querySelectorAll('style'))) {
+    const css = (styleEl.textContent ?? '').replace(/\/\*[\s\S]*?\*\//g, '');
+    const regex = /([^{}]+)\{([^{}]*)\}/g;
+    let match: RegExpExecArray | null;
+    while ((match = regex.exec(css)) !== null) {
+      const selectors = match[1].split(',').map((s) => s.trim()).filter(Boolean);
+      const decls = parseStyleDecl(match[2]);
+      for (const selector of selectors) {
+        const prev = rules.get(selector) ?? {};
+        rules.set(selector, { ...prev, ...decls });
+      }
+    }
+  }
+  return rules;
+}
+
+function resolveElementDeclarations(el: Element, cssRules: CssRuleMap): Record<string, string> {
+  const merged: Record<string, string> = {};
+  const tag = el.tagName.toLowerCase();
+  const tagRule = cssRules.get(tag);
+  if (tagRule) Object.assign(merged, tagRule);
+
+  const classAttr = el.getAttribute('class');
+  if (classAttr) {
+    for (const cls of classAttr.trim().split(/\s+/)) {
+      const clsRule = cssRules.get(`.${cls}`);
+      if (clsRule) Object.assign(merged, clsRule);
+      const tagClsRule = cssRules.get(`${tag}.${cls}`);
+      if (tagClsRule) Object.assign(merged, tagClsRule);
+    }
+  }
+
+  const id = el.getAttribute('id');
+  if (id) {
+    const idRule = cssRules.get(`#${id}`);
+    if (idRule) Object.assign(merged, idRule);
+  }
+
+  // Sunum öznitelikleri CSS inline style'dan düşük önceliklidir
+  const presentationAttrs = [
+    'fill',
+    'stroke',
+    'fill-rule',
+    'display',
+    'visibility',
+    'opacity',
+    'fill-opacity',
+    'stroke-opacity',
+    'clip-path',
+    'mask',
+    'filter',
+  ];
+  for (const name of presentationAttrs) {
+    const val = el.getAttribute(name);
+    if (val !== null) merged[name] = val.trim();
+  }
+
+  const inlineStyle = parseStyleDecl(el.getAttribute('style'));
+  Object.assign(merged, inlineStyle);
+  return merged;
+}
+
+function resolvePaintStyle(inherited: PaintStyle, decls: Record<string, string>): PaintStyle {
+  const num = (val: string | undefined, fallback: number) => {
+    if (val === undefined) return fallback;
+    const parsed = Number(val);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  };
+  const fillRule = decls['fill-rule'] === 'evenodd' ? 'evenodd' : decls['fill-rule'] === 'nonzero' ? 'nonzero' : inherited.fillRule;
+  return {
+    fill: decls.fill ?? inherited.fill,
+    stroke: decls.stroke ?? inherited.stroke,
+    fillRule,
+    display: decls.display ?? 'inline',
+    visibility: decls.visibility ?? inherited.visibility,
+    opacity: num(decls.opacity, 1) * inherited.opacity,
+    fillOpacity: num(decls['fill-opacity'], inherited.fillOpacity),
+    strokeOpacity: num(decls['stroke-opacity'], inherited.strokeOpacity),
+  };
 }
 
 function parseLengthWithUnit(raw: string | null): { value: number; unit: string } | null {
@@ -100,33 +217,44 @@ function toMm(parsed: { value: number; unit: string }): number | null {
   }
 }
 
-function sampleCubic(p0: Point2D, p1: Point2D, p2: Point2D, p3: Point2D, steps = 12): Point2D[] {
-  const pts: Point2D[] = [];
-  for (let i = 1; i <= steps; i++) {
-    const t = i / steps;
-    const u = 1 - t;
-    pts.push({
-      x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
-      y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y,
-    });
-  }
-  return pts;
+function toPoint2D(p: CadPoint): Point2D {
+  return { x: p[0], y: p[1] };
 }
 
-function sampleQuad(p0: Point2D, p1: Point2D, p2: Point2D, steps = 10): Point2D[] {
-  const pts: Point2D[] = [];
-  for (let i = 1; i <= steps; i++) {
-    const t = i / steps;
-    const u = 1 - t;
-    pts.push({
-      x: u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x,
-      y: u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y,
-    });
-  }
-  return pts;
+function toCadRing(pts: Point2D[]): CadRing {
+  return pts.map((p): CadPoint => [p.x, p.y]);
 }
 
-function sampleArc(
+function flattenCubic(p0: Point2D, p1: Point2D, p2: Point2D, p3: Point2D, tolerance: number): Point2D[] {
+  const out: CadRing = [];
+  bezier(
+    [
+      [p0.x, p0.y],
+      [p1.x, p1.y],
+      [p2.x, p2.y],
+      [p3.x, p3.y],
+    ],
+    tolerance,
+    out,
+  );
+  return out.map(toPoint2D);
+}
+
+function flattenQuad(p0: Point2D, p1: Point2D, p2: Point2D, tolerance: number): Point2D[] {
+  const out: CadRing = [];
+  bezier(
+    [
+      [p0.x, p0.y],
+      [p1.x, p1.y],
+      [p2.x, p2.y],
+    ],
+    tolerance,
+    out,
+  );
+  return out.map(toPoint2D);
+}
+
+function flattenArc(
   p0: Point2D,
   rxIn: number,
   ryIn: number,
@@ -134,6 +262,7 @@ function sampleArc(
   largeArc: boolean,
   sweep: boolean,
   p1: Point2D,
+  tolerance: number,
 ): Point2D[] {
   if (Math.hypot(p1.x - p0.x, p1.y - p0.y) < 1e-9) return [];
   let rx = Math.abs(rxIn);
@@ -183,26 +312,20 @@ function sampleArc(
   if (!sweep && dTheta > 0) dTheta -= Math.PI * 2;
   if (sweep && dTheta < 0) dTheta += Math.PI * 2;
 
-  const segments = Math.max(6, Math.ceil((Math.abs(dTheta) / (Math.PI * 2)) * 36));
-  const pts: Point2D[] = [];
-  for (let i = 1; i <= segments; i++) {
-    const a = theta1 + (dTheta * i) / segments;
-    const ex = rx * Math.cos(a);
-    const ey = ry * Math.sin(a);
-    pts.push({
-      x: cosPhi * ex - sinPhi * ey + cx,
-      y: sinPhi * ex + cosPhi * ey + cy,
-    });
-  }
-  return pts;
+  const out: CadRing = [];
+  const u: CadPoint = [cosPhi * rx, sinPhi * rx];
+  const v: CadPoint = [-sinPhi * ry, cosPhi * ry];
+  ellipse([cx, cy], u, v, theta1, dTheta, tolerance, out);
+  if (out.length > 0) out[out.length - 1] = [p1.x, p1.y];
+  return out.map(toPoint2D);
 }
 
-function parseSvgPathData(d: string): RawSubpath[] {
+function parseSvgPathData(d: string, tolerance: number): { points: Point2D[]; closed: boolean }[] {
   const tokens = d.match(/[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g);
   if (!tokens) return [];
 
-  const subpaths: RawSubpath[] = [];
-  let current: RawSubpath | null = null;
+  const subpaths: { points: Point2D[]; closed: boolean }[] = [];
+  let current: { points: Point2D[]; closed: boolean } | null = null;
   let currPt: Point2D = { x: 0, y: 0 };
   let startPt: Point2D = { x: 0, y: 0 };
   let lastCubicCtrl: Point2D | null = null;
@@ -286,7 +409,7 @@ function parseSvgPathData(d: string): RawSubpath[] {
       const c2 = { x: nextNum() + (rel ? currPt.x : 0), y: nextNum() + (rel ? currPt.y : 0) };
       const end = { x: nextNum() + (rel ? currPt.x : 0), y: nextNum() + (rel ? currPt.y : 0) };
       if (!current) current = { points: [{ ...currPt }], closed: false };
-      current.points.push(...sampleCubic(currPt, c1, c2, end));
+      current.points.push(...flattenCubic(currPt, c1, c2, end, tolerance));
       currPt = end;
       lastCubicCtrl = c2;
       lastQuadCtrl = null;
@@ -297,7 +420,7 @@ function parseSvgPathData(d: string): RawSubpath[] {
       const c2 = { x: nextNum() + (rel ? currPt.x : 0), y: nextNum() + (rel ? currPt.y : 0) };
       const end = { x: nextNum() + (rel ? currPt.x : 0), y: nextNum() + (rel ? currPt.y : 0) };
       if (!current) current = { points: [{ ...currPt }], closed: false };
-      current.points.push(...sampleCubic(currPt, c1, c2, end));
+      current.points.push(...flattenCubic(currPt, c1, c2, end, tolerance));
       currPt = end;
       lastCubicCtrl = c2;
       lastQuadCtrl = null;
@@ -305,7 +428,7 @@ function parseSvgPathData(d: string): RawSubpath[] {
       const c1 = { x: nextNum() + (rel ? currPt.x : 0), y: nextNum() + (rel ? currPt.y : 0) };
       const end = { x: nextNum() + (rel ? currPt.x : 0), y: nextNum() + (rel ? currPt.y : 0) };
       if (!current) current = { points: [{ ...currPt }], closed: false };
-      current.points.push(...sampleQuad(currPt, c1, end));
+      current.points.push(...flattenQuad(currPt, c1, end, tolerance));
       currPt = end;
       lastQuadCtrl = c1;
       lastCubicCtrl = null;
@@ -315,7 +438,7 @@ function parseSvgPathData(d: string): RawSubpath[] {
         : { ...currPt };
       const end = { x: nextNum() + (rel ? currPt.x : 0), y: nextNum() + (rel ? currPt.y : 0) };
       if (!current) current = { points: [{ ...currPt }], closed: false };
-      current.points.push(...sampleQuad(currPt, c1, end));
+      current.points.push(...flattenQuad(currPt, c1, end, tolerance));
       currPt = end;
       lastQuadCtrl = c1;
       lastCubicCtrl = null;
@@ -327,7 +450,7 @@ function parseSvgPathData(d: string): RawSubpath[] {
       const sweep = nextFlag();
       const end = { x: nextNum() + (rel ? currPt.x : 0), y: nextNum() + (rel ? currPt.y : 0) };
       if (!current) current = { points: [{ ...currPt }], closed: false };
-      current.points.push(...sampleArc(currPt, rx, ry, rot, largeArc, sweep, end));
+      current.points.push(...flattenArc(currPt, rx, ry, rot, largeArc, sweep, end, tolerance));
       currPt = end;
       lastCubicCtrl = null;
       lastQuadCtrl = null;
@@ -355,13 +478,42 @@ function parsePointsAttr(raw: string | null): Point2D[] {
   return pts;
 }
 
-function sampleEllipse(cx: number, cy: number, rx: number, ry: number, segments = 48): Point2D[] {
-  const pts: Point2D[] = [];
-  for (let i = 0; i < segments; i++) {
-    const a = (i / segments) * Math.PI * 2;
-    pts.push({ x: cx + Math.cos(a) * rx, y: cy + Math.sin(a) * ry });
+function flattenEllipseRing(cx: number, cy: number, rx: number, ry: number, tolerance: number): Point2D[] {
+  const ring: CadRing = [[cx + rx, cy]];
+  ellipse([cx, cy], [rx, 0], [0, ry], 0, Math.PI * 2, tolerance, ring);
+  ring.pop();
+  return ring.map(toPoint2D);
+}
+
+function flattenRoundedRect(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  rxIn: number,
+  ryIn: number,
+  tolerance: number,
+): Point2D[] {
+  const rx = Math.min(rxIn > 0 ? rxIn : ryIn, w / 2);
+  const ry = Math.min(ryIn > 0 ? ryIn : rxIn, h / 2);
+  if (rx <= 1e-6 || ry <= 1e-6) {
+    return [
+      { x, y },
+      { x: x + w, y },
+      { x: x + w, y: y + h },
+      { x, y: y + h },
+    ];
   }
-  return pts;
+  const out: CadRing = [[x + rx, y]];
+  out.push([x + w - rx, y]);
+  ellipse([x + w - rx, y + ry], [rx, 0], [0, ry], -Math.PI / 2, Math.PI / 2, tolerance, out);
+  out.push([x + w, y + h - ry]);
+  ellipse([x + w - rx, y + h - ry], [rx, 0], [0, ry], 0, Math.PI / 2, tolerance, out);
+  out.push([x + rx, y + h]);
+  ellipse([x + rx, y + h - ry], [rx, 0], [0, ry], Math.PI / 2, Math.PI / 2, tolerance, out);
+  out.push([x, y + ry]);
+  ellipse([x + rx, y + ry], [rx, 0], [0, ry], Math.PI, Math.PI / 2, tolerance, out);
+  return out.map(toPoint2D);
 }
 
 function cleanRing(points: Point2D[], closed: boolean): Point2D[] {
@@ -384,120 +536,70 @@ function cleanRing(points: Point2D[], closed: boolean): Point2D[] {
 }
 
 function signedArea(ring: Point2D[]): number {
-  let area = 0;
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i];
-    const b = ring[(i + 1) % ring.length];
-    area += a.x * b.y - b.x * a.y;
-  }
-  return area / 2;
+  return area(toCadRing(ring));
 }
 
 function pointInRing(pt: Point2D, ring: Point2D[]): boolean {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const a = ring[i];
-    const b = ring[j];
-    if ((a.y > pt.y) !== (b.y > pt.y) && pt.x < ((b.x - a.x) * (pt.y - a.y)) / (b.y - a.y || 1e-9) + a.x) {
-      inside = !inside;
-    }
-  }
-  return inside;
+  return inside([pt.x, pt.y], toCadRing(ring));
 }
 
 function boundariesTouch(a: Point2D[], b: Point2D[]): boolean {
-  const cross = (p:Point2D,q:Point2D,r:Point2D) => (q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
-  const on = (p:Point2D,q:Point2D,r:Point2D) => Math.abs(cross(p,q,r)) < 1e-10 &&
-    r.x >= Math.min(p.x,q.x)-1e-10 && r.x <= Math.max(p.x,q.x)+1e-10 &&
-    r.y >= Math.min(p.y,q.y)-1e-10 && r.y <= Math.max(p.y,q.y)+1e-10;
-  for (let i=0;i<a.length;i++) for (let j=0;j<b.length;j++) {
-    const p=a[i],q=a[(i+1)%a.length],r=b[j],s=b[(j+1)%b.length];
-    if (on(p,q,r)||on(p,q,s)||on(r,s,p)||on(r,s,q)) return true;
-    if ((cross(p,q,r)>0)!==(cross(p,q,s)>0) && (cross(r,s,p)>0)!==(cross(r,s,q)>0)) return true;
-  }
-  return false;
+  return ringCrosses(toCadRing(a), toCadRing(b));
 }
 
-function collectSubpaths(el: Element, parentMatrix: Matrix, out: RawSubpath[]) {
-  const tag = el.tagName.toLowerCase();
-  if (['defs', 'clippath', 'mask', 'pattern', 'symbol', 'title', 'desc'].includes(tag)) return;
-  if (el.getAttribute('display') === 'none' || /(?:^|;)\s*display\s*:\s*none\b/i.test(el.getAttribute('style') ?? '')) return;
-
-  const matrix = mulMatrix(parentMatrix, parseTransform(el.getAttribute('transform')));
-  const firstAdded = out.length;
-
-  if (tag === 'path') {
-    const d = el.getAttribute('d');
-    if (d) {
-      for (const sp of parseSvgPathData(d)) {
-        out.push({
-          closed: sp.closed,
-          points: sp.points.map((p) => applyMatrix(matrix, p)),
-        });
-      }
-    }
-  } else if (tag === 'polygon') {
-    const pts = parsePointsAttr(el.getAttribute('points'));
-    if (pts.length >= 3) {
-      out.push({ closed: true, points: pts.map((p) => applyMatrix(matrix, p)) });
-    }
-  } else if (tag === 'polyline') {
-    const pts = parsePointsAttr(el.getAttribute('points'));
-    if (pts.length >= 2) {
-      out.push({ closed: false, points: pts.map((p) => applyMatrix(matrix, p)) });
-    }
-  } else if (tag === 'line') {
-    const pts = [{x:Number(el.getAttribute('x1') ?? 0),y:Number(el.getAttribute('y1') ?? 0)},
-      {x:Number(el.getAttribute('x2') ?? 0),y:Number(el.getAttribute('y2') ?? 0)}];
-    out.push({closed:false,points:pts.map(p => applyMatrix(matrix,p))});
-  } else if (tag === 'rect') {
-    if (Number(el.getAttribute('rx') ?? 0) > 0 || Number(el.getAttribute('ry') ?? 0) > 0) {
-      throw new Error('Yuvarlatılmış dikdörtgen henüz desteklenmiyor; çizgiye dönüştürün.');
-    }
-    const x = Number(el.getAttribute('x') ?? 0);
-    const y = Number(el.getAttribute('y') ?? 0);
-    const w = Number(el.getAttribute('width') ?? 0);
-    const h = Number(el.getAttribute('height') ?? 0);
-    if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) {
-      const pts = [
-        { x, y },
-        { x: x + w, y },
-        { x: x + w, y: y + h },
-        { x, y: y + h },
-      ];
-      out.push({ closed: true, points: pts.map((p) => applyMatrix(matrix, p)) });
-    }
-  } else if (tag === 'circle') {
-    const cx = Number(el.getAttribute('cx') ?? 0);
-    const cy = Number(el.getAttribute('cy') ?? 0);
-    const r = Number(el.getAttribute('r') ?? 0);
-    if (Number.isFinite(r) && r > 0) {
-      out.push({ closed: true, points: sampleEllipse(cx, cy, r, r).map((p) => applyMatrix(matrix, p)) });
-    }
-  } else if (tag === 'ellipse') {
-    const cx = Number(el.getAttribute('cx') ?? 0);
-    const cy = Number(el.getAttribute('cy') ?? 0);
-    const rx = Number(el.getAttribute('rx') ?? 0);
-    const ry = Number(el.getAttribute('ry') ?? 0);
-    if (Number.isFinite(rx) && Number.isFinite(ry) && rx > 0 && ry > 0) {
-      out.push({ closed: true, points: sampleEllipse(cx, cy, rx, ry).map((p) => applyMatrix(matrix, p)) });
-    }
+function polylineLength(pts: Point2D[]): number {
+  let len = 0;
+  for (let i = 1; i < pts.length; i++) {
+    len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
   }
+  return len;
+}
 
-  if (['path','polygon','polyline','line','rect','circle','ellipse'].includes(tag) && out.length === firstAdded) {
-    throw new Error('Bir SVG çizimi okunamadı; eksik veya desteklenmeyen ölçüleri kontrol edin.');
+function viewBoxMatrix(
+  el: Element,
+  fallbackW?: number,
+  fallbackH?: number,
+  offsetX = 0,
+  offsetY = 0,
+): Matrix {
+  const vb = (el.getAttribute('viewBox') ?? '')
+    .trim()
+    .split(/[\s,]+/)
+    .map(Number);
+  const wAttr = Number(el.getAttribute('width') ?? fallbackW ?? 0);
+  const hAttr = Number(el.getAttribute('height') ?? fallbackH ?? 0);
+  if (vb.length === 4 && vb.every(Number.isFinite) && vb[2] > 0 && vb[3] > 0 && wAttr > 0 && hAttr > 0) {
+    const aspect = el.getAttribute('preserveAspectRatio')?.trim() ?? 'xMidYMid meet';
+    let sx = wAttr / vb[2];
+    let sy = hAttr / vb[3];
+    if (!/^none(?:\s|$)/i.test(aspect)) {
+      const s = /\bslice\b/i.test(aspect) ? Math.max(sx, sy) : Math.min(sx, sy);
+      sx = s;
+      sy = s;
+    }
+    return [sx, 0, 0, sy, offsetX - vb[0] * sx, offsetY - vb[1] * sy];
   }
-  for (let index = firstAdded; index < out.length; index++) out[index].owner = el;
-  for (const child of Array.from(el.children)) {
-    collectSubpaths(child, matrix, out);
-  }
+  return [1, 0, 0, 1, offsetX, offsetY];
+}
+
+function normalizeStrokeColor(stroke: string): string | undefined {
+  const s = stroke.trim().toLowerCase();
+  if (!s || s === 'none' || s === 'transparent') return undefined;
+  return stroke.trim();
 }
 
 export function scaleShapePreset(shape: ShapePreset, targetWidthMm: number): ShapePreset {
   if (!Number.isFinite(targetWidthMm) || targetWidthMm <= 0) {
     throw new Error('Hedef genişlik sıfırdan büyük olmalıdır.');
   }
-  const allPts = [shape.outer, ...shape.holes, ...(shape.extraComponents ?? []).flatMap(c => [c.outer,...c.holes])].flat();
+  const allPts: Point2D[] = [
+    ...shape.outer,
+    ...shape.holes.flat(),
+    ...(shape.extraComponents ?? []).flatMap((c) => [...c.outer, ...c.holes.flat()]),
+    ...(shape.detailContours ?? []).flatMap((d) => d.points),
+    ...(shape.openPaths ?? []).flatMap((p) => p.points),
+    ...(shape.auxMarks ?? []).map((m) => m.point),
+  ];
   const xs = allPts.map((p) => p.x);
   const ys = allPts.map((p) => p.y);
   const minX = Math.min(...xs);
@@ -508,21 +610,42 @@ export function scaleShapePreset(shape: ShapePreset, targetWidthMm: number): Sha
   if (currentW <= 1e-6) return shape;
 
   const scale = targetWidthMm / currentW;
-  const mapRing = (ring: Point2D[]) =>
-    ring.map((p) => ({
-      x: Number(((p.x - minX) * scale).toFixed(6)),
-      y: Number(((p.y - minY) * scale).toFixed(6)),
-    }));
+  const mapPoint = (p: Point2D): Point2D => ({
+    x: Number(((p.x - minX) * scale).toFixed(6)),
+    y: Number(((p.y - minY) * scale).toFixed(6)),
+  });
+  const mapRing = (ring: Point2D[]) => ring.map(mapPoint);
 
   const outer = mapRing(shape.outer);
   const holes = shape.holes.map(mapRing);
-  const extraComponents = shape.extraComponents?.map(c => ({outer:mapRing(c.outer),holes:c.holes.map(mapRing)}));
+  const extraComponents = shape.extraComponents?.map((c) => ({
+    ...c,
+    outer: mapRing(c.outer),
+    holes: c.holes.map(mapRing),
+  }));
+  const detailContours = shape.detailContours?.map((d) => ({
+    ...d,
+    points: mapRing(d.points),
+  }));
+  const openPaths = shape.openPaths?.map((p) => ({
+    ...p,
+    points: mapRing(p.points),
+  }));
+  const auxMarks: ShapeAuxMark[] | undefined = shape.auxMarks?.map((m) =>
+    m.kind === 'point'
+      ? { ...m, point: mapPoint(m.point) }
+      : { ...m, point: mapPoint(m.point), heightMm: Number((m.heightMm * scale).toFixed(6)) },
+  );
   const newHeight = Number(((maxY - minY) * scale).toFixed(6));
+
   return {
     ...shape,
     outer,
     holes,
     extraComponents,
+    detailContours,
+    openPaths,
+    auxMarks,
     widthMm: Number(targetWidthMm.toFixed(6)),
     heightMm: newHeight,
   };
@@ -532,26 +655,310 @@ export function importSvgShape(svgText: string, fileName = 'yuklenen-sekil.svg')
   if (!svgText || !svgText.trim()) {
     throw new Error('SVG dosyası boş.');
   }
+  // Some drawing programs add a standard SVG doctype. Remove only simple
+  // declarations before parsing; never load a DTD or expand declared entities.
+  const quoted = `(?:"[^"<>\\[\\]]*"|'[^'<>\\[\\]]*')`;
+  const simpleSvgDoctype = new RegExp(`<!DOCTYPE\\s+svg(?:\\s+(?:PUBLIC\\s+${quoted}\\s+${quoted}|SYSTEM\\s+${quoted}))?\\s*>`, 'gi');
+  const cleanSvg = svgText.replace(simpleSvgDoctype, '');
+  if (/<!DOCTYPE|<!ENTITY/i.test(cleanSvg)) {
+    throw new Error('SVG içindeki özel DOCTYPE veya ENTITY tanımları güvenlik nedeniyle desteklenmiyor.');
+  }
+  if (/<\?xml-stylesheet\b/i.test(svgText)) {
+    throw new Error('Harici SVG stil sayfaları (xml-stylesheet) desteklenmiyor; stilleri SVG içine gömün.');
+  }
 
-  const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
+  const doc = new DOMParser().parseFromString(cleanSvg, 'image/svg+xml');
   const parserError = doc.querySelector('parsererror');
   const svgEl = doc.documentElement;
   if (parserError || !svgEl || svgEl.tagName.toLowerCase() !== 'svg') {
     throw new Error('Geçerli bir SVG dosyası okunamadı.');
   }
-  if (svgEl.querySelector('use, text, image, svg, clipPath, mask, style') ||
-      svgEl.querySelector('[clip-path], [mask]')) {
-    throw new Error('Bu SVG desteklenmeyen yazı, bağlantı, kırpma veya stil içeriyor; önce basit çizgilere dönüştürün.');
+
+  const warnings: string[] = [];
+  const ids = new Map<string, Element>();
+  let nodeCount = 0;
+
+  // M93hasan/nesting SVG güvenlik ve yapı doğrulaması
+  const inspectTree = (node: Element, depth: number) => {
+    if (++nodeCount > 10_000 || depth > 64) {
+      throw new Error('SVG 10.000 öğe veya 64 derinlik sınırını aşıyor.');
+    }
+    const tag = (node.localName ?? node.tagName).toLowerCase();
+    if (['script', 'foreignobject', 'animate', 'animatetransform', 'set'].includes(tag)) {
+      throw new Error(`SVG içinde güvenlik nedeniyle ${tag} öğesi desteklenmiyor.`);
+    }
+    for (const attr of Array.from(node.attributes)) {
+      if (attr.name === 'xml:base') {
+        throw new Error('SVG xml:base başvuruları desteklenmiyor; yalnızca yerel başvurular kullanın.');
+      }
+      if (/^on/i.test(attr.name)) {
+        throw new Error(`SVG içinde yasaklı olay işleyici (${attr.name}) bulundu.`);
+      }
+      if ((attr.name === 'href' || attr.name === 'xlink:href') && !attr.value.trim().startsWith('#')) {
+        throw new Error(`SVG içinde harici başvuru (${attr.value}) desteklenmiyor.`);
+      }
+    }
+    const id = node.getAttribute('id');
+    if (id) {
+      if (ids.has(id)) throw new Error(`SVG içinde yinelenen kimlik (id="${id}") bulundu.`);
+      ids.set(id, node);
+    }
+    for (const child of Array.from(node.children)) {
+      inspectTree(child, depth + 1);
+    }
+  };
+  inspectTree(svgEl, 0);
+
+  const cssRules = parseInlineStyleSheets(svgEl);
+
+  // Kök SVG fiziksel ölçü hesaplaması (tolerans ölçeği için önce hesaplanır)
+  const widthAttr = parseLengthWithUnit(svgEl.getAttribute('width'));
+  const heightAttr = parseLengthWithUnit(svgEl.getAttribute('height'));
+  const viewBoxParts = (svgEl.getAttribute('viewBox') ?? '')
+    .trim()
+    .split(/[\s,]+/)
+    .map(Number);
+  const hasValidViewBox =
+    viewBoxParts.length === 4 &&
+    viewBoxParts.every(Number.isFinite) &&
+    viewBoxParts[2] > 0 &&
+    viewBoxParts[3] > 0;
+  if (svgEl.hasAttribute('viewBox') && !hasValidViewBox) {
+    throw new Error('SVG viewBox ölçüsü geçersiz.');
   }
+  const physicalW = widthAttr ? toMm(widthAttr) : null;
+  const physicalH = heightAttr ? toMm(heightAttr) : null;
+  const aspect = svgEl.getAttribute('preserveAspectRatio')?.trim() ?? 'xMidYMid meet';
+  if (/\bslice\b/i.test(aspect)) {
+    throw new Error('SVG slice kırpması henüz desteklenmiyor.');
+  }
+  const estimatedScale =
+    hasValidViewBox && (physicalW || physicalH)
+      ? Math.min(
+          physicalW ? physicalW / viewBoxParts[2] : Infinity,
+          physicalH ? physicalH / viewBoxParts[3] : Infinity,
+        )
+      : !hasValidViewBox && (physicalW || physicalH)
+        ? 25.4 / 96
+        : 1;
+  const baseToleranceMm = 0.05;
 
   const rawSubpaths: RawSubpath[] = [];
-  collectSubpaths(svgEl, IDENTITY, rawSubpaths);
+  let totalVertices = 0;
+  let hasCurvedGeometry = false;
+  const defaultStyle: PaintStyle = {
+    fill: '#000000',
+    stroke: 'none',
+    fillRule: 'nonzero',
+    display: 'inline',
+    visibility: 'visible',
+    opacity: 1,
+    fillOpacity: 1,
+    strokeOpacity: 1,
+  };
+
+  const collect = (
+    el: Element,
+    parentMatrix: Matrix,
+    inheritedStyle: PaintStyle,
+    useStack: string[],
+    isRoot = false,
+  ) => {
+    const tag = (el.localName ?? el.tagName).toLowerCase();
+    if (
+      ['defs', 'clippath', 'mask', 'pattern', 'symbol', 'title', 'desc', 'metadata', 'style'].includes(tag) &&
+      !isRoot
+    ) {
+      return;
+    }
+    if (
+      el.getAttribute('data-sparrow-decoration') === 'true' ||
+      el.getAttribute('data-serula-decoration') === 'true'
+    ) {
+      return;
+    }
+
+    const decls = resolveElementDeclarations(el, cssRules);
+    const style = resolvePaintStyle(inheritedStyle, decls);
+    if (style.display === 'none' || style.opacity <= 0) return;
+
+    if (decls['clip-path'] || decls.mask || decls.filter) {
+      throw new Error(
+        'Kırpma (clip-path), maske veya filtre içeren SVG henüz desteklenmiyor; önce basit çizgilere dönüştürün.',
+      );
+    }
+
+    if (tag === 'text' || tag === 'image') {
+      warnings.push(`${el.getAttribute('id') ?? tag}: ${tag} öğesi vektör çizimi olmadığı için atlandı.`);
+      return;
+    }
+
+    const localTransform = multiply(
+      parseTransform(el.getAttribute('transform')),
+      parseTransform(decls.transform ?? null),
+    );
+    let matrix = multiply(parentMatrix, localTransform);
+
+    if (tag === 'svg' && !isRoot) {
+      const nx = Number(el.getAttribute('x') ?? 0);
+      const ny = Number(el.getAttribute('y') ?? 0);
+      matrix = multiply(matrix, viewBoxMatrix(el, undefined, undefined, nx, ny));
+    }
+
+    if (tag === 'use') {
+      const href = (el.getAttribute('href') ?? el.getAttribute('xlink:href') ?? '').trim();
+      if (!href.startsWith('#')) return;
+      const targetId = href.slice(1);
+      if (useStack.includes(targetId) || useStack.length >= 32) {
+        throw new Error(`Döngüsel veya aşırı iç içe <use href="#${targetId}"> başvurusu.`);
+      }
+      const target = ids.get(targetId);
+      if (!target) return;
+      const ux = Number(el.getAttribute('x') ?? 0);
+      const uy = Number(el.getAttribute('y') ?? 0);
+      const useMatrix = multiply(matrix, [1, 0, 0, 1, Number.isFinite(ux) ? ux : 0, Number.isFinite(uy) ? uy : 0]);
+      const targetTag = (target.localName ?? target.tagName).toLowerCase();
+      if (targetTag === 'symbol') {
+        const uw = Number(el.getAttribute('width') ?? 0);
+        const uh = Number(el.getAttribute('height') ?? 0);
+        const symMatrix = multiply(useMatrix, viewBoxMatrix(target, uw > 0 ? uw : undefined, uh > 0 ? uh : undefined));
+        for (const child of Array.from(target.children)) {
+          collect(child, symMatrix, style, [...useStack, targetId]);
+        }
+      } else {
+        collect(target, useMatrix, style, [...useStack, targetId]);
+      }
+      return;
+    }
+
+    const isDrawable = ['path', 'polygon', 'polyline', 'line', 'rect', 'circle', 'ellipse'].includes(tag);
+    if (isDrawable) {
+      if (style.visibility === 'hidden' || style.visibility === 'collapse') return;
+      const filled = style.fill.toLowerCase() !== 'none' && style.fill.toLowerCase() !== 'transparent' && style.fillOpacity > 0;
+      const stroked =
+        style.stroke.toLowerCase() !== 'none' && style.stroke.toLowerCase() !== 'transparent' && style.strokeOpacity > 0;
+      const explicitFillNone = style.fill.toLowerCase() === 'none' || style.fillOpacity <= 0;
+      const isLineLike = tag === 'line' || tag === 'polyline';
+      // Görünmez tuval çerçevelerini (fill:none ve stroke:none) Illustrator uyumluluğu için atla
+      if (!filled && !stroked) {
+        if (isLineLike) {
+          // <line> veya <polyline> özniteliksiz çizilmiş olabilir; yine de kabul et
+        } else {
+          return;
+        }
+      }
+
+      const matrixScale = Math.max(1e-6, Math.hypot(matrix[0], matrix[1], matrix[2], matrix[3]) / Math.SQRT2);
+      const localTolerance = Math.max(1e-4, baseToleranceMm / Math.max(1e-6, matrixScale * estimatedScale));
+      const strokeOnly = explicitFillNone && (stroked || isLineLike);
+      const strokeHex = normalizeStrokeColor(style.stroke);
+      const firstAdded = rawSubpaths.length;
+
+      const pushPoints = (pts: Point2D[], closed: boolean) => {
+        const mapped = pts.map((p) => toPoint2D(apply(matrix, [p.x, p.y])));
+        totalVertices += mapped.length;
+        if (totalVertices > 100_000) {
+          throw new Error('SVG 100.000 köşe sınırını aşıyor.');
+        }
+        rawSubpaths.push({
+          closed,
+          points: mapped,
+          owner: el,
+          fillRule: style.fillRule,
+          strokeOnly,
+          strokeHex,
+        });
+      };
+
+      if (tag === 'path') {
+        const d = el.getAttribute('d');
+        if (d) {
+          if (/[cCsSqQtTaA]/.test(d)) hasCurvedGeometry = true;
+          for (const sp of parseSvgPathData(d, localTolerance)) {
+            pushPoints(sp.points, sp.closed);
+          }
+        }
+      } else if (tag === 'polygon') {
+        const pts = parsePointsAttr(el.getAttribute('points'));
+        if (pts.length >= 3) pushPoints(pts, true);
+      } else if (tag === 'polyline') {
+        const pts = parsePointsAttr(el.getAttribute('points'));
+        if (pts.length >= 2) pushPoints(pts, false);
+      } else if (tag === 'line') {
+        const x1 = Number(el.getAttribute('x1') ?? 0);
+        const y1 = Number(el.getAttribute('y1') ?? 0);
+        const x2 = Number(el.getAttribute('x2') ?? 0);
+        const y2 = Number(el.getAttribute('y2') ?? 0);
+        if ([x1, y1, x2, y2].every(Number.isFinite)) {
+          pushPoints(
+            [
+              { x: x1, y: y1 },
+              { x: x2, y: y2 },
+            ],
+            false,
+          );
+        }
+      } else if (tag === 'rect') {
+        const x = Number(el.getAttribute('x') ?? 0);
+        const y = Number(el.getAttribute('y') ?? 0);
+        const w = Number(el.getAttribute('width') ?? 0);
+        const h = Number(el.getAttribute('height') ?? 0);
+        const rx = Number(el.getAttribute('rx') ?? 0);
+        const ry = Number(el.getAttribute('ry') ?? 0);
+        if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) {
+          if (rx > 0 || ry > 0) hasCurvedGeometry = true;
+          pushPoints(flattenRoundedRect(x, y, w, h, rx, ry, localTolerance), true);
+        }
+      } else if (tag === 'circle') {
+        const cx = Number(el.getAttribute('cx') ?? 0);
+        const cy = Number(el.getAttribute('cy') ?? 0);
+        const r = Number(el.getAttribute('r') ?? 0);
+        if (Number.isFinite(r) && r > 0) {
+          hasCurvedGeometry = true;
+          pushPoints(flattenEllipseRing(cx, cy, r, r, localTolerance), true);
+        }
+      } else if (tag === 'ellipse') {
+        const cx = Number(el.getAttribute('cx') ?? 0);
+        const cy = Number(el.getAttribute('cy') ?? 0);
+        const rx = Number(el.getAttribute('rx') ?? 0);
+        const ry = Number(el.getAttribute('ry') ?? 0);
+        if (Number.isFinite(rx) && Number.isFinite(ry) && rx > 0 && ry > 0) {
+          hasCurvedGeometry = true;
+          pushPoints(flattenEllipseRing(cx, cy, rx, ry, localTolerance), true);
+        }
+      }
+
+      if (rawSubpaths.length === firstAdded) {
+        throw new Error('Bir SVG çizimi okunamadı; eksik veya desteklenmeyen ölçüleri kontrol edin.');
+      }
+      return;
+    }
+
+    for (const child of Array.from(el.children)) {
+      collect(child, matrix, style, useStack);
+    }
+  };
+
+  collect(svgEl, IDENTITY, defaultStyle, [], true);
+
   if (rawSubpaths.length === 0) {
-    throw new Error('SVG içinde desteklenen çizim öğesi (path, polygon, polyline, rect, circle) bulunamadı.');
+    throw new Error('SVG içinde desteklenen çizim öğesi (path, polygon, polyline, line, rect, circle, ellipse) bulunamadı.');
   }
 
-  const closedRings: {points: Point2D[]; owner?: Element}[] = [];
-  const openPaths: Point2D[][] = [];
+  interface ClosedItem {
+    points: Point2D[];
+    owner?: Element;
+    fillRule: 'evenodd' | 'nonzero';
+    strokeOnly: boolean;
+    strokeHex?: string;
+  }
+  interface OpenItem {
+    points: Point2D[];
+    strokeHex?: string;
+  }
+
+  const closedRings: ClosedItem[] = [];
+  const openItems: OpenItem[] = [];
 
   for (const sp of rawSubpaths) {
     const cleaned = cleanRing(sp.points, sp.closed);
@@ -562,75 +969,136 @@ export function importSvgShape(svgText: string, fileName = 'yuklenen-sekil.svg')
     if (treatClosed) {
       const ring = endsMatch && !sp.closed ? cleaned.slice(0, -1) : cleaned;
       if (ring.length >= 3 && Math.abs(signedArea(ring)) > 1e-6) {
-        closedRings.push({points:ring, owner:sp.owner});
+        closedRings.push({
+          points: ring,
+          owner: sp.owner,
+          fillRule: sp.fillRule,
+          strokeOnly: sp.strokeOnly,
+          strokeHex: sp.strokeHex,
+        });
       }
     } else if (cleaned.length >= 2) {
-      openPaths.push(cleaned);
+      openItems.push({ points: cleaned, strokeHex: sp.strokeHex });
     }
   }
 
   let outer: Point2D[];
   let holes: Point2D[][] = [];
   let extraComponents: ShapeComponent[] = [];
+  let detailContours: ShapeDetailContour[] = [];
+  let openPaths: ShapeOpenPath[] = [];
   let isOpen = false;
 
   if (closedRings.length > 0) {
-    if (openPaths.length) throw new Error('Açık ve kapalı çizgileri birlikte içeren SVG henüz desteklenmiyor.');
-    const groups = new Map<Element | undefined, Point2D[][]>();
-    for (const ring of closedRings) {
-      const list = groups.get(ring.owner) ?? [];
-      list.push(ring.points);
-      groups.set(ring.owner,list);
+    const groups = new Map<Element | undefined, ClosedItem[]>();
+    for (const item of closedRings) {
+      const list = groups.get(item.owner) ?? [];
+      list.push(item);
+      groups.set(item.owner, list);
     }
-    const components: ShapeComponent[] = [];
-    for (const [owner, rings] of groups) {
-      const sorted = [...rings].sort((a,b)=>Math.abs(signedArea(b))-Math.abs(signedArea(a)));
-      const rule = owner?.getAttribute('fill-rule') ?? owner?.getAttribute('style')?.match(/fill-rule\s*:\s*(evenodd|nonzero)/)?.[1];
-      const groupComponents: ShapeComponent[] = [];
-      for (const ring of sorted) {
-        const parent = groupComponents.find(c => ring.every(pt=>pointInRing(pt,c.outer)));
-        if (!parent) { groupComponents.push({outer:ring,holes:[]}); continue; }
-        if (parent.holes.some(h=>ring.some(pt=>pointInRing(pt,h)))) {
-          throw new Error('İç içe çok katmanlı SVG şekli henüz desteklenmiyor.');
+
+    const components: (ShapeComponent & { strokeOnly: boolean; strokeHex?: string })[] = [];
+    for (const [, items] of groups) {
+      const sorted = [...items].sort((a, b) => Math.abs(signedArea(b.points)) - Math.abs(signedArea(a.points)));
+      const rule = sorted[0]?.fillRule ?? 'nonzero';
+      const groupComponents: (ShapeComponent & { strokeOnly: boolean; strokeHex?: string })[] = [];
+      for (const item of sorted) {
+        const parent = groupComponents.find((c) => item.points.every((pt) => pointInRing(pt, c.outer)));
+        if (!parent) {
+          groupComponents.push({
+            outer: item.points,
+            holes: [],
+            strokeOnly: item.strokeOnly,
+            strokeHex: item.strokeHex,
+          });
+          continue;
         }
-        if (rule !== 'evenodd' && Math.sign(signedArea(ring)) === Math.sign(signedArea(parent.outer))) {
+        if (parent.holes.some((h) => item.points.some((pt) => pointInRing(pt, h)))) {
+          // Delik içindeki daha derin kontur detay konturu olarak korunur (nesting DXF/CAD uyumu)
+          detailContours.push({
+            points: item.points,
+            strokeHex: item.strokeHex ?? '#0f766e',
+          });
+          continue;
+        }
+        if (rule !== 'evenodd' && Math.sign(signedArea(item.points)) === Math.sign(signedArea(parent.outer))) {
+          if (item.strokeOnly) {
+            detailContours.push({
+              points: item.points,
+              strokeHex: item.strokeHex ?? '#0f766e',
+            });
+            continue;
+          }
           throw new Error('İç içe çizgilerin dolgu yönü belirsiz; SVG dolgu kuralını düzenleyin.');
         }
-        parent.holes.push(ring);
+        parent.holes.push(item.points);
       }
       components.push(...groupComponents);
     }
-    // Overlapping independent filled elements require boolean union before nesting.
-    // Refuse containment for now instead of treating another solid as a hole.
-    for (let i=0;i<components.length;i++) for (let j=0;j<i;j++) {
-      if (boundariesTouch(components[i].outer,components[j].outer) ||
-          components[i].outer.some(p=>pointInRing(p,components[j].outer)) ||
-          components[j].outer.some(p=>pointInRing(p,components[i].outer))) {
+
+    // Bağımsız bileşenler arası ilişki:
+    // - İkisi de dolguluysa ve örtüşüyorsa belirsiz birleştirme hatası ver.
+    // - İçteki/kesişen kontur yalnızca çizgi (fill="none") ise CAD detay konturu (veya delik) olarak koru.
+    const sortedComponents = [...components].sort(
+      (a, b) => Math.abs(signedArea(b.outer)) - Math.abs(signedArea(a.outer)),
+    );
+    const keptComponents: typeof sortedComponents = [];
+    for (const comp of sortedComponents) {
+      let handledAsDetail = false;
+      for (const existing of keptComponents) {
+        const touches = boundariesTouch(comp.outer, existing.outer);
+        const insideExisting = comp.outer.every((p) => pointInRing(p, existing.outer));
+        const someInside =
+          comp.outer.some((p) => pointInRing(p, existing.outer)) ||
+          existing.outer.some((p) => pointInRing(p, comp.outer));
+        if (!touches && !someInside) continue;
+
+        if (comp.strokeOnly) {
+          // Stroke-only (CAD) iç kontur: mevcut parçanın içinde ve diğer deliklerle kesişmiyorsa detay/delik olur
+          if (insideExisting && existing.strokeOnly && !existing.holes.some((h) => boundariesTouch(comp.outer, h) || comp.outer.some((p) => pointInRing(p, h)))) {
+            existing.holes.push(comp.outer);
+            for (const h of comp.holes) detailContours.push({ points: h, strokeHex: comp.strokeHex ?? '#0f766e' });
+          } else {
+            detailContours.push({ points: comp.outer, strokeHex: comp.strokeHex ?? '#0f766e' });
+            for (const h of comp.holes) detailContours.push({ points: h, strokeHex: comp.strokeHex ?? '#0f766e' });
+          }
+          handledAsDetail = true;
+          break;
+        }
         throw new Error('Birbiriyle örtüşen SVG şekillerini önce birleştirin.');
       }
+      if (!handledAsDetail) keptComponents.push(comp);
     }
-    outer = components[0].outer;
-    holes = components[0].holes;
-    extraComponents = components.slice(1);
-  } else if (openPaths.length > 0) {
-    if (openPaths.length > 1) throw new Error('Birden fazla açık çizgi henüz desteklenmiyor; çizgileri ayrı dosyalara ayırın.');
+
+    outer = keptComponents[0].outer;
+    holes = keptComponents[0].holes;
+    extraComponents = keptComponents.slice(1).map((c) => ({ outer: c.outer, holes: c.holes }));
+    openPaths = openItems.map((item) => ({
+      points: item.points,
+      strokeHex: item.strokeHex ?? '#b45309',
+    }));
+    if (openPaths.length > 0) {
+      warnings.push(`${openPaths.length} açık SVG çizgisi detay/çizgi katmanı olarak korundu.`);
+    }
+  } else if (openItems.length > 0) {
     isOpen = true;
-    const pathLen = (pts: Point2D[]) =>
-      pts.slice(1).reduce((acc, p, idx) => acc + Math.hypot(p.x - pts[idx].x, p.y - pts[idx].y), 0);
-    openPaths.sort((a, b) => pathLen(b) - pathLen(a));
-    outer = openPaths[0];
+    const sortedOpen = [...openItems].sort((a, b) => polylineLength(b.points) - polylineLength(a.points));
+    outer = sortedOpen[0].points;
+    openPaths = sortedOpen.slice(1).map((item) => ({
+      points: item.points,
+      strokeHex: item.strokeHex ?? '#b45309',
+    }));
   } else {
     throw new Error('SVG içindeki çizim çok küçük veya geçersiz.');
   }
 
-  const totalBudget = 1200;
-  const ringCount = 1 + holes.length + extraComponents.reduce((n,c)=>n+1+c.holes.length,0);
-  const perRingBudget = Math.max(24, Math.floor(totalBudget / ringCount));
-  if ([outer, ...holes, ...extraComponents.flatMap(c=>[c.outer,...c.holes])].some(ring => ring.length > perRingBudget)) {
-    throw new Error('SVG çizgisi çok fazla nokta içeriyor; dosyayı sadeleştirip yeniden yükleyin.');
-  }
-
-  const allPts = [outer, ...holes, ...extraComponents.flatMap(c=>[c.outer,...c.holes])].flat();
+  const allPts: Point2D[] = [
+    ...outer,
+    ...holes.flat(),
+    ...extraComponents.flatMap((c) => [...c.outer, ...c.holes.flat()]),
+    ...detailContours.flatMap((d) => d.points),
+    ...openPaths.flatMap((p) => p.points),
+  ];
   const minX = Math.min(...allPts.map((p) => p.x));
   const maxX = Math.max(...allPts.map((p) => p.x));
   const minY = Math.min(...allPts.map((p) => p.y));
@@ -638,21 +1106,8 @@ export function importSvgShape(svgText: string, fileName = 'yuklenen-sekil.svg')
   const rawW = maxX - minX;
   const rawH = maxY - minY;
 
-  // Preserve the SVG viewport's physical dimensions rather than clamping.
-  const widthAttr = parseLengthWithUnit(svgEl.getAttribute('width'));
-  const heightAttr = parseLengthWithUnit(svgEl.getAttribute('height'));
-  const viewBoxParts = (svgEl.getAttribute('viewBox') ?? '')
-    .trim()
-    .split(/[\s,]+/)
-    .map(Number);
-  const hasValidViewBox = viewBoxParts.length === 4 && viewBoxParts.every(Number.isFinite) && viewBoxParts[2] > 0 && viewBoxParts[3] > 0;
-  if (svgEl.hasAttribute('viewBox') && !hasValidViewBox) throw new Error('SVG viewBox ölçüsü geçersiz.');
-  const physicalW = widthAttr ? toMm(widthAttr) : null;
-  const physicalH = heightAttr ? toMm(heightAttr) : null;
-  const aspect = svgEl.getAttribute('preserveAspectRatio')?.trim() ?? 'xMidYMid meet';
-  if (/\bslice\b/i.test(aspect)) throw new Error('SVG slice kırpması henüz desteklenmiyor.');
-  let sx: number, sy: number;
-  let importWarning: string | undefined;
+  let sx: number;
+  let sy: number;
   if (hasValidViewBox && (physicalW || physicalH)) {
     sx = physicalW ? physicalW / viewBoxParts[2] : physicalH! / viewBoxParts[3];
     sy = physicalH ? physicalH / viewBoxParts[3] : sx;
@@ -662,34 +1117,60 @@ export function importSvgShape(svgText: string, fileName = 'yuklenen-sekil.svg')
   } else {
     if (rawW <= 1e-6) throw new Error('Fiziksel ölçüsü olmayan dikey çizginin ölçeği belirlenemedi.');
     sx = sy = 80 / rawW;
-    importWarning = 'SVG fiziksel ölçü içermiyor; genişlik geçici olarak 80 mm kabul edildi. Ölçüyü kontrol edin.';
+    warnings.push('SVG fiziksel ölçü içermiyor; genişlik geçici olarak 80 mm kabul edildi. Ölçüyü kontrol edin.');
   }
-  if (svgEl.querySelector('circle, ellipse') || Array.from(svgEl.querySelectorAll('path'))
-      .some(el => /[cCsSqQtTaA]/.test(el.getAttribute('d') ?? ''))) {
-    importWarning = [importWarning, 'SVG eğrileri yaklaşık çizgilerle temsil edilir; kesim öncesi ölçüyü kontrol edin.'].filter(Boolean).join(' ');
+  if (hasCurvedGeometry) {
+    warnings.push('SVG eğrileri toleranslı yaklaşık çizgilerle temsil edilir; kesim öncesi ölçüyü kontrol edin.');
   }
-  const mapToMm = (ring: Point2D[]) => ring.map(p => ({
-    x:Number(((p.x-minX)*sx).toFixed(6)), y:Number(((p.y-minY)*sy).toFixed(6)),
-  }));
+
+  const mapToMm = (ring: Point2D[]): Point2D[] =>
+    ring.map((p) => ({
+      x: Number(((p.x - minX) * sx).toFixed(6)),
+      y: Number(((p.y - minY) * sy).toFixed(6)),
+    }));
+
   outer = mapToMm(outer);
   holes = holes.map(mapToMm);
-  extraComponents = extraComponents.map(c=>({outer:mapToMm(c.outer),holes:c.holes.map(mapToMm)}));
+  extraComponents = extraComponents.map((c) => ({ outer: mapToMm(c.outer), holes: c.holes.map(mapToMm) }));
+  detailContours = detailContours.map((d) => ({ ...d, points: mapToMm(d.points) }));
+  openPaths = openPaths.map((p) => ({ ...p, points: mapToMm(p.points) }));
 
   const baseName = fileName.replace(/\.svg$/i, '').trim() || 'Yüklenen Şekil';
-  const baseShape: ShapePreset = {
+  const hasHoles = holes.length > 0 || extraComponents.some((c) => c.holes.length > 0);
+  const descParts: string[] = [];
+  if (isOpen) {
+    descParts.push(openPaths.length > 0 ? `${openPaths.length + 1} açık çizgi` : 'açık SVG çizgisi');
+  } else {
+    if (extraComponents.length > 0) descParts.push(`${extraComponents.length + 1} parça`);
+    if (hasHoles) descParts.push('iç boşluklu');
+    if (detailContours.length > 0) descParts.push(`${detailContours.length} detay`);
+    if (openPaths.length > 0) descParts.push(`${openPaths.length} açık çizgi`);
+  }
+
+  const importWarning = warnings.length > 0 ? warnings.join(' ') : undefined;
+
+  return {
     id: 'custom-svg',
     name: baseName,
-    description: isOpen ? 'Yüklenen açık SVG çizgisi' : holes.length > 0 ? 'Yüklenen iç boşluklu SVG' : 'Yüklenen SVG şekli',
-    hasHoles: holes.length > 0 || extraComponents.some(c=>c.holes.length>0),
+    description: isOpen
+      ? openPaths.length > 0
+        ? `Yüklenen açık SVG (${openPaths.length + 1} çizgi)`
+        : 'Yüklenen açık SVG çizgisi'
+      : descParts.length > 0
+        ? `SVG (${descParts.join(' · ')})`
+        : 'Yüklenen SVG şekli',
+    sourceFormat: 'svg',
+    hasHoles,
     isOpen,
     importWarning,
+    importWarnings: warnings.length > 0 ? warnings : undefined,
     outer,
     holes,
-    extraComponents,
-    widthMm: Number((rawW*sx).toFixed(6)),
-    heightMm: Number((rawH*sy).toFixed(6)),
+    extraComponents: extraComponents.length > 0 ? extraComponents : undefined,
+    detailContours: detailContours.length > 0 ? detailContours : undefined,
+    openPaths: openPaths.length > 0 ? openPaths : undefined,
+    widthMm: Number((rawW * sx).toFixed(6)),
+    heightMm: Number((rawH * sy).toFixed(6)),
   };
-
-  return baseShape;
 }
 

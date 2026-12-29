@@ -74,5 +74,63 @@ describe('SVG içe aktarma', () => {
     expect(vertical.widthMm).toBe(0);
     expect(vertical.heightMm).toBe(100);
   });
+
+  it('yuvarlatılmış dikdörtgen, CSS <style>, <defs>/<use>/<symbol> ve görünmez çerçeve elemesini destekler', () => {
+    const svg = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+        <style>.hidden { display: none; } .outline { fill: none; stroke: #0f766e; }</style>
+        <defs><symbol id="btn" viewBox="0 0 20 20"><rect width="20" height="20" rx="4" /></symbol></defs>
+        <rect width="100" height="100" style="fill:none" />
+        <rect class="hidden" width="80" height="80" />
+        <g class="outline">
+          <use href="#btn" x="0" y="0" width="20" height="20" />
+          <use href="#btn" x="40" y="0" width="20" height="20" />
+        </g>
+      </svg>
+    `;
+    const shape = importSvgShape(svg, 'stil-use.svg');
+    expect(shape.isOpen).toBe(false);
+    expect(shape.extraComponents).toHaveLength(1);
+    expect(shape.widthMm).toBeCloseTo(60, 1);
+    expect(shape.outer.length).toBeGreaterThan(8);
+  });
+
+  it('çoklu açık çizgileri ve kapalı şekil + açık çizgi + detay kontur karışımını korur', () => {
+    const multiOpen = importSvgShape(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="40mm" viewBox="0 0 80 40"><line x1="0" y1="10" x2="80" y2="10"/><line x1="10" y1="30" x2="60" y2="30"/></svg>',
+      'coklu-cizgi.svg',
+    );
+    expect(multiOpen.isOpen).toBe(true);
+    expect(multiOpen.openPaths).toHaveLength(1);
+
+    const mixed = importSvgShape(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+        <rect x="0" y="0" width="80" height="80" fill="#fff" stroke="#000"/>
+        <rect x="20" y="20" width="40" height="40" fill="none" stroke="#0f766e"/>
+        <line x1="10" y1="40" x2="70" y2="40" stroke="#b45309"/>
+      </svg>`,
+      'karisik.svg',
+    );
+    expect(mixed.isOpen).toBe(false);
+    expect(mixed.detailContours).toHaveLength(1);
+    expect(mixed.openPaths).toHaveLength(1);
+  });
+
+  it('basit SVG DOCTYPE başlıklarını dış kaynağa erişmeden içe aktarır', () => {
+    for (const doctype of ['<!DOCTYPE svg>', '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">', "<!DOCTYPE svg SYSTEM 'https://example.test/svg.dtd'>"]) {
+      const result = importSvgShape(`${doctype}<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>`);
+      expect(result.widthMm).toBe(10);
+      expect(result.heightMm).toBe(10);
+    }
+  });
+
+  it('ENTITY, dahili DTD, script ve harici href içeren SVG dosyalarını reddeder', () => {
+    expect(() => importSvgShape('<!DOCTYPE svg [<!ENTITY x "deneme">]><svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>')).toThrow(/DOCTYPE|ENTITY/i);
+    expect(() => importSvgShape('<!ENTITY x SYSTEM "https://example.test/x"><svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>')).toThrow(/ENTITY/i);
+    expect(() => importSvgShape('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="10" height="10"/></svg>')).toThrow(/script/i);
+    expect(() => importSvgShape('<svg xmlns="http://www.w3.org/2000/svg"><use href="https://example.com/a.svg#x"/></svg>')).toThrow(/harici/i);
+  });
 });
+
+
 

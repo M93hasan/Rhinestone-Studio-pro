@@ -15,6 +15,7 @@ interface HeaderBarProps {
   canExportSvg: boolean;
   exportReason: string | null;
   onExportSvg: () => void;
+  onExportDxf: () => void;
   licenseLabel: string;
   licenseActive: boolean;
   onOpenLicenseDialog: () => void;
@@ -23,9 +24,10 @@ interface HeaderBarProps {
 }
 
 const DISPLAY_OPTIONS: { id: PreviewDisplayMode; label: string }[] = [
-  { id: 'stones', label: 'Taşlar' },
-  { id: 'holes', label: 'Delikler' },
-  { id: 'both', label: 'İkisi Birlikte' },
+  { id: 'realistic', label: 'Gerçekçi taş' },
+  { id: 'technical', label: 'Teknik taş' },
+  { id: 'holes', label: 'Lazer delik' },
+  { id: 'both', label: 'Taş ve delik' },
 ];
 
 export function HeaderBar({
@@ -40,6 +42,7 @@ export function HeaderBar({
   canExportSvg,
   exportReason,
   onExportSvg,
+  onExportDxf,
   licenseLabel,
   licenseActive,
   onOpenLicenseDialog,
@@ -219,6 +222,20 @@ export function HeaderBar({
           >
             <Download className="h-3.5 w-3.5 text-[var(--studio-teal)]" aria-hidden="true" />
             <span>SVG İndir</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (canExportSvg) onExportDxf();
+            }}
+            aria-disabled={!canExportSvg}
+            title={exportReason ?? 'Delik çaplarına göre R2000 milimetre DXF dosyası indir'}
+            aria-describedby="svg-export-reason"
+            className="studio-transition inline-flex items-center gap-1.5 rounded-lg border border-[var(--studio-border-strong)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--studio-ink)] hover:bg-[var(--studio-surface-subtle)] aria-disabled:cursor-not-allowed aria-disabled:opacity-45"
+          >
+            <Download className="h-3.5 w-3.5 text-[var(--studio-accent)]" aria-hidden="true" />
+            <span>DXF İndir</span>
           </button>
         </div>
 

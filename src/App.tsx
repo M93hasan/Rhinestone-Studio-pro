@@ -5,7 +5,11 @@ import { LeftSidebar } from './components/LeftSidebar';
 import { LicenseDialog } from './components/LicenseDialog';
 import { PreviewCanvas } from './components/PreviewCanvas';
 import { RightInspector } from './components/RightInspector';
-import { LAYOUT_MODES, SHAPE_PRESETS, STONE_SIZE_CATALOG } from './data/presets';
+import { LAYOUT_MODES, SHAPE_PRESETS } from './data/presets';
+import { loadStoneCatalog, saveStoneCatalog } from './services/stoneCatalog';
+import { MAX_PROJECT_BYTES, parseProject, serializeProject } from './services/projectFile';
+import { loadPlacementPreferences, savePlacementPreferences } from './services/placementPreferences';
+import { clampRatioValue, normalizeRatiosTo100, syncRatiosForSelection } from './services/ratioUtils';
 import {
   consumeOneDownload,
   detectCloudflareBackend,
@@ -16,6 +20,8 @@ import {
   verifyLicense,
 } from './services/licenseClient';
 import { PlacementAdapter } from './services/placementAdapter';
+import { buildCutDxfExport, cutDxfFilename, shapeToDxfReference } from './services/dxfExport';
+import { importDxfShape, isDxfContent } from './services/dxfImport';
 import { buildCutSvgExport, cutSvgFilename } from './services/svgExport';
 import { importSvgShape, scaleShapePreset } from './services/svgImport';
 import type { BackendMode, EvaluatedLicense } from './types/license';
@@ -26,6 +32,7 @@ import type {
   Point2D,
   PreviewDisplayMode,
   ShapePreset,
+  StoneSizeSpec,
   WorkerStatus,
 } from './types/studio';
 
@@ -36,9 +43,12 @@ const INITIAL_SETTINGS: PlacementSettings = {
   lineSizeId: 'ss16',
   gap: 0.4,
   edgeGap: 0.8,
-  gapBasis: 'stone',
+  gapBasis: 'hole',
   step: 1.5,
   seed: 1,
+  sizeRatios: { ss6: 50, ss10: 30, ss16: 20 },
+  density: 100,
+  lineOffset: 0,
 };
 
 function isAdminLocation(): boolean {
@@ -50,10 +60,17 @@ function isAdminLocation(): boolean {
 }
 
 export function App() {
-  const [settings, setSettings] = useState<PlacementSettings>(INITIAL_SETTINGS);
+  const [stoneCatalog, setStoneCatalog] = useState<StoneSizeSpec[]>(loadStoneCatalog);
+  const [settings, setSettings] = useState<PlacementSettings>(() => loadPlacementPreferences(INITIAL_SETTINGS, stoneCatalog));
   const [customShape, setCustomShape] = useState<ShapePreset | null>(null);
+  const [rawDxfSource, setRawDxfSource] = useState<{
+    text: string;
+    fileName: string;
+    scale: number;
+    selectedLayers: string[];
+  } | null>(null);
   const [svgImportError, setSvgImportError] = useState<string | null>(null);
-  const [displayMode, setDisplayMode] = useState<PreviewDisplayMode>('stones');
+  const [displayMode, setDisplayMode] = useState<PreviewDisplayMode>('realistic');
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<Point2D>({ x: 0, y: 0 });
   const [result, setResult] = useState<PlacementResult | null>(null);
@@ -62,6 +79,7 @@ export function App() {
   const [announcement, setAnnouncement] = useState<string>('');
   const [runCounter, setRunCounter] = useState<number>(0);
   const completedKey = useRef<string | null>(null);
+  const restoredProject = useRef<{ key: string; result: PlacementResult } | null>(null);
   const exporting = useRef(false);
 
   const [backendMode, setBackendMode] = useState<BackendMode>(import.meta.env.DEV ? 'local' : 'cloudflare');
@@ -73,6 +91,8 @@ export function App() {
   if (!adapterRef.current) {
     adapterRef.current = new PlacementAdapter();
   }
+
+  useEffect(() => { savePlacementPreferences(settings); }, [settings]);
 
   useEffect(() => {
     return () => {
@@ -191,35 +211,94 @@ export function App() {
   );
 
   const selectedSizes = useMemo(
-    () => STONE_SIZE_CATALOG.filter((s) => settings.selectedSizeIds.includes(s.id)),
-    [settings.selectedSizeIds],
+    () => stoneCatalog.filter((s) => settings.selectedSizeIds.includes(s.id)),
+    [stoneCatalog, settings.selectedSizeIds],
   );
-  const requestKey = JSON.stringify([activeShape, settings, runCounter]);
+  const requestKey = JSON.stringify([activeShape, selectedSizes, settings, runCounter]);
+
+  const prevRatioJsonRef = useRef<string>(JSON.stringify(settings.sizeRatios ?? {}));
 
   useEffect(() => {
     let cancelled = false;
+    if (restoredProject.current?.key === requestKey) {
+      completedKey.current = requestKey;
+      prevRatioJsonRef.current = JSON.stringify(settings.sizeRatios ?? {});
+      setResult(restoredProject.current.result);
+      restoredProject.current = null;
+      setStatus('ready');
+      setErrorMessage(null);
+      return;
+    }
+    restoredProject.current = null;
+
+    const currentRatioJson = JSON.stringify(settings.sizeRatios ?? {});
+    const isRatioSliderUpdate = prevRatioJsonRef.current !== currentRatioJson && completedKey.current !== null;
+    prevRatioJsonRef.current = currentRatioJson;
+
     setStatus('running');
     setErrorMessage(null);
 
-    adapterRef.current
-      ?.runPreview(activeShape, selectedSizes, settings)
-      .then((nextResult) => {
-        if (cancelled) return;
-        completedKey.current = requestKey;
-        setResult(nextResult);
-        setStatus('ready');
-      })
-      .catch((err: unknown) => {
-        if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) return;
-        setResult(null);
-        setStatus('error');
-        setErrorMessage(err instanceof Error ? err.message : 'Yerleşim hesaplanamadı.');
-      });
+    const run = () => {
+      adapterRef.current
+        ?.runPreview(activeShape, selectedSizes, settings)
+        .then((nextResult) => {
+          if (cancelled) return;
+          completedKey.current = requestKey;
+          setResult(nextResult);
+          setStatus('ready');
+        })
+        .catch((err: unknown) => {
+          if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) return;
+          setResult(null);
+          setStatus('error');
+          setErrorMessage(err instanceof Error ? err.message : 'Yerleşim hesaplanamadı.');
+        });
+    };
 
+    if (isRatioSliderUpdate) {
+      const timer = window.setTimeout(run, 110);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(timer);
+      };
+    }
+
+    run();
     return () => {
       cancelled = true;
     };
   }, [activeShape, selectedSizes, settings, runCounter, requestKey]);
+
+  const handleSaveProject = useCallback(() => {
+    if (!result || status !== 'ready' || completedKey.current !== requestKey) return;
+    try {
+      const text = serializeProject({ shape: activeShape, settings, catalog: stoneCatalog, result, rawDxfSource: activeShape.id === 'custom-svg' ? rawDxfSource : null });
+      const url = URL.createObjectURL(new Blob([text], { type: 'application/json;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'tasarim.rhinestone';
+      document.body.appendChild(link); link.click(); link.remove();
+      const revoke = URL.revokeObjectURL.bind(URL);
+      window.setTimeout(() => revoke(url), 1000);
+      setAnnouncement('Proje bilgisayarınıza indirildi.');
+    } catch (err) { setErrorMessage(err instanceof Error ? err.message : 'Proje kaydedilemedi.'); }
+  }, [activeShape, settings, stoneCatalog, result, rawDxfSource, status, requestKey]);
+
+  const handleOpenProject = useCallback(async (file: File) => {
+    try {
+      if (file.size > MAX_PROJECT_BYTES) throw new Error('Proje dosyası 10 MB sınırını aşıyor.');
+      const text = typeof file.text === 'function' ? await file.text() : await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader(); reader.onload = () => resolve(String(reader.result ?? '')); reader.onerror = () => reject(new Error('Dosya okunamadı.')); reader.readAsText(file);
+      });
+      const project = parseProject(text);
+      if (!window.confirm('Açılan proje mevcut çalışmanın yerini alacak. Devam edilsin mi?')) return;
+      const sizes = project.catalog.filter(s => project.settings.selectedSizeIds.includes(s.id));
+      restoredProject.current = { key: JSON.stringify([project.shape, sizes, project.settings, runCounter]), result: project.result };
+      setStoneCatalog(project.catalog); setCustomShape(project.shape); setRawDxfSource(project.rawDxfSource); setSettings(project.settings);
+      setZoom(1); setPan({ x: 0, y: 0 }); setSvgImportError(null);
+      setAnnouncement('Proje açıldı.');
+    } catch (err) { setErrorMessage(err instanceof Error ? err.message : 'Proje açılamadı.'); }
+  }, [runCounter]);
 
   const handleSelectShape = useCallback(
     (shapeId: string) => {
@@ -227,7 +306,10 @@ export function App() {
       setSettings((prev) => ({
         ...prev,
         shapeId,
-        layoutMode: found?.isOpen ? 'line' : prev.layoutMode,
+        layoutMode:
+          found?.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line'
+            ? 'line'
+            : prev.layoutMode,
       }));
       setZoom(1);
       setPan({ x: 0, y: 0 });
@@ -244,24 +326,87 @@ export function App() {
           : await new Promise<string>((resolve, reject) => {
               const reader = new FileReader();
               reader.onload = () => resolve(String(reader.result ?? ''));
-              reader.onerror = () => reject(new Error('SVG dosyası okunamadı.'));
+              reader.onerror = () => reject(new Error('Dosya okunamadı.'));
               reader.readAsText(file);
             });
-      const imported = importSvgShape(text, file.name);
+      const isDxf = isDxfContent(text, file.name);
+      const imported = isDxf ? importDxfShape(text, file.name, { scale: 1 }) : importSvgShape(text, file.name);
       setSvgImportError(null);
       setCustomShape(imported);
+      setRawDxfSource(
+        isDxf
+          ? {
+              text,
+              fileName: file.name,
+              scale: 1,
+              selectedLayers: imported.layers ?? [],
+            }
+          : null,
+      );
       setSettings((prev) => ({
         ...prev,
         shapeId: imported.id,
-        layoutMode: imported.isOpen ? 'line' : prev.layoutMode,
+        layoutMode:
+          imported.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line'
+            ? 'line'
+            : prev.layoutMode,
       }));
       setZoom(1);
       setPan({ x: 0, y: 0 });
-      setAnnouncement(`SVG şekli yüklendi: ${imported.name}`);
+      setAnnouncement(`${isDxf ? 'DXF' : 'SVG'} şekli yüklendi: ${imported.name}`);
     } catch (err) {
-      setSvgImportError(err instanceof Error ? err.message : 'SVG dosyası okunamadı.');
+      setSvgImportError(err instanceof Error ? err.message : 'Dosya okunamadı.');
     }
   }, []);
+
+  const handleChangeDxfUnitScale = useCallback(
+    (scaleMm: number) => {
+      if (!rawDxfSource || !Number.isFinite(scaleMm) || scaleMm <= 0) return;
+      try {
+        const imported = importDxfShape(rawDxfSource.text, rawDxfSource.fileName, {
+          scale: scaleMm,
+          layers: rawDxfSource.selectedLayers.length > 0 ? rawDxfSource.selectedLayers : undefined,
+        });
+        setRawDxfSource((prev) => (prev ? { ...prev, scale: scaleMm } : prev));
+        setCustomShape(imported);
+        setSvgImportError(null);
+        setAnnouncement(`DXF ölçeği güncellendi: 1 birim = ${scaleMm} mm`);
+      } catch (err) {
+        setSvgImportError(err instanceof Error ? err.message : 'DXF ölçeği uygulanamadı.');
+      }
+    },
+    [rawDxfSource],
+  );
+
+  const handleToggleDxfLayer = useCallback(
+    (layer: string) => {
+      if (!rawDxfSource || !customShape?.layers) return;
+      const allLayers = customShape.layers;
+      const current = rawDxfSource.selectedLayers.length > 0 ? rawDxfSource.selectedLayers : allLayers;
+      const exists = current.includes(layer);
+      const next = exists ? current.filter((l) => l !== layer) : [...current, layer];
+      if (next.length === 0) return;
+      try {
+        const imported = importDxfShape(rawDxfSource.text, rawDxfSource.fileName, {
+          scale: rawDxfSource.scale,
+          layers: next,
+        });
+        setRawDxfSource((prev) => (prev ? { ...prev, selectedLayers: next } : prev));
+        setCustomShape(imported);
+        setSettings((prev) => ({
+          ...prev,
+          layoutMode:
+            imported.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line'
+              ? 'line'
+              : prev.layoutMode,
+        }));
+        setSvgImportError(null);
+      } catch (err) {
+        setSvgImportError(err instanceof Error ? err.message : 'DXF katman filtresi uygulanamadı.');
+      }
+    },
+    [rawDxfSource, customShape?.layers],
+  );
 
   const handleChangeCustomShapeWidth = useCallback((widthMm: number) => {
     setCustomShape((prev) => (prev ? scaleShapePreset(prev, widthMm) : prev));
@@ -273,16 +418,39 @@ export function App() {
       const nextIds = exists
         ? prev.selectedSizeIds.filter((id) => id !== sizeId)
         : [...prev.selectedSizeIds, sizeId];
-      return { ...prev, selectedSizeIds: nextIds };
+      return {
+        ...prev,
+        selectedSizeIds: nextIds,
+        sizeRatios: syncRatiosForSelection(nextIds, prev.sizeRatios, { normalizeOnRemove: exists }),
+      };
     });
   }, []);
 
+  const handleSaveStone = useCallback((stone: StoneSizeSpec) => {
+    const exists = stoneCatalog.some((item) => item.id === stone.id);
+    const next = exists ? stoneCatalog.map((item) => item.id === stone.id ? stone : item) : [...stoneCatalog, stone];
+    setStoneCatalog(next);
+    if (!exists) {
+      setSettings((prev) => {
+        const nextIds = [...prev.selectedSizeIds, stone.id];
+        return {
+          ...prev,
+          selectedSizeIds: nextIds,
+          sizeRatios: syncRatiosForSelection(nextIds, prev.sizeRatios),
+        };
+      });
+    }
+    const saved = saveStoneCatalog(next);
+    setAnnouncement(saved ? `${stone.ssCode} taş ölçüleri güncellendi.` : 'Taş ölçüleri tarayıcıya kaydedilemedi; sayfa yenilenince kaybolabilir.');
+  }, [stoneCatalog]);
+
   const handleSelectLayoutMode = useCallback(
     (layoutMode: LayoutModeId) => {
+      const supportsOpenShape = layoutMode === 'line' || layoutMode === 'double-line';
       setSettings((prev) => ({
         ...prev,
         layoutMode,
-        shapeId: layoutMode !== 'line' && activeShape.isOpen ? 'heart' : prev.shapeId,
+        shapeId: !supportsOpenShape && activeShape.isOpen ? 'heart' : prev.shapeId,
       }));
     },
     [activeShape.isOpen],
@@ -292,12 +460,34 @@ export function App() {
     setSettings((prev) => ({ ...prev, ...patch }));
   }, []);
 
+  const handleChangeRatio = useCallback((sizeId: string, value: number) => {
+    setSettings((prev) => ({
+      ...prev,
+      sizeRatios: {
+        ...syncRatiosForSelection(prev.selectedSizeIds, prev.sizeRatios),
+        [sizeId]: clampRatioValue(value),
+      },
+    }));
+  }, []);
+
+  const handleNormalizeRatios = useCallback(() => {
+    setSettings((prev) => ({
+      ...prev,
+      sizeRatios: normalizeRatiosTo100(
+        syncRatiosForSelection(prev.selectedSizeIds, prev.sizeRatios),
+        prev.selectedSizeIds,
+      ),
+    }));
+    setAnnouncement('Taş dağılım oranları %100 toplamına orantılandı.');
+  }, []);
+
   const handleChangeDisplayMode = useCallback((mode: PreviewDisplayMode) => {
     setDisplayMode(mode);
     const labelMap: Record<PreviewDisplayMode, string> = {
-      stones: 'Taşlar',
-      holes: 'Delikler',
-      both: 'İkisi birlikte',
+      realistic: 'Gerçekçi taş',
+      technical: 'Teknik taş',
+      holes: 'Lazer delik',
+      both: 'Taş ve delik',
     };
     setAnnouncement(`Görünüm modu: ${labelMap[mode]}`);
   }, []);
@@ -326,12 +516,13 @@ export function App() {
     setAnnouncement('Yeni yerleşim varyasyonu üretildi.');
   }, []);
 
+  const isLineMode = settings.layoutMode === 'line' || settings.layoutMode === 'double-line';
   const exportReason = status !== 'ready' || !result || completedKey.current !== requestKey
     ? 'Güncel yerleşimin tamamlanmasını bekleyin.'
     : result.totalStones === 0 ? 'Önce en az bir taş yerleştirin.'
     : !result.clearance || result.clearance.stone.violations > 0 || result.clearance.hole.violations > 0
       ? 'İndirmek için taş ve delik aralığı ihlallerini giderin.'
-      : settings.layoutMode !== 'line' && (!result.boundary || result.boundary.stoneViolations > 0 || result.boundary.holeViolations > 0)
+      : !isLineMode && (!result.boundary || result.boundary.stoneViolations > 0 || result.boundary.holeViolations > 0)
         ? 'İndirmek için taş ve delik sınır ihlallerini giderin.' : null;
   const canExportSvg = exportReason === null;
 
@@ -363,7 +554,8 @@ export function App() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const revoke = URL.revokeObjectURL.bind(URL);
+      window.setTimeout(() => revoke(url), 1000);
       setErrorMessage(null);
       setAnnouncement(
         `Kesim SVG indirildi: ${cutSvgFilename(activeShape.name)} (${result.stones.length} delik). ${formatLicenseBadge(updatedLicense)}`,
@@ -375,6 +567,64 @@ export function App() {
       setLicenseDialogOpen(true);
     } finally { exporting.current = false; }
   }, [result, activeLicense, backendMode, activeShape.name, refreshActiveLicense, canExportSvg, settings.gap]);
+
+  const handleExportDxf = useCallback(async () => {
+    if (!canExportSvg || !result || exporting.current) return;
+    if (!activeLicense) {
+      setErrorMessage('DXF indirmek için giriş yap.');
+      setLicenseDialogOpen(true);
+      return;
+    }
+
+    exporting.current = true;
+    try {
+      let dxfText: string;
+      let updatedLicense: EvaluatedLicense;
+      if (backendMode === 'cloudflare') {
+        const response = await fetch('/api/export/dxf', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ stones: result.stones, gap: settings.gap, heightMm: activeShape.heightMm, reference: shapeToDxfReference(activeShape) }),
+        });
+        if (response.status === 404) {
+          throw new Error('Sunucu DXF uç noktası (/api/export/dxf) henüz Worker tarafında etkinleştirilmedi; şimdilik SVG İndir kullanın.');
+        }
+        const data = (await response.json()) as { dxf?: string; license?: EvaluatedLicense; error?: string };
+        if (!response.ok || !data.dxf || !data.license) throw new Error(data.error || 'DXF indirilemedi.');
+        dxfText = data.dxf;
+        updatedLicense = data.license;
+      } else {
+        dxfText = buildCutDxfExport(result.stones, activeShape.name, {
+          heightMm: activeShape.heightMm,
+          includeReference: true,
+          shape: activeShape,
+        }).dxfText;
+        updatedLicense = await consumeOneDownload(backendMode, activeLicense.licenseKey);
+      }
+      setActiveLicense(updatedLicense);
+      const blob = new Blob([dxfText], { type: 'application/dxf;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = cutDxfFilename(activeShape.name);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      const revoke = URL.revokeObjectURL.bind(URL);
+      window.setTimeout(() => revoke(url), 1000);
+      setErrorMessage(null);
+      setAnnouncement(
+        `Kesim DXF indirildi: ${cutDxfFilename(activeShape.name)} (${result.stones.length} delik). ${formatLicenseBadge(updatedLicense)}`,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'DXF dosyası oluşturulamadı.';
+      setErrorMessage(msg);
+      await refreshActiveLicense();
+      setLicenseDialogOpen(true);
+    } finally {
+      exporting.current = false;
+    }
+  }, [result, activeLicense, backendMode, activeShape, refreshActiveLicense, canExportSvg, settings.gap]);
 
   return (
     <div className="studio-shell">
@@ -394,6 +644,7 @@ export function App() {
         canExportSvg={canExportSvg}
         exportReason={exportReason}
         onExportSvg={() => void handleExportSvg()}
+        onExportDxf={() => void handleExportDxf()}
         licenseLabel={activeLicense ? formatLicenseBadge(activeLicense) : 'Hesap'}
         licenseActive={Boolean(activeLicense?.canDownload)}
         onOpenLicenseDialog={() => setLicenseDialogOpen(true)}
@@ -403,15 +654,24 @@ export function App() {
 
       <div className="studio-workspace">
         <LeftSidebar
+          onSaveProject={handleSaveProject}
+          onOpenProject={(file) => void handleOpenProject(file)}
+          projectSaveEnabled={status === 'ready' && !!result && completedKey.current === requestKey}
           shapes={allShapes}
           selectedShapeId={settings.shapeId}
           onSelectShape={handleSelectShape}
           onUploadSvgFile={handleUploadSvgFile}
           svgImportError={svgImportError}
           svgImportWarning={settings.shapeId === 'custom-svg' ? customShape?.importWarning ?? null : null}
+          customShape={customShape}
           customShapeWidthMm={customShape ? customShape.widthMm : null}
           onChangeCustomShapeWidth={handleChangeCustomShapeWidth}
-          stoneCatalog={STONE_SIZE_CATALOG}
+          dxfUnitScale={rawDxfSource?.scale ?? 1}
+          onChangeDxfUnitScale={handleChangeDxfUnitScale}
+          dxfSelectedLayers={rawDxfSource?.selectedLayers}
+          onToggleDxfLayer={handleToggleDxfLayer}
+          stoneCatalog={stoneCatalog}
+          onSaveStone={handleSaveStone}
           selectedSizeIds={settings.selectedSizeIds}
           onToggleSize={handleToggleSize}
           layoutModes={LAYOUT_MODES}
@@ -437,6 +697,8 @@ export function App() {
           settings={settings}
           onUpdateSettings={handleUpdateSettings}
           onRerunWithNewSeed={handleRerunWithNewSeed}
+          onChangeRatio={handleChangeRatio}
+          onNormalizeRatios={handleNormalizeRatios}
           selectedSizes={selectedSizes}
           result={result}
         />
@@ -472,5 +734,7 @@ export function App() {
 }
 
 export default App;
+
+
 
 

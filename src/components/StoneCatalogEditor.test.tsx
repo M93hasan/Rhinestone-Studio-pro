@@ -1,0 +1,40 @@
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { StoneCatalogEditor } from './StoneCatalogEditor';
+import { loadStoneCatalog, saveStoneCatalog } from '../services/stoneCatalog';
+
+afterEach(() => { cleanup(); localStorage.clear(); });
+
+describe('Taş ölçüleri', () => {
+  it('seçilen taşın gerçek ve delik çapını ayrı ayrı kaydeder', async () => {
+    const user = userEvent.setup(), onSave = vi.fn(), catalog = loadStoneCatalog();
+    render(<StoneCatalogEditor catalog={catalog} onSave={onSave} />);
+    await user.click(screen.getByText('Taş ölçülerini düzenle / ekle'));
+    await user.selectOptions(screen.getByLabelText('Düzenlenecek taş boyu'), 'ss20');
+    const stone = screen.getByLabelText('Gerçek taş çapı (mm)'), hole = screen.getByLabelText('Lazer delik çapı (mm)');
+    await user.clear(hole); await user.type(hole, '5.2');
+    await user.click(screen.getByRole('button', { name: 'Ölçüleri kaydet' }));
+    expect(stone).toHaveValue(4.8);
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ id: 'ss20', stoneDiameter: 4.8, holeDiameter: 5.2 }));
+  });
+
+  it('kullanıcıya özel boy ekler ve kaydedilmiş kataloğu geri yükler', async () => {
+    const user = userEvent.setup(), onSave = vi.fn(), catalog = loadStoneCatalog();
+    render(<StoneCatalogEditor catalog={catalog} onSave={onSave} />);
+    await user.click(screen.getByText('Taş ölçülerini düzenle / ekle'));
+    await user.type(screen.getByLabelText('Taş adı'), 'Özel 3.2');
+    await user.type(screen.getByLabelText('Gerçek taş çapı (mm)'), '3.2');
+    await user.type(screen.getByLabelText('Lazer delik çapı (mm)'), '3.4');
+    await user.click(screen.getByRole('button', { name: 'Taş ekle' }));
+    const added = onSave.mock.calls[0][0];
+    expect(added).toMatchObject({ ssCode: 'Özel 3.2', stoneDiameter: 3.2, holeDiameter: 3.4 });
+    expect(saveStoneCatalog([...catalog, added])).toBe(true);
+    expect(loadStoneCatalog()).toContainEqual(added);
+  });
+
+  it('bozuk kayıtla güvenli varsayılan kataloğu kullanır', () => {
+    localStorage.setItem('rhinestone-stone-catalog-v1', '[{"id":"bad","stoneDiameter":-1}]');
+    expect(loadStoneCatalog().map((item) => item.id)).toContain('ss10');
+  });
+});

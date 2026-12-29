@@ -1,19 +1,55 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { SHAPE_PRESETS, STONE_SIZE_CATALOG } from './data/presets';
+import { calculatePlacement } from './services/realPlacement';
+import { serializeProject } from './services/projectFile';
+import type { PlacementSettings } from './types/studio';
+
+afterEach(() => localStorage.clear());
 
 describe('Rhinestone Studio Pro Arayüzü', () => {
+  it('proje dosyasını açıp kaydedilen yerleşimi ve yoğunluğu geri getirir', async () => {
+    const user = userEvent.setup();
+    const settings: PlacementSettings = { shapeId: 'heart', selectedSizeIds: ['ss10'], lineSizeId: 'ss10', layoutMode: 'natural-mixed', gap: 0.4, edgeGap: 0.8, gapBasis: 'hole', step: 1.5, seed: 1, density: 50 };
+    const shape = SHAPE_PRESETS.find(item => item.id === 'heart')!;
+    const result = calculatePlacement(shape, STONE_SIZE_CATALOG.filter(item => item.id === 'ss10'), settings);
+    const text = serializeProject({ shape, settings, catalog: STONE_SIZE_CATALOG, result, rawDxfSource: null });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<App />);
+    await user.upload(screen.getByLabelText('Proje dosyası seç'), new File([text], 'tasarim.rhinestone', { type: 'application/json' }));
+    await waitFor(() => expect(screen.getByText('Proje açıldı.')).toBeInTheDocument());
+    expect(screen.getByLabelText(/Taş sıklığı/i)).toHaveValue('50');
+    await waitFor(() => expect(screen.getByRole('img', { name: new RegExp(`Klasik Kalp şekli içinde ${result.totalStones} adet taş önizlemesi`, 'i') })).toBeInTheDocument());
+    confirm.mockRestore();
+  }, 15000);
+  it('düzenlenen taş ve delik ölçülerini yenileme sonrası korur', async () => {
+    const user = userEvent.setup();
+    const view = render(<App />);
+    await user.click(screen.getByText('Taş ölçülerini düzenle / ekle'));
+    await user.selectOptions(screen.getByLabelText('Düzenlenecek taş boyu'), 'ss20');
+    const hole = screen.getByLabelText('Lazer delik çapı (mm)');
+    await user.clear(hole); await user.type(hole, '5.2');
+    await user.click(screen.getByRole('button', { name: 'Ölçüleri kaydet' }));
+    expect(JSON.parse(localStorage.getItem('rhinestone-stone-catalog-v1') ?? '[]')).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'ss20', stoneDiameter: 4.8, holeDiameter: 5.2 })]));
+    view.unmount();
+    render(<App />);
+    expect(screen.getByLabelText(/SS20/i).closest('label')).toHaveTextContent(/Delik:\s*5\.2\s*mm/i);
+  }, 15000);
   it('Türkçe ana başlıkları, görünüm araç çubuğunu ve taş özeti tablosunu gösterir', async () => {
     render(<App />);
 
     expect(screen.getByRole('heading', { level: 1, name: /Rhinestone Studio Pro/i })).toBeInTheDocument();
     expect(screen.getByRole('toolbar', { name: /Önizleme ve tuval araçları/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Taşlar' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Gerçekçi taş' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Teknik taş' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lazer delik' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Taş ve delik' })).toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getByRole('table')).toBeInTheDocument();
-      expect(screen.getByText(/Boya göre taş adet dağılımı/i)).toBeInTheDocument();
+      expect(screen.getByText(/Boya göre taş adet ve oran dağılımı/i)).toBeInTheDocument();
       expect(screen.getByText(/Taş aralığı ihlali:/i)).toBeInTheDocument();
       expect(screen.getByText(/Delik aralığı ihlali:/i)).toBeInTheDocument();
     });
@@ -38,12 +74,15 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    const holesBtn = screen.getByRole('button', { name: 'Delikler' });
+    const holesBtn = screen.getByRole('button', { name: 'Lazer delik' });
     await user.click(holesBtn);
     expect(holesBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Taşlar' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Gerçekçi taş' })).toHaveAttribute('aria-pressed', 'false');
 
     const holeBasisRadio = screen.getByRole('radio', { name: /Delik çapı/i });
+    expect(holeBasisRadio).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: /Taş çapı/i }));
+    expect(holeBasisRadio).not.toBeChecked();
     await user.click(holeBasisRadio);
     expect(holeBasisRadio).toBeChecked();
 
@@ -58,9 +97,9 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(screen.getByLabelText(/SS16/i));
-    await user.click(screen.getByLabelText(/SS10/i));
-    await user.click(screen.getByLabelText(/SS6/i));
+    await user.click(screen.getByRole('checkbox', { name: /SS16/i }));
+    await user.click(screen.getByRole('checkbox', { name: /SS10/i }));
+    await user.click(screen.getByRole('checkbox', { name: /SS6/i }));
 
     await waitFor(() => {
       expect(screen.getAllByRole('alert').length).toBeGreaterThanOrEqual(1);
@@ -68,12 +107,16 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     });
   });
 
-  it('yakında olan yerleşim türlerini aria-disabled olarak tutar', async () => {
+  it('sınır takibi modunu etkinleştirir ve tek taş seçimiyle yerleşim üretir', async () => {
+    const user = userEvent.setup();
     render(<App />);
-    const contourBtn = screen.getByRole('button', { name: /Sınır Takibi/i });
-    expect(contourBtn).toHaveAttribute('aria-disabled', 'true');
+    const contourBtn = screen.getByRole('button', { name: /^Sınır Takibi/i });
+    expect(contourBtn).toHaveAttribute('aria-disabled', 'false');
+    await user.click(contourBtn);
+    expect(contourBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Yerleşimde kullanılacak taş')).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByRole('table')).toBeInTheDocument();
+      expect(screen.getByRole('img', { name: /Klasik Kalp şekli içinde [1-9]/i })).toBeInTheDocument();
     });
   });
 
@@ -116,6 +159,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
       render(<App />);
 
       const exportBtn = screen.getByRole('button', { name: 'SVG İndir' });
+      await user.click(screen.getByRole('radio', { name: /Taş çapı/i }));
       await waitFor(() => {
         expect(exportBtn).toHaveAttribute('aria-disabled', 'true');
       });
@@ -131,7 +175,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
       const svgContent =
         '<svg xmlns="http://www.w3.org/2000/svg" width="50mm" height="50mm" viewBox="0 0 50 50"><rect x="0" y="0" width="50" height="50" /></svg>';
       const file = new File([svgContent], 'kare-rozet.svg', { type: 'image/svg+xml' });
-      const fileInput = screen.getByLabelText('SVG dosyası seç');
+      const fileInput = screen.getByLabelText('SVG veya DXF dosyası seç');
       await user.upload(fileInput, file);
 
       await waitFor(() => {
@@ -152,6 +196,147 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
       anchorClickSpy.mockRestore();
     }
   });
+
+  it('DXF yükler, detay/çizgi rozetlerini gösterir ve DXF İndir butonunu çalıştırır', async () => {
+    const user = userEvent.setup();
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    const createMock = vi.fn(() => 'blob:mock-dxf');
+    const revokeMock = vi.fn();
+    URL.createObjectURL = createMock;
+    URL.revokeObjectURL = revokeMock;
+    const anchorClickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    try {
+      render(<App />);
+      await user.click(screen.getByRole('radio', { name: /Delik çapı/i }));
+
+      const dxfContent = [
+        '0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '4', '0', 'ENDSEC',
+        '0', 'SECTION', '2', 'ENTITIES',
+        '0', 'LWPOLYLINE', '8', 'CUT', '90', '4', '70', '1',
+        '10', '0', '20', '0', '10', '60', '20', '0', '10', '60', '20', '40', '10', '0', '20', '40',
+        '0', 'LINE', '8', 'STITCH', '10', '10', '20', '20', '11', '50', '21', '20',
+        '0', 'ENDSEC', '0', 'EOF',
+      ].join('\n');
+      const dxfFile = new File([dxfContent], 'kalip-ornek.dxf', { type: 'application/dxf' });
+      const fileInput = screen.getByLabelText('SVG veya DXF dosyası seç');
+      await user.upload(fileInput, dxfFile);
+
+      await waitFor(() => {
+        expect(screen.getByRole('img', { name: /kalip-ornek şekli içinde [1-9]/i })).toBeInTheDocument();
+        expect(screen.getByText('1 açık çizgi')).toBeInTheDocument();
+        expect(screen.getByText(/DXF Katmanları \(2\)/i)).toBeInTheDocument();
+      });
+
+      const dxfExportBtn = screen.getByRole('button', { name: 'DXF İndir' });
+      await waitFor(() => expect(dxfExportBtn).toHaveAttribute('aria-disabled', 'false'));
+      await user.click(dxfExportBtn);
+
+      await waitFor(() => {
+        expect(createMock).toHaveBeenCalledTimes(1);
+        expect(anchorClickSpy).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('status')).toHaveTextContent(/kalip-ornek-delikler\.dxf/i);
+      });
+    } finally {
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+      anchorClickSpy.mockRestore();
+    }
+  });
+
+  it('yeni yerleşim türlerine geçildiğinde yalnızca o türe ait ayarları gösterir ve önizlemeyi günceller', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Doğal Karışık — Sık başlangıçta seçili ve adım/tohum ayarları görünür
+    expect(screen.getByLabelText('Izgara adımı (mm)')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Sıra açısı (derece)')).not.toBeInTheDocument();
+
+    // Çapraz Sıralar: açı ve satır aralığı görünür, yoğunluk veya geçiş yönü gizli
+    const diagonalBtn = screen.getByRole('button', { name: /^Çapraz Sıralar/i });
+    await user.click(diagonalBtn);
+    expect(diagonalBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Sıra açısı (derece)')).toBeInTheDocument();
+    expect(screen.getByLabelText('Satırlar arası boşluk (mm)')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Izgara adımı (mm)')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Sıra açısı (derece)'), { target: { value: '30' } });
+    expect(screen.getByText('30°')).toBeInTheDocument();
+
+    // Yoğundan Seyreğe Geçiş: yön ve başlangıç/bitiş yoğunluğu görünür
+    const gradBtn = screen.getByRole('button', { name: /^Yoğundan Seyreğe Geçiş/i });
+    await user.click(gradBtn);
+    expect(screen.getByLabelText('Başlangıç yoğunluğu')).toBeInTheDocument();
+    expect(screen.getByLabelText('Bitiş yoğunluğu')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Aşağı doğru' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Sıra açısı (derece)')).not.toBeInTheDocument();
+
+    // Kenar ve İç Dolgu: kenar taşı, iç dolgu türü ve tek boy dolgu seçici
+    const borderFillBtn = screen.getByRole('button', { name: /^Kenar ve İç Dolgu/i });
+    await user.click(borderFillBtn);
+    expect(screen.getByLabelText('Kenar sırası taşı')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: /Bal Peteği \(Tek boy\)/i }));
+    expect(screen.getByLabelText('İç dolgu taşı')).toBeInTheDocument();
+
+    // Çalışma sırasında bir taş boyunu kaldırınca tasarım kalan boylarla yeniden hesaplanır
+    await user.click(screen.getByLabelText(/SS16/i));
+    await waitFor(() => {
+      expect(screen.getByRole('img', { name: /Klasik Kalp şekli içinde [1-9]/i })).toBeInTheDocument();
+    });
+
+    // Dairesel / Spiral / Merkezden Dışa ve Çift Çizgi Takibi
+    await user.click(screen.getByRole('button', { name: /^Spiral Dizim/i }));
+    expect(screen.getByLabelText('Sıralar arası boşluk (mm)')).toBeInTheDocument();
+    expect(screen.getByLabelText('Merkez X')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^Merkezden Dışa/i }));
+    expect(screen.getByRole('radio', { name: /Merkez sık/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^Çift Çizgi Takibi/i }));
+    expect(screen.getByLabelText('Çizgiden uzaklık (mm)')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /İki taraf/i })).toBeInTheDocument();
+  }, 15000);
+
+  it('manuel taş dağılım oranlarını günceller, %100e tamamlar, taş çıkarınca kalanlarla hesaplar ve görünüm değişiminde yerleşimi sıfırlamaz', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('ratio-total-badge')).toHaveTextContent('Toplam: %100');
+    });
+
+    const previewImgBefore = screen.getByRole('img', { name: /Klasik Kalp şekli içinde [1-9]/i });
+    const ariaBefore = previewImgBefore.getAttribute('aria-label');
+
+    // Görünüm modu değiştirmek yerleşimi yeniden hesaplamaz
+    await user.click(screen.getByRole('button', { name: 'Teknik taş' }));
+    expect(document.querySelector('canvas[data-display-mode="technical"]')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Klasik Kalp şekli içinde/i }).getAttribute('aria-label')).toBe(ariaBefore);
+
+    await user.click(screen.getByRole('button', { name: 'Taş ve delik' }));
+    expect(document.querySelector('canvas[data-display-mode="both"]')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Klasik Kalp şekli içinde/i }).getAttribute('aria-label')).toBe(ariaBefore);
+
+    // Sayısal oran değiştirildiğinde toplam güncellenir ve %100'e orantılı tamamla çalışır
+    const ss6Number = screen.getByLabelText('SS6 oranı sayısal (%)');
+    fireEvent.change(ss6Number, { target: { value: '80' } });
+    expect(screen.getByTestId('ratio-total-badge')).toHaveTextContent('Toplam: %130');
+
+    await user.click(screen.getByRole('button', { name: /%100'e orantılı tamamla/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('ratio-total-badge')).toHaveTextContent('Toplam: %100');
+    });
+
+    // Taş boyu kaldırıldığında oran kontrolünden çıkar ve kalanlarla %100'e uyarlanır
+    await user.click(screen.getByRole('checkbox', { name: /SS16/i }));
+    await waitFor(() => {
+      expect(screen.queryByLabelText('SS16 oranı sayısal (%)')).not.toBeInTheDocument();
+      expect(screen.getByTestId('ratio-total-badge')).toHaveTextContent('Toplam: %100');
+    });
+  }, 15000);
 });
+
+
 
 

@@ -19,7 +19,7 @@ describe('E-posta ve şifre oturumu', () => {
   it('hesap oluşturur, beş hak verir, şifreyi saklamaz ve giriş yaptırır', async () => {
     const {raw, db} = database();
     const password = 'ornek-uzun-sifre-123';
-    const cookie = await passwordRegister(db, {email:'test@example.test',password,fullName:'Test'}, 'owner@example.test', 'test-ip');
+    const cookie = await passwordRegister(db, {email:'test@example.test',password,fullName:'Test'}, 'owner@example.test', 'test-ip', async () => {});
     expect(cookie).toContain('HttpOnly');
     const row = raw.prepare('SELECT password_hash_hex FROM password_credentials').get() as {password_hash_hex:string};
     expect(row.password_hash_hex).not.toContain(password);
@@ -37,10 +37,19 @@ describe('E-posta ve şifre oturumu', () => {
     await expect(limitAdminLogin(db, 'other-ip')).resolves.toBeUndefined();
     raw.close();
   });
+  it('e-posta doğrulaması başarısızsa hesap ve lisans oluşturmaz', async () => {
+    const {raw, db} = database();
+    await expect(passwordRegister(db, {email:'unverified@example.test',password:'ornek-uzun-sifre-123'}, 'owner@example.test', 'test-ip', async () => { throw new Error('Kod geçersiz'); })).rejects.toThrow('Kod geçersiz');
+    expect(raw.prepare('SELECT count(*) AS count FROM users').get()).toMatchObject({count:0});
+    expect(raw.prepare('SELECT count(*) AS count FROM licenses').get()).toMatchObject({count:0});
+    raw.close();
+  });
   it('yönetici adresiyle şifre hesabı oluşturmaz', async () => {
     const {raw, db} = database();
-    await expect(passwordRegister(db, {email:'owner@example.test',password:'ornek-uzun-sifre-123'}, 'owner@example.test', 'test-ip')).rejects.toThrow();
+    await expect(passwordRegister(db, {email:'owner@example.test',password:'ornek-uzun-sifre-123'}, 'owner@example.test', 'test-ip', async () => {})).rejects.toThrow();
     expect(raw.prepare('SELECT count(*) AS count FROM users').get()).toMatchObject({count:0});
     raw.close();
   });
 });
+
+

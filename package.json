@@ -13,10 +13,12 @@
     "worker:typecheck": "tsc -p tsconfig.worker.json"
   },
   "dependencies": {
+    "dxf": "^5.3.1",
     "jose": "^6.3.1",
     "lucide-react": "^1.0.1",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "robust-predicates": "^3.0.2"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",

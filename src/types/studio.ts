@@ -6,20 +6,62 @@ export interface Point2D {
   x: number;
   y: number;
 }
-export interface ShapeComponent { outer: Point2D[]; holes: Point2D[][] }
+export interface ShapeComponent {
+  outer: Point2D[];
+  holes: Point2D[][];
+  layer?: string;
+  colorNumber?: number;
+}
+
+export interface ShapeDetailContour {
+  points: Point2D[];
+  layer?: string;
+  colorNumber?: number;
+  strokeHex?: string;
+}
+
+export interface ShapeOpenPath {
+  points: Point2D[];
+  layer?: string;
+  colorNumber?: number;
+  strokeHex?: string;
+}
+
+export type ShapeAuxMark =
+  | { kind: 'point'; point: Point2D; layer?: string; colorNumber?: number }
+  | {
+      kind: 'text' | 'mtext';
+      point: Point2D;
+      text: string;
+      heightMm: number;
+      rotationDeg: number;
+      layer?: string;
+      colorNumber?: number;
+    };
 
 export interface ShapePreset {
   id: string;
   name: string;
   description: string;
+  sourceFormat?: 'preset' | 'svg' | 'dxf';
   hasHoles: boolean;
   importWarning?: string;
+  importWarnings?: string[];
+  importIssues?: string[];
+  layers?: string[];
+  unitlessDxf?: boolean;
   isOpen?: boolean;
   /** Dış sınır noktaları (mm) */
   outer: Point2D[];
   /** İç boşluk halkaları (mm) */
   holes: Point2D[][];
   extraComponents?: ShapeComponent[];
+  /** Ek detay konturları (DXF/SVG iç içe veya üst üste detay çizgileri) */
+  detailContours?: ShapeDetailContour[];
+  /** Açık çizgi ve işaret yolları (LINE, ARC, POLYLINE, SPLINE vb.) */
+  openPaths?: ShapeOpenPath[];
+  /** Yardımcı CAD işaretleri (POINT, TEXT, MTEXT) */
+  auxMarks?: ShapeAuxMark[];
   widthMm: number;
   heightMm: number;
 }
@@ -36,7 +78,27 @@ export interface StoneSizeSpec {
   colorHex: string;
 }
 
-export type LayoutModeId = 'natural-mixed' | 'grid' | 'honeycomb' | 'contour' | 'line';
+export type LayoutModeId =
+  | 'natural-mixed'
+  | 'natural-sparse'
+  | 'free-mix'
+  | 'density-gradient'
+  | 'size-gradient'
+  | 'diagonal-rows'
+  | 'border-fill'
+  | 'circular'
+  | 'spiral'
+  | 'radial-outward'
+  | 'double-line'
+  | 'line'
+  | 'grid'
+  | 'honeycomb'
+  | 'contour';
+
+export type GradientDirection = 'right' | 'left' | 'down' | 'up';
+export type RadialDirection = 'uniform' | 'center-dense' | 'edge-dense';
+export type DoubleLineSide = 'both' | 'left' | 'right';
+export type BorderFillType = 'natural-mixed' | 'grid' | 'honeycomb';
 
 export interface LayoutModeOption {
   id: LayoutModeId;
@@ -49,7 +111,7 @@ export interface LayoutModeOption {
 /** PR #1 ile uyumlu geçici mesafe esası; nihai varsayılan kullanıcı kararına açıktır. */
 export type GapBasis = 'stone' | 'hole';
 
-export type PreviewDisplayMode = 'stones' | 'holes' | 'both';
+export type PreviewDisplayMode = 'realistic' | 'technical' | 'holes' | 'both';
 
 export interface PlacementSettings {
   shapeId: string;
@@ -66,6 +128,40 @@ export interface PlacementSettings {
   step: number;
   /** Rastgelelik / varyasyon tohumu */
   seed: number;
+  /** Seçilen taş boyları için kullanıcı tanımlı adet yüzdeleri (%) */
+  sizeRatios?: Record<string, number>;
+  /** Çizgi yönüne göre sol/sağ normal ofseti (mm). */
+  lineOffset?: number;
+  /** Yoğunluk yüzdesi (10–100): seyrek doğal, serbest karışım ve merkezden dışa için */
+  density?: number;
+  /** Geçiş yönü (yoğunluk ve boy geçişi modları için) */
+  gradientDirection?: GradientDirection;
+  /** Başlangıç yoğunluğu yüzdesi (10–100) */
+  startDensity?: number;
+  /** Bitiş yoğunluğu yüzdesi (10–100) */
+  endDensity?: number;
+  /** Çapraz sıralar açısı (derece) */
+  diagonalAngle?: number;
+  /** Çapraz sıralarda satırlar arası boşluk (mm) */
+  rowGap?: number;
+  /** Dairesel ve spiral dizimde sıralar arası boşluk (mm) */
+  ringGap?: number;
+  /** Merkez noktası yatay kaydırması (% -50..50) */
+  centerOffsetX?: number;
+  /** Merkez noktası dikey kaydırması (% -50..50) */
+  centerOffsetY?: number;
+  /** Merkezden dışa modunda yoğunluk yönü */
+  radialDirection?: RadialDirection;
+  /** Çift çizgi takibinde çizgiden uzaklık (mm) */
+  doubleLineOffset?: number;
+  /** Çift çizgi takibinde taraf seçimi */
+  doubleLineSide?: DoubleLineSide;
+  /** Kenar ve iç dolgu modunda kenar taş boyu ID */
+  borderSizeId?: string;
+  /** Kenar ve iç dolgu modunda iç dolgu türü */
+  borderFillType?: BorderFillType;
+  /** Kenar ve iç dolgu modunda tek boy iç dolgu taş ID */
+  fillSizeId?: string;
 }
 
 export interface PlacedStone {
@@ -93,6 +189,14 @@ export interface PlacementResult {
   };
   boundary?: {stoneViolations:number;holeViolations:number};
   warningMessage?: string;
+  /** Seçilen yerleşim türü ve şekil uyumu hakkında açıklayıcı not veya uyarı */
+  layoutWarning?: string;
+  /** Seçilen taş boyları için hedeflenen adet oranları (%) */
+  targetRatios?: Record<string, number>;
+  /** Yerleşim sonucunda oluşan gerçek adet oranları (%) */
+  actualRatios?: Record<string, number>;
+  /** Hedef oran ile gerçekleşen oran arasında belirgin fark varsa bilgilendirme notu */
+  ratioNotice?: string;
 }
 
 export type WorkerStatus = 'idle' | 'running' | 'ready' | 'error';
@@ -110,5 +214,6 @@ export interface PlacementWorkerResponse {
   result?: PlacementResult;
   error?: string;
 }
+
 
 

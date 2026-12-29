@@ -10,6 +10,40 @@ const settings: PlacementSettings = {
   gap: 0.4, edgeGap: 0.8, gapBasis: 'hole', step: 1.5, seed: 1,
 };
 describe('Gerçek motor bağlantısı', () => {
+  it('yoğunluğu azaltırken çapları ve aralıkları korur, aynı değerle aynı sonuç üretilir', () => {
+    const shape = SHAPE_PRESETS.find(s => s.id === 'heart')!;
+    const sizes = STONE_SIZE_CATALOG.filter(s => ['ss6', 'ss10', 'ss16'].includes(s.id));
+    const full = calculatePlacement(shape, sizes, { ...settings, density: 100 });
+    const sparse = calculatePlacement(shape, sizes, { ...settings, density: 50 });
+    const again = calculatePlacement(shape, sizes, { ...settings, density: 50 });
+    expect(sparse.totalStones).toBeGreaterThan(0);
+    expect(sparse.totalStones).toBeLessThan(full.totalStones);
+    expect(sparse.stones).toEqual(again.stones);
+    expect(sparse.clearance?.stone.violations).toBe(0);
+    expect(sparse.clearance?.hole.violations).toBe(0);
+    expect(sparse.boundary?.holeViolations).toBe(0);
+    for (const stone of sparse.stones) expect(sizes.find(s => s.id === stone.sizeId)).toMatchObject({ stoneDiameter: stone.stoneDiameter, holeDiameter: stone.holeDiameter });
+  });
+  it('çizgi ofsetini iki yana uygular ve taş aralığını korur', () => {
+    const shape = { id: 'test-line', name: 'Çizgi', description: '', hasHoles: false, outer: [{x: 0, y: 0}, {x: 40, y: 0}], holes: [], widthMm: 40, heightMm: 1, isOpen: true };
+    const sizes = STONE_SIZE_CATALOG.filter(s => s.id === 'ss10');
+    const positive = calculatePlacement(shape, sizes, { ...settings, selectedSizeIds: ['ss10'], layoutMode: 'line', lineSizeId: 'ss10', lineOffset: 2 });
+    const negative = calculatePlacement(shape, sizes, { ...settings, selectedSizeIds: ['ss10'], layoutMode: 'line', lineSizeId: 'ss10', lineOffset: -2 });
+    expect(positive.stones.length).toBeGreaterThan(0);
+    expect(positive.stones.every(s => s.y === 2)).toBe(true);
+    expect(negative.stones.every(s => s.y === -2)).toBe(true);
+    expect(positive.clearance?.hole.violations).toBe(0);
+  });
+  it('sıklık ayarını ızgara ve çizgi modlarında da uygular', () => {
+    const shape = SHAPE_PRESETS.find(s => s.id === 'heart')!;
+    const sizes = STONE_SIZE_CATALOG.filter(s => s.id === 'ss10');
+    for (const layoutMode of ['grid', 'line'] as const) {
+      const full = calculatePlacement(shape, sizes, { ...settings, layoutMode, lineSizeId: 'ss10', density: 100 });
+      const sparse = calculatePlacement(shape, sizes, { ...settings, layoutMode, lineSizeId: 'ss10', density: 50 });
+      expect(sparse.totalStones).toBeLessThan(full.totalStones);
+      expect(sparse.clearance?.hole.violations).toBe(0);
+    }
+  });
   it('ayrı SVG parçalarının her ikisine de yerleşim yapar', () => {
     const shape=importSvgShape('<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100"><rect width="20" height="20"/><rect x="60" width="20" height="20"/></svg>');
     const sizes=STONE_SIZE_CATALOG.filter(s=>s.id==='ss10');
@@ -46,7 +80,7 @@ describe('Gerçek motor bağlantısı', () => {
 
   it('açık çizgiyi tek seçilen taş boyuyla doldurur', () => {
     const shape = SHAPE_PRESETS.find(s => s.id === 'open-line')!;
-    const result = calculatePlacement(shape, STONE_SIZE_CATALOG.slice(0,3),
+    const result = calculatePlacement(shape, STONE_SIZE_CATALOG.filter(s => ['ss6', 'ss10', 'ss16'].includes(s.id)),
       {...settings, layoutMode:'line', lineSizeId:'ss10', gapBasis:'stone'});
     expect(result.totalStones).toBeGreaterThan(0);
     expect(result.stones.every(s => s.sizeId === 'ss10')).toBe(true);
@@ -55,7 +89,7 @@ describe('Gerçek motor bağlantısı', () => {
 
   it('kapalı şekilde dış ve iç çizgiyi izler ve taşları çakıştırmaz', () => {
     const shape = SHAPE_PRESETS.find(s => s.id === 'ring')!;
-    const result = calculatePlacement(shape, STONE_SIZE_CATALOG.slice(0,3),
+    const result = calculatePlacement(shape, STONE_SIZE_CATALOG.filter(s => ['ss6', 'ss10', 'ss16'].includes(s.id)),
       {...settings, layoutMode:'line', lineSizeId:'ss10', gapBasis:'stone'});
     const distances = result.stones.map(s => Math.hypot(s.x-42,s.y-42));
     expect(distances.some(d => d < 20)).toBe(true);
@@ -65,9 +99,9 @@ describe('Gerçek motor bağlantısı', () => {
 
   it('düzenli ızgara ve bal peteği modlarını tek boyla ve delik korumasıyla hesaplar', () => {
     const shape = SHAPE_PRESETS.find(s => s.id === 'ring')!;
-    const gridResult = calculatePlacement(shape, STONE_SIZE_CATALOG.slice(0,3),
+    const gridResult = calculatePlacement(shape, STONE_SIZE_CATALOG.filter(s => ['ss6', 'ss10', 'ss16'].includes(s.id)),
       {...settings, layoutMode:'grid', lineSizeId:'ss10', gapBasis:'stone'});
-    const hexResult = calculatePlacement(shape, STONE_SIZE_CATALOG.slice(0,3),
+    const hexResult = calculatePlacement(shape, STONE_SIZE_CATALOG.filter(s => ['ss6', 'ss10', 'ss16'].includes(s.id)),
       {...settings, layoutMode:'honeycomb', lineSizeId:'ss10', gapBasis:'stone'});
     expect(gridResult.totalStones).toBeGreaterThan(0);
     expect(hexResult.totalStones).toBeGreaterThan(gridResult.totalStones);
@@ -76,5 +110,234 @@ describe('Gerçek motor bağlantısı', () => {
     expect(gridResult.clearance?.stone.violations).toBe(0);
     expect(hexResult.clearance?.stone.violations).toBe(0);
   });
+
+  it('çizgi takibi modunda çoklu açık çizgilere ve detay konturlarına taş yerleştirir', () => {
+    const shape = importSvgShape(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="60mm" viewBox="0 0 80 60">
+        <rect x="0" y="0" width="80" height="60" fill="#fff" stroke="#000"/>
+        <rect x="20" y="15" width="40" height="30" fill="none" stroke="#0f766e"/>
+        <line x1="10" y1="30" x2="70" y2="30" stroke="#b45309"/>
+      </svg>`,
+    );
+    const result = calculatePlacement(shape, STONE_SIZE_CATALOG.filter(s => ['ss6', 'ss10', 'ss16'].includes(s.id)), {
+      ...settings,
+      layoutMode: 'line',
+      lineSizeId: 'ss10',
+      gapBasis: 'hole',
+    });
+    expect(result.totalStones).toBeGreaterThan(20);
+    // Orta çizgi (y≈30) boyunca taşlar yerleşmiş olmalı
+    expect(result.stones.some((s) => Math.abs(s.y - 30) < 0.2 && s.x > 25 && s.x < 55)).toBe(true);
+    expect(result.clearance?.hole.violations).toBe(0);
+  });
+
+  it('sınır takibi (contour) modunda dış hat ve iç boşluk kenar paylarını ihlalsiz korur', () => {
+    const shape = SHAPE_PRESETS.find((s) => s.id === 'ring')!;
+    const result = calculatePlacement(shape, STONE_SIZE_CATALOG.filter(s => ['ss6', 'ss10', 'ss16'].includes(s.id)), {
+      ...settings,
+      layoutMode: 'contour',
+      lineSizeId: 'ss10',
+      gapBasis: 'hole',
+    });
+    expect(result.totalStones).toBeGreaterThan(30);
+    expect(result.stones.every((s) => s.sizeId === 'ss10')).toBe(true);
+    expect(result.clearance?.stone.violations).toBe(0);
+    expect(result.clearance?.hole.violations).toBe(0);
+    expect(result.boundary?.stoneViolations).toBe(0);
+    expect(result.boundary?.holeViolations).toBe(0);
+  });
+
+  it('iç boşluklu SVG şeklinin tüm kapalı dizim modlarında taş/delik aralığı ve sınır ihlali sıfırdır', () => {
+    const shape = importSvgShape(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="60mm" viewBox="0 0 60 60">
+        <path fill-rule="evenodd" d="M 0 0 H 60 V 60 H 0 Z M 22 22 H 38 V 38 H 22 Z" />
+      </svg>`,
+      'delikli-60mm.svg',
+    );
+    expect(shape.widthMm).toBeCloseTo(60, 4);
+    expect(shape.heightMm).toBeCloseTo(60, 4);
+    const sizes = STONE_SIZE_CATALOG.filter((s) => ['ss16', 'ss10', 'ss6'].includes(s.id));
+    for (const layoutMode of ['natural-mixed', 'contour', 'grid', 'honeycomb'] as const) {
+      const result = calculatePlacement(shape, sizes, {
+        ...settings,
+        layoutMode,
+        lineSizeId: 'ss10',
+        gap: 0.4,
+        edgeGap: 0.8,
+        gapBasis: 'hole',
+      });
+      expect(result.totalStones).toBeGreaterThan(0);
+      expect(result.clearance?.stone.violations).toBe(0);
+      expect(result.clearance?.hole.violations).toBe(0);
+      expect(result.boundary?.stoneViolations).toBe(0);
+      expect(result.boundary?.holeViolations).toBe(0);
+    }
+  });
+
+  it('tüm yeni kapalı yerleşim türlerini kare, kalp, yıldız ve iç boşluklu şekillerde 0.4 ve 1.2 mm aralıkla ihlalsiz hesaplar', () => {
+    const squareShape = importSvgShape(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="60mm" viewBox="0 0 60 60"><rect width="60" height="60"/></svg>',
+      'kare-60mm.svg',
+    );
+    const shapes = [
+      squareShape,
+      SHAPE_PRESETS.find((s) => s.id === 'heart')!,
+      SHAPE_PRESETS.find((s) => s.id === 'star')!,
+      SHAPE_PRESETS.find((s) => s.id === 'ring')!,
+    ];
+    const mixedSizes = STONE_SIZE_CATALOG.filter((s) => ['ss16', 'ss10', 'ss6'].includes(s.id));
+    const singleSize = STONE_SIZE_CATALOG.filter((s) => s.id === 'ss10');
+    const lookup = new Map(STONE_SIZE_CATALOG.map((s) => [s.id, s]));
+
+    const closedModes = [
+      'natural-mixed',
+      'natural-sparse',
+      'free-mix',
+      'density-gradient',
+      'size-gradient',
+      'diagonal-rows',
+      'border-fill',
+      'circular',
+      'spiral',
+      'radial-outward',
+    ] as const;
+
+    for (const layoutMode of closedModes) {
+      for (const gap of [0.4, 1.2]) {
+        for (const shape of shapes) {
+          for (const activeSizes of [mixedSizes, singleSize]) {
+            const result = calculatePlacement(shape, activeSizes, {
+              ...settings,
+              shapeId: shape.id,
+              layoutMode,
+              lineSizeId: 'ss10',
+              borderSizeId: 'ss16',
+              fillSizeId: 'ss10',
+              borderFillType: 'honeycomb',
+              gap,
+              edgeGap: 0.8,
+              gapBasis: 'hole',
+              density: 65,
+              startDensity: 100,
+              endDensity: 25,
+              diagonalAngle: 45,
+              rowGap: 0.8,
+              ringGap: 0.8,
+            });
+            expect(result.totalStones, `${layoutMode} on ${shape.id} gap=${gap}`).toBeGreaterThan(0);
+            expect(result.clearance?.stone.violations, `${layoutMode} stone clearance`).toBe(0);
+            expect(result.clearance?.hole.violations, `${layoutMode} hole clearance`).toBe(0);
+            expect(result.boundary?.stoneViolations, `${layoutMode} stone boundary`).toBe(0);
+            expect(result.boundary?.holeViolations, `${layoutMode} hole boundary`).toBe(0);
+            for (const st of result.stones) {
+              const orig = lookup.get(st.sizeId)!;
+              expect(st.stoneDiameter).toBe(orig.stoneDiameter);
+              expect(st.holeDiameter).toBe(orig.holeDiameter);
+            }
+          }
+        }
+      }
+    }
+  }, 30000);
+
+  it('bir taş boyu çıkarıldığında seçili referans o boy olsa bile kalan boylarla yeniden hesaplar', () => {
+    const heart = SHAPE_PRESETS.find((s) => s.id === 'heart')!;
+    const remaining = STONE_SIZE_CATALOG.filter((s) => ['ss10', 'ss6'].includes(s.id));
+
+    for (const layoutMode of ['border-fill', 'diagonal-rows', 'circular', 'spiral', 'double-line', 'size-gradient'] as const) {
+      const result = calculatePlacement(heart, remaining, {
+        ...settings,
+        shapeId: 'heart',
+        layoutMode,
+        lineSizeId: 'ss16',
+        borderSizeId: 'ss16',
+        fillSizeId: 'ss16',
+        borderFillType: 'grid',
+        gap: 0.4,
+        edgeGap: 0.8,
+        gapBasis: 'hole',
+      });
+      expect(result.totalStones).toBeGreaterThan(0);
+      expect(result.stones.every((s) => s.sizeId === 'ss10' || s.sizeId === 'ss6')).toBe(true);
+      expect(result.clearance?.hole.violations).toBe(0);
+    }
+  });
+
+  it('çift çizgi takibi açık çizgi ve kapalı şekilde her iki aralıkla çakışmasız çalışır', () => {
+    const openLine = SHAPE_PRESETS.find((s) => s.id === 'open-line')!;
+    const heart = SHAPE_PRESETS.find((s) => s.id === 'heart')!;
+    const sizes = STONE_SIZE_CATALOG.filter((s) => s.id === 'ss10');
+
+    for (const shape of [openLine, heart]) {
+      for (const gap of [0.4, 1.2]) {
+        const both = calculatePlacement(shape, sizes, {
+          ...settings,
+          layoutMode: 'double-line',
+          lineSizeId: 'ss10',
+          doubleLineOffset: 1.0,
+          doubleLineSide: 'both',
+          gap,
+          gapBasis: 'hole',
+        });
+        const left = calculatePlacement(shape, sizes, {
+          ...settings,
+          layoutMode: 'double-line',
+          lineSizeId: 'ss10',
+          doubleLineOffset: 1.0,
+          doubleLineSide: 'left',
+          gap,
+          gapBasis: 'hole',
+        });
+        expect(both.totalStones).toBeGreaterThan(left.totalStones);
+        expect(both.clearance?.stone.violations).toBe(0);
+        expect(both.clearance?.hole.violations).toBe(0);
+      }
+    }
+  });
+
+  it('tüm manuel taş dağılım oranlarını (50/30/20, 20/30/50, 10/80/10, 0/50/50, 100/0/0) 0.4 mm yoğun dizilimde ihlalsiz hesaplar', () => {
+    const heart = SHAPE_PRESETS.find((s) => s.id === 'heart')!;
+    const sizes = STONE_SIZE_CATALOG.filter((s) => ['ss6', 'ss10', 'ss16'].includes(s.id));
+
+    const presets = [
+      { ratios: { ss6: 50, ss10: 30, ss16: 20 }, maxDiff: 9 },
+      { ratios: { ss6: 20, ss10: 30, ss16: 50 }, maxDiff: 12 },
+      { ratios: { ss6: 10, ss10: 80, ss16: 10 }, maxDiff: 9 },
+      { ratios: { ss6: 0, ss10: 50, ss16: 50 }, maxDiff: 9 },
+      { ratios: { ss6: 100, ss10: 0, ss16: 0 }, maxDiff: 0.1 },
+    ];
+
+    for (const p of presets) {
+      const result = calculatePlacement(heart, sizes, {
+        ...settings,
+        shapeId: 'heart',
+        selectedSizeIds: ['ss16', 'ss10', 'ss6'],
+        layoutMode: 'natural-mixed',
+        gap: 0.4,
+        edgeGap: 0.8,
+        gapBasis: 'hole',
+        step: 1.5,
+        seed: 1,
+        sizeRatios: p.ratios,
+      });
+
+      expect(result.totalStones).toBeGreaterThan(40);
+      expect(result.clearance?.hole.violations).toBe(0);
+      expect(result.boundary?.holeViolations).toBe(0);
+      expect(result.targetRatios).toBeDefined();
+      expect(result.actualRatios).toBeDefined();
+
+      for (const size of sizes) {
+        if (p.ratios[size.id as keyof typeof p.ratios] === 0) {
+          expect(result.countsBySize[size.id]).toBe(0);
+        } else {
+          const target = result.targetRatios![size.id];
+          const actual = result.actualRatios![size.id];
+          expect(Math.abs(actual - target)).toBeLessThanOrEqual(p.maxDiff);
+        }
+      }
+    }
+  });
 });
+
 

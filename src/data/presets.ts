@@ -131,7 +131,12 @@ export const SHAPE_PRESETS: ShapePreset[] = [
   },
 ];
 
+// Approximate flatback SS diameters; actual stones vary by maker. Both values remain editable.
+// Reference: Swarovski Flat Backs SS26 size chart, "Sizes".
 export const STONE_SIZE_CATALOG: StoneSizeSpec[] = [
+  { id: 'ss3', ssCode: 'SS3', label: 'Yaklaşık', stoneDiameter: 1.4, holeDiameter: 1.4, colorHex: '#2563eb' },
+  { id: 'ss4', ssCode: 'SS4', label: 'Yaklaşık', stoneDiameter: 1.6, holeDiameter: 1.6, colorHex: '#4f46e5' },
+  { id: 'ss5', ssCode: 'SS5', label: 'Yaklaşık', stoneDiameter: 1.8, holeDiameter: 1.8, colorHex: '#7c3aed' },
   {
     id: 'ss6',
     ssCode: 'SS6',
@@ -140,6 +145,9 @@ export const STONE_SIZE_CATALOG: StoneSizeSpec[] = [
     holeDiameter: 2.2,
     colorHex: '#0284c7',
   },
+  { id: 'ss7', ssCode: 'SS7', label: 'Yaklaşık', stoneDiameter: 2.2, holeDiameter: 2.2, colorHex: '#0369a1' },
+  { id: 'ss8', ssCode: 'SS8', label: 'Yaklaşık', stoneDiameter: 2.4, holeDiameter: 2.4, colorHex: '#0891b2' },
+  { id: 'ss9', ssCode: 'SS9', label: 'Yaklaşık', stoneDiameter: 2.6, holeDiameter: 2.6, colorHex: '#0d9488' },
   {
     id: 'ss10',
     ssCode: 'SS10',
@@ -148,6 +156,8 @@ export const STONE_SIZE_CATALOG: StoneSizeSpec[] = [
     holeDiameter: 3.0,
     colorHex: '#0f766e',
   },
+  { id: 'ss12', ssCode: 'SS12', label: 'Yaklaşık', stoneDiameter: 3.2, holeDiameter: 3.2, colorHex: '#16a34a' },
+  { id: 'ss14', ssCode: 'SS14', label: 'Yaklaşık', stoneDiameter: 3.5, holeDiameter: 3.5, colorHex: '#65a30d' },
   {
     id: 'ss16',
     ssCode: 'SS16',
@@ -164,6 +174,7 @@ export const STONE_SIZE_CATALOG: StoneSizeSpec[] = [
     holeDiameter: 5.0,
     colorHex: '#c2410c',
   },
+  { id: 'ss24', ssCode: 'SS24', label: 'Yaklaşık', stoneDiameter: 5.4, holeDiameter: 5.4, colorHex: '#b45309' },
   {
     id: 'ss30',
     ssCode: 'SS30',
@@ -172,22 +183,102 @@ export const STONE_SIZE_CATALOG: StoneSizeSpec[] = [
     holeDiameter: 6.6,
     colorHex: '#be123c',
   },
+  { id: 'ss34', ssCode: 'SS34', label: 'Yaklaşık', stoneDiameter: 7.2, holeDiameter: 7.2, colorHex: '#be123c' },
+  { id: 'ss40', ssCode: 'SS40', label: 'Yaklaşık', stoneDiameter: 8.5, holeDiameter: 8.5, colorHex: '#be185d' },
+  { id: 'ss48', ssCode: 'SS48', label: 'Yaklaşık', stoneDiameter: 11.1, holeDiameter: 11.1, colorHex: '#9d174d' },
 ];
 
 export const LAYOUT_MODES: LayoutModeOption[] = [
   {
     id: 'natural-mixed',
-    name: 'Doğal Karışık',
-    description: 'Önce büyük taşlar, aralardaki boşluklara küçük taşlar denenir.',
+    name: 'Doğal Karışık — Sık',
+    description: 'Büyük taşları yerleştirdikten sonra aralardaki boşluklara küçük taşları dener.',
     available: true,
-    badgeText: 'İlk Hedef',
+    badgeText: 'Karışık',
+  },
+  {
+    id: 'natural-sparse',
+    name: 'Doğal Karışık — Seyrek',
+    description: 'Seçili taş boylarını daha geniş aralıklarla ve ayarlanabilir yoğunlukta ferah dağıtır.',
+    available: true,
+    badgeText: 'Ferah',
+  },
+  {
+    id: 'free-mix',
+    name: 'Serbest Karışım',
+    description: 'Seçili boyları rastgele görünümlü ama kontrollü biçimde harmanlar; yeni varyasyon üretir.',
+    available: true,
+    badgeText: 'Organik',
+  },
+  {
+    id: 'density-gradient',
+    name: 'Yoğundan Seyreğe Geçiş',
+    description: 'Seçilen yönde sık dizimden seyrek dizime yumuşak yoğunluk geçişi uygular.',
+    available: true,
+    badgeText: 'Geçiş',
+  },
+  {
+    id: 'size-gradient',
+    name: 'Büyükten Küçüğe Geçiş',
+    description: 'Seçilen yönde büyük taşlardan küçük taşlara kademeli boy geçişi oluşturur.',
+    available: true,
+    badgeText: 'Boy Geçişi',
+  },
+  {
+    id: 'diagonal-rows',
+    name: 'Çapraz Sıralar',
+    description: 'Şeklin içinde açısı ve satırlar arası mesafesi ayarlanabilen düzenli açılı sıralar dizer.',
+    available: true,
+    badgeText: 'Açılı',
+  },
+  {
+    id: 'border-fill',
+    name: 'Kenar ve İç Dolgu',
+    description: 'Önce dış ve iç sınırları çerçeveler, kalan alanı seçilen dolgu türüyle doldurur.',
+    available: true,
+    badgeText: 'Karma',
+  },
+  {
+    id: 'circular',
+    name: 'Dairesel (Halka) Dizim',
+    description: 'Merkez çevresinde birbirinden ayrı eş merkezli dairesel halkalar oluşturur.',
+    available: true,
+    badgeText: 'Halka',
+  },
+  {
+    id: 'spiral',
+    name: 'Spiral Dizim',
+    description: 'Merkezden dışa kesintisiz tek bir spiral hat boyunca taşları yerleştirir.',
+    available: true,
+    badgeText: 'Spiral',
+  },
+  {
+    id: 'radial-outward',
+    name: 'Merkezden Dışa',
+    description: 'Merkezden ışınsal hatlarla dışa yayılır; yoğunluk ve yön seçimi sunar (halka/spiral değildir).',
+    available: true,
+    badgeText: 'Işınsal',
+  },
+  {
+    id: 'double-line',
+    name: 'Çift Çizgi Takibi',
+    description: 'Açık veya kapalı çizginin tek ya da iki yanında paralel taş sıraları oluşturur.',
+    available: true,
+    badgeText: 'Paralel',
   },
   {
     id: 'line',
     name: 'Çizgi Takibi',
     description: 'Açık çizgiyi veya kapalı şeklin dış ve iç hatlarını tek taş boyuyla izler.',
     available: true,
-    badgeText: 'Deneysel',
+    badgeText: 'Çizgi',
+  },
+  {
+    id: 'contour',
+    name: 'Sınır Takibi',
+    description: 'Dış hat içinden ve iç boşluk çevresinden kenar payını koruyarak sıralı dizim.',
+    available: true,
+    badgeText: 'Hazır',
   },
   {
     id: 'grid',
@@ -203,12 +294,6 @@ export const LAYOUT_MODES: LayoutModeOption[] = [
     available: true,
     badgeText: 'Hazır',
   },
-  {
-    id: 'contour',
-    name: 'Sınır Takibi',
-    description: 'Dış hat ve iç boşluk çevresini izleyen sıralı hat.',
-    available: false,
-    badgeText: 'Yakında',
-  },
 ];
+
 

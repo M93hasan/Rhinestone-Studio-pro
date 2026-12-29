@@ -1,5 +1,10 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Eye, Move } from 'lucide-react';
+import {
+  CrystalSpriteCache,
+  computeViewportTransform,
+  renderStonesOnCanvas,
+} from '../services/crystalRenderer';
 import type {
   PlacedStone,
   PlacementResult,
@@ -26,6 +31,8 @@ function ringToPath(ring: Point2D[], open = false): string {
   return ring.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p.x} ${p.y}`).join(' ') + (open ? '' : ' Z');
 }
 
+const HOVER_CELL_MM = 6;
+
 export function PreviewCanvas({
   shape,
   layoutModeName,
@@ -38,15 +45,33 @@ export function PreviewCanvas({
   pan,
   onChangePan,
 }: PreviewCanvasProps) {
-  const dragStartRef = useRef<{ clientX: number; clientY: number; panX: number; panY: number } | null>(
-    null,
-  );
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const spriteCacheRef = useRef<CrystalSpriteCache | null>(null);
+  const dragStartRef = useRef<{
+    clientX: number;
+    clientY: number;
+    panX: number;
+    panY: number;
+    scale: number;
+  } | null>(null);
   const [hoveredStone, setHoveredStone] = useState<PlacedStone | null>(null);
+  const [stageSize, setStageSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
+
+  if (!spriteCacheRef.current) {
+    spriteCacheRef.current = new CrystalSpriteCache();
+  }
 
   const bounds = useMemo(() => {
-    const allOuter = [shape.outer, ...(shape.extraComponents ?? []).map(c=>c.outer)].flat();
-    const xs = allOuter.map((p) => p.x);
-    const ys = allOuter.map((p) => p.y);
+    const allPoints: Point2D[] = [
+      ...shape.outer,
+      ...(shape.extraComponents ?? []).flatMap((c) => c.outer),
+      ...(shape.detailContours ?? []).flatMap((d) => d.points),
+      ...(shape.openPaths ?? []).flatMap((p) => p.points),
+      ...(shape.auxMarks ?? []).map((m) => m.point),
+    ];
+    const xs = allPoints.map((p) => p.x);
+    const ys = allPoints.map((p) => p.y);
     const minX = Math.min(...xs);
     const maxX = Math.max(...xs);
     const minY = Math.min(...ys);
@@ -56,7 +81,7 @@ export function PreviewCanvas({
     return { minX, maxX, minY, maxY, width, height };
   }, [shape]);
 
-  const viewBox = useMemo(() => {
+  const viewBoxBox = useMemo(() => {
     const pad = Math.max(bounds.width, bounds.height) * 0.16;
     const baseW = bounds.width + pad * 2;
     const baseH = bounds.height + pad * 2;
@@ -64,38 +89,159 @@ export function PreviewCanvas({
     const vh = baseH / zoom;
     const cx = bounds.minX + bounds.width / 2 - pan.x;
     const cy = bounds.minY + bounds.height / 2 - pan.y;
-    return `${(cx - vw / 2).toFixed(2)} ${(cy - vh / 2).toFixed(2)} ${vw.toFixed(2)} ${vh.toFixed(2)}`;
+    return {
+      vx: cx - vw / 2,
+      vy: cy - vh / 2,
+      vw,
+      vh,
+      str: `${(cx - vw / 2).toFixed(2)} ${(cy - vh / 2).toFixed(2)} ${vw.toFixed(2)} ${vh.toFixed(2)}`,
+    };
   }, [bounds, zoom, pan]);
 
   const combinedPath = useMemo(() => {
-    return [ringToPath(shape.outer, shape.isOpen), ...shape.holes.map(hole => ringToPath(hole))].join(' ');
+    return [ringToPath(shape.outer, shape.isOpen), ...shape.holes.map((hole) => ringToPath(hole))].join(' ');
   }, [shape]);
+
+  // O(1) spatial hash for instant stone hover hit-testing without DOM nodes
+  const hoverGrid = useMemo(() => {
+    const grid = new Map<string, PlacedStone[]>();
+    const stones = result?.stones ?? [];
+    for (let i = 0; i < stones.length; i++) {
+      const s = stones[i];
+      const cx = Math.floor(s.x / HOVER_CELL_MM);
+      const cy = Math.floor(s.y / HOVER_CELL_MM);
+      const key = `${cx},${cy}`;
+      let list = grid.get(key);
+      if (!list) {
+        list = [];
+        grid.set(key, list);
+      }
+      list.push(s);
+    }
+    return grid;
+  }, [result?.stones]);
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+
+    const updateSize = () => {
+      const rect = el.getBoundingClientRect();
+      setStageSize((prev) =>
+        prev.width === Math.round(rect.width) && prev.height === Math.round(rect.height)
+          ? prev
+          : { width: Math.round(rect.width), height: Math.round(rect.height) },
+      );
+    };
+
+    updateSize();
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(updateSize);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+    window.addEventListener('resize', updateSize);
+    return () => window.removeEventListener('resize', updateSize);
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const stage = stageRef.current;
+    if (!canvas || !stage) return;
+
+    const width = stageSize.width || Math.round(stage.getBoundingClientRect().width);
+    const height = stageSize.height || Math.round(stage.getBoundingClientRect().height);
+    if (width <= 0 || height <= 0) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const targetW = Math.round(width * dpr);
+    const targetH = Math.round(height * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx || !spriteCacheRef.current) return;
+
+    const transform = computeViewportTransform(viewBoxBox, width, height);
+    const rafId = window.requestAnimationFrame(() => {
+      if (!spriteCacheRef.current) return;
+      renderStonesOnCanvas(
+        ctx,
+        result?.stones ?? [],
+        displayMode,
+        transform,
+        dpr,
+        spriteCacheRef.current,
+        hoveredStone?.id ?? null,
+      );
+    });
+
+    return () => window.cancelAnimationFrame(rafId);
+  }, [result?.stones, displayMode, viewBoxBox, stageSize, hoveredStone?.id]);
 
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     if (e.button !== 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const transform = computeViewportTransform(viewBoxBox, rect.width, rect.height);
     e.currentTarget.setPointerCapture(e.pointerId);
     dragStartRef.current = {
       clientX: e.clientX,
       clientY: e.clientY,
       panX: pan.x,
       panY: pan.y,
+      scale: transform.scale,
     };
   };
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (!dragStartRef.current) return;
     const svg = e.currentTarget;
     const rect = svg.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return;
-    const pad = Math.max(bounds.width, bounds.height) * 0.16;
-    const baseW = bounds.width + pad * 2;
-    const unitsPerPx = baseW / zoom / rect.width;
-    const dx = (e.clientX - dragStartRef.current.clientX) * unitsPerPx;
-    const dy = (e.clientY - dragStartRef.current.clientY) * unitsPerPx;
-    onChangePan({
-      x: dragStartRef.current.panX + dx,
-      y: dragStartRef.current.panY + dy,
-    });
+
+    if (dragStartRef.current) {
+      const dx = (e.clientX - dragStartRef.current.clientX) / dragStartRef.current.scale;
+      const dy = (e.clientY - dragStartRef.current.clientY) / dragStartRef.current.scale;
+      onChangePan({
+        x: dragStartRef.current.panX + dx,
+        y: dragStartRef.current.panY + dy,
+      });
+      return;
+    }
+
+    if (!result?.stones.length) {
+      if (hoveredStone) setHoveredStone(null);
+      return;
+    }
+
+    const transform = computeViewportTransform(viewBoxBox, rect.width, rect.height);
+    const localX = e.clientX - rect.left;
+    const localY = e.clientY - rect.top;
+    const mx = transform.vx + (localX - transform.offsetX) / transform.scale;
+    const my = transform.vy + (localY - transform.offsetY) / transform.scale;
+    const cx = Math.floor(mx / HOVER_CELL_MM);
+    const cy = Math.floor(my / HOVER_CELL_MM);
+
+    let hit: PlacedStone | null = null;
+    let bestDist = Infinity;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const list = hoverGrid.get(`${cx + dx},${cy + dy}`);
+        if (!list) continue;
+        for (let i = 0; i < list.length; i++) {
+          const s = list[i];
+          const r = Math.max(s.stoneDiameter, s.holeDiameter) / 2;
+          const dist = Math.hypot(s.x - mx, s.y - my);
+          if (dist <= r && dist < bestDist) {
+            bestDist = dist;
+            hit = s;
+          }
+        }
+      }
+    }
+
+    setHoveredStone((curr) => (curr?.id === hit?.id ? curr : hit));
   };
 
   const handlePointerUp = () => {
@@ -108,9 +254,6 @@ export function PreviewCanvas({
     const next = Math.min(6, Math.max(0.4, Number((zoom * factor).toFixed(2))));
     onChangeZoom(next);
   };
-
-  const showStones = displayMode === 'stones' || displayMode === 'both';
-  const showHoles = displayMode === 'holes' || displayMode === 'both';
 
   return (
     <main
@@ -157,25 +300,39 @@ export function PreviewCanvas({
         </div>
       )}
 
-      {/* Hesaplama göstergesi */}
-      {status === 'running' && (
-        <div className="mx-3.5 mt-3 flex items-center gap-3 rounded-lg border border-amber-200 bg-[var(--studio-accent-soft)]/70 px-3 py-2 text-xs text-[var(--studio-accent-strong)]">
-          <span className="font-medium">Yerleşim önizlemesi hesaplanıyor…</span>
-          <progress className="h-1.5 w-28" aria-label="Yerleşim hesaplama durumu" />
+      {/* Yerleşim uyumluluk uyarısı */}
+      {!errorMessage && result?.layoutWarning && (
+        <div
+          role="status"
+          className="mx-3.5 mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+          <span>{result.layoutWarning}</span>
         </div>
       )}
 
-      {/* SVG Tuval */}
-      <div className="relative flex-1 min-h-0">
+      {/* SVG Tuval + Yüksek Performanslı Kristal Canvas Katmanı */}
+      <div ref={stageRef} className="relative flex-1 min-h-0">
+        {status === 'running' && (
+          <div className="pointer-events-none absolute left-3.5 top-3 z-20 flex items-center gap-3 rounded-lg border border-amber-200 bg-[var(--studio-accent-soft)]/95 px-3 py-1.5 text-xs text-[var(--studio-accent-strong)] shadow-sm">
+            <span className="font-medium">Yerleşim önizlemesi hesaplanıyor…</span>
+            <progress className="h-1.5 w-24" aria-label="Yerleşim hesaplama durumu" />
+          </div>
+        )}
+
         <svg
           id="onizleme-svg"
           role="img"
           aria-label={`${shape.name} şekli içinde ${result?.totalStones ?? 0} adet taş önizlemesi`}
-          viewBox={viewBox}
+          viewBox={viewBoxBox.str}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
+          onPointerLeave={() => {
+            dragStartRef.current = null;
+            setHoveredStone(null);
+          }}
           onWheel={handleWheel}
           className="block h-full w-full cursor-grab touch-none active:cursor-grabbing"
         >
@@ -190,13 +347,20 @@ export function PreviewCanvas({
             strokeLinejoin="round"
           />
           {(shape.extraComponents ?? []).map((component, index) => (
-            <path key={index} d={[ringToPath(component.outer),...component.holes.map(h=>ringToPath(h))].join(' ')}
-              fill="#ffffff" fillOpacity="0.92" fillRule="evenodd" stroke="#5c5850"
-              strokeWidth={0.45 / Math.sqrt(zoom)} strokeLinejoin="round" />
+            <path
+              key={index}
+              d={[ringToPath(component.outer), ...component.holes.map((h) => ringToPath(h))].join(' ')}
+              fill="#ffffff"
+              fillOpacity="0.92"
+              fillRule="evenodd"
+              stroke="#5c5850"
+              strokeWidth={0.45 / Math.sqrt(zoom)}
+              strokeLinejoin="round"
+            />
           ))}
 
           {/* İç boşluk vurgusu */}
-          {shape.holes.map((hole, idx) => (
+          {[...shape.holes, ...(shape.extraComponents ?? []).flatMap((c) => c.holes)].map((hole, idx) => (
             <path
               key={`hole-${idx}`}
               d={ringToPath(hole)}
@@ -207,59 +371,76 @@ export function PreviewCanvas({
             />
           ))}
 
-          {/* Yerleştirilmiş taşlar ve delikler */}
-          {result?.stones.map((stone) => {
-            const stoneR = stone.stoneDiameter / 2;
-            const holeR = stone.holeDiameter / 2;
+          {/* CAD detay konturları (DXF/SVG iç ve üst üste detaylar) */}
+          {(shape.detailContours ?? []).map((detail, idx) => (
+            <path
+              key={`detail-${idx}`}
+              data-detail-contour={idx}
+              d={ringToPath(detail.points)}
+              fill="none"
+              stroke={detail.strokeHex ?? '#0f766e'}
+              strokeWidth={0.36 / Math.sqrt(zoom)}
+              strokeLinejoin="round"
+            />
+          ))}
+
+          {/* Açık çizgi ve işaret yolları */}
+          {(shape.openPaths ?? []).map((openPath, idx) => (
+            <path
+              key={`open-path-${idx}`}
+              data-open-path={idx}
+              d={ringToPath(openPath.points, true)}
+              fill="none"
+              stroke={openPath.strokeHex ?? '#b45309'}
+              strokeWidth={0.42 / Math.sqrt(zoom)}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ))}
+
+          {/* Yardımcı CAD işaretleri (POINT, TEXT, MTEXT) */}
+          {(shape.auxMarks ?? []).map((mark, idx) => {
+            if (mark.kind === 'point') {
+              const r = 0.55 / Math.sqrt(zoom);
+              return (
+                <g
+                  key={`aux-${idx}`}
+                  data-aux-mark="point"
+                  stroke="#475569"
+                  strokeWidth={0.25 / Math.sqrt(zoom)}
+                >
+                  <line x1={mark.point.x - r} y1={mark.point.y} x2={mark.point.x + r} y2={mark.point.y} />
+                  <line x1={mark.point.x} y1={mark.point.y - r} x2={mark.point.x} y2={mark.point.y + r} />
+                </g>
+              );
+            }
+            const fontSize = Math.max(1.2, mark.heightMm || 2.5);
             return (
-              <g
-                key={stone.id}
-                onPointerEnter={() => setHoveredStone(stone)}
-                onPointerLeave={() => setHoveredStone((curr) => (curr?.id === stone.id ? null : curr))}
+              <text
+                key={`aux-${idx}`}
+                data-aux-mark={mark.kind}
+                x={mark.point.x}
+                y={mark.point.y}
+                fontSize={fontSize}
+                fill="#475569"
+                transform={
+                  mark.rotationDeg
+                    ? `rotate(${-mark.rotationDeg} ${mark.point.x} ${mark.point.y})`
+                    : undefined
+                }
               >
-                {showHoles && (
-                  <circle
-                    cx={stone.x}
-                    cy={stone.y}
-                    r={holeR}
-                    fill="none"
-                    stroke="#0f766e"
-                    strokeWidth={0.28 / Math.sqrt(zoom)}
-                    strokeDasharray={displayMode === 'both' ? '0.9 0.7' : undefined}
-                  />
-                )}
-
-                {showStones && (
-                  <>
-                    <circle
-                      cx={stone.x}
-                      cy={stone.y}
-                      r={stoneR}
-                      fill={stone.colorHex}
-                      fillOpacity={displayMode === 'both' ? 0.28 : 0.22}
-                      stroke={stone.colorHex}
-                      strokeWidth={0.3 / Math.sqrt(zoom)}
-                    />
-                    <circle
-                      cx={stone.x}
-                      cy={stone.y}
-                      r={stoneR * 0.45}
-                      fill="#ffffff"
-                      fillOpacity="0.55"
-                      stroke={stone.colorHex}
-                      strokeOpacity="0.5"
-                      strokeWidth={0.18 / Math.sqrt(zoom)}
-                    />
-                  </>
-                )}
-
-                {displayMode === 'holes' && (
-                  <circle cx={stone.x} cy={stone.y} r={0.22} fill="#0f766e" />
-                )}
-              </g>
+                {mark.text}
+              </text>
             );
           })}
         </svg>
+
+        <canvas
+          ref={canvasRef}
+          aria-hidden="true"
+          data-display-mode={displayMode}
+          className="pointer-events-none absolute inset-0 block h-full w-full"
+        />
 
         {/* Alt bilgi çubuğu */}
         <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-center justify-between gap-2">
@@ -287,5 +468,3 @@ export function PreviewCanvas({
     </main>
   );
 }
-
-
