@@ -88,7 +88,7 @@ export function relax(points,c,iterations) {
   let current, k, worst
   function pair(q) {
     const dx=current.x-q.x, dy=current.y-q.y
-    const extra=current.r===c.largeRadius && q.r===c.largeRadius?c.spread:0
+    const extra=current.size===q.size ? (current.separation ?? 0) : 0
     const limit=current.r+q.r+c.gap+c.pad+extra
     const d2=dx*dx+dy*dy
     if (d2>=limit*limit) return

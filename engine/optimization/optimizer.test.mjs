@@ -132,3 +132,23 @@ test('spread the largest selected size while keeping the mixed quota and diamete
     assert.ok(Math.hypot(p.x-q.x,p.y-q.y)>8)
   }
 })
+
+test('multi-class separation covers all sizes and preserves physical diameters',async()=>{
+  const input={...reference,gapBasis:'stone',dispersion:60}
+  const result=await optimizePlacement(input,quick)
+  verify(input,result)
+  assert.ok(result.stones.length>100)
+  for(const s of input.sizes) {
+    const group=result.stones.filter(p=>p.id===s.id)
+    assert.ok(group.length>10)
+    for(const [i,p] of group.entries()) for(const q of group.slice(i+1))
+      assert.ok(Math.hypot(p.x-q.x,p.y-q.y)>s.stoneDiameter+input.gap+0.06)
+  }
+})
+
+test('single-size scatter breaks up regular rows without changing the diameter',async()=>{
+  const input={...reference,outer:rectangle(22,20),sizes:[a],dispersion:60}
+  const result=await optimizePlacement(input,quick)
+  verify(input,result)
+  assert.ok(new Set(result.stones.map(s=>s.y)).size>8)
+})

@@ -33,6 +33,7 @@ export interface OptimizerInput {
   ratios?: Record<string, number>;
   density?: number;
   spreadLarge?: boolean;
+  dispersion?: number;
 }
 
 export interface OptimizerOptions {
@@ -256,6 +257,7 @@ export async function runNaturalMixedOptimization(params: {
           ratios: activeEngineRatios,
           density: settings.density ?? 100,
           spreadLarge: settings.spreadLarge,
+          dispersion: settings.dispersion,
         },
         {
           optimizationLevel,
@@ -298,6 +300,7 @@ export async function runNaturalMixedOptimization(params: {
             ratios: activeEngineRatios,
             density: settings.density ?? 100,
             spreadLarge: settings.spreadLarge,
+            dispersion: settings.dispersion,
           },
           {
             optimizationLevel,

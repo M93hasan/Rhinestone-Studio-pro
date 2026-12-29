@@ -44,12 +44,25 @@ function context(input,mode) {
   // it down when the requested share itself makes close pairs necessary.
   const largest=active.filter(s=>s.r===active[0].r)
   const share=largest.reduce((sum,s)=>sum+s.w,0)
-  const spread=input.spreadLarge && largest.length<active.length
+  const largeSpread=input.spreadLarge && largest.length<active.length
     ? Math.max(0,Math.min(cell*0.60,Math.sqrt(unit/share)*0.85-cell)) : 0
+  // Multi-class blue noise (Wei, RainbowNoise). All pairs obey the
+  // physical exclusion distance. Give each class a second, quota-dependent
+  // exclusion radius so rare sizes are dispersed even among smaller stones.
+  const amount=input.dispersion ?? 0
+  if (!Number.isFinite(amount) || amount<0 || amount>100) throw Error('Invalid dispersion')
+  let spread=largeSpread
+  for (const s of active) {
+    const pitch=2*s.r+gap+pad
+    const target=Math.sqrt(unit/s.w)*0.88
+    const extra=active.length>1 ? Math.min(cell*0.85,Math.max(pitch*0.03,target-pitch))*amount/100 : 0
+    s.separation=Math.max(extra,s.r===active[0].r?largeSpread:0)
+    spread=Math.max(spread,s.separation)
+  }
   const estimate=active.length?Math.max(1,Math.round(area/(unit*0.98))):0
   if (!Number.isFinite(area) || area<=0 || estimate>100000 ||
       Math.max(bounds.width,bounds.height)/cell>500000) throw Error('Unsupported geometry scale')
-  return {spread,largeRadius:active[0]?.r,outer,holes,rings,area,bounds,wall:boundary(rings),active,weights,sizes,mode,
+  return {amount,disperse:amount>0 && active.length>1,spread,largeRadius:active[0]?.r,outer,holes,rings,area,bounds,wall:boundary(rings),active,weights,sizes,mode,
     gap,edgeGap,gapBasis,step,density,seed,pad,cell,estimate}
 }
 
@@ -78,13 +91,14 @@ function sites(c,n,rng) {
   const {width,height,minX,minY}=c.bounds
   const pitch=Math.sqrt(c.area/(0.866*n))*0.974
   const dy=pitch*Math.sqrt(0.75), result=[]
+  const jitter=c.active.length===1 ? 0.12+0.007*c.amount : 0.12
   const phase=rng(), shift=rng()
   if ((width/pitch+2)*(height/dy+2)>500000) return []
   for (let row=0;row<=height/dy+1;row++) {
     if (!(row%32) && c.stop()) break
     for (let col=-1;col<=width/pitch;col++) {
-      const x=minX+(col+shift+(row%2)*0.5+0.12*(rng()-0.5))*pitch
-      const y=minY+(row+phase+0.12*(rng()-0.5))*dy
+      const x=minX+(col+shift+(row%2)*0.5+jitter*(rng()-0.5))*pitch
+      const y=minY+(row+phase+jitter*(rng()-0.5))*dy
       const d=c.wall(x,y)
       if (d>=-pitch*0.45) result.push({x,y,d})
     }
@@ -98,7 +112,30 @@ function start(c,n,rng) {
   const counts=quota(c,n)
   const types=c.active.flatMap((s,i)=>Array(counts[i]).fill(s))
   shuffleInPlace(types,rng)
-  if (c.spread) {
+  if (c.disperse) {
+    // Assign the exact quota of each class, rarest first. Prefer sites
+    // outside that class's exclusion disks, then fill remaining slots.
+    const available=new Set(shuffleInPlace(coords.map((_,i)=>i),rng))
+    const order=c.active.map((_,i)=>i).sort((a,b)=>counts[a]-counts[b])
+    for (const j of order) {
+      const type=c.active[j], pitch=2*type.r+c.gap+c.pad+type.separation
+      const grid=new Grid(pitch)
+      for (const pass of [0,1]) for (const i of available) {
+        if (!counts[j]) break
+        const p=coords[i]
+        let free=true
+        if (!pass && j!==order.at(-1)) grid.near(p.x,p.y,1,q=>{
+          if ((p.x-q.x)**2+(p.y-q.y)**2<pitch*pitch) free=false
+        })
+        if (free) {
+          types[i]=type
+          available.delete(i)
+          grid.add(p)
+          counts[j]--
+        }
+      }
+    }
+  } else if (c.spread) {
     // Disperse the largest quota before relaxation without changing counts.
     const grid=new Grid(c.cell+c.spread)
     const order=shuffleInPlace(coords.map((_,i)=>i),rng)
@@ -135,7 +172,7 @@ function greedy(c,n,rng) {
     if (c.wall(x,y)<s.r+c.edgeGap) return
     let ok=true
     grid.near(x,y,1,q=>{
-      const extra=s.r===c.largeRadius && q.r===c.largeRadius?c.spread:0
+      const extra=s.size.id===q.size.id?s.separation:0
       if (Math.hypot(x-q.x,y-q.y)<s.r+q.r+c.gap+c.pad/2+extra) ok=false
     })
     if (ok) {
@@ -143,7 +180,7 @@ function greedy(c,n,rng) {
       grid.add(p); points.push(p); groups[i].push(p)
     }
   }
-  if (single) {
+  if (single && !c.amount) {
     for (let row=0;row*dy+2*inset<=height && !c.stop();row++) {
       for (let col=0;(col+row%2/2)*pitch+2*inset<=width;col++) {
         tryPoint(minX+inset+(col+row%2/2)*pitch,minY+inset+row*dy,0)
@@ -191,19 +228,19 @@ function bulkFill(c,best,accept,rng) {
   for (let k=0;k<limit;k++) {
     if (!(k%128) && c.stop()) break
     const x=minX+rng()*width,y=minY+rng()*height
-    let largeFree=true
+    const blocked=new Set()
     let available=c.wall(x,y)-c.edgeGap-c.pad
     if (available<c.active.at(-1).r) continue
     grid.near(x,y,1,p=>{
       const distance=Math.hypot(x-p.x,y-p.y)
       available=Math.min(available,distance-p.r-c.gap-c.pad)
-      if (p.r===c.largeRadius && distance<c.cell+c.spread) largeFree=false
+      if (distance<2*p.r+c.gap+c.pad+p.separation) blocked.add(p.size.id)
     })
     if (available<c.active.at(-1).r) continue
     const n=points.length+1
     const target=quota(c,n)
     for (const s of candidates) {
-      if (s.r>available || (s.r===c.largeRadius && !largeFree)) continue
+      if (s.r>available || blocked.has(s.size.id)) continue
       if (c.mode!=='free-fill' && !c.active.every((type,i)=>{
         const count=(counts.get(type.size.id)||0)+Number(type===s)
         return c.mode==='strict'?count===target[i]:Math.abs(count/n-type.w)*100<=tolerances[c.mode]

@@ -1,5 +1,5 @@
 import type { PlacementOptions, PlacedStone } from '../placement.mjs'
-export type OptimizerInput = Omit<PlacementOptions, 'refine' | 'existingStones'> & { density?: number; spreadLarge?: boolean }
+export type OptimizerInput = Omit<PlacementOptions, 'refine' | 'existingStones'> & { density?: number; spreadLarge?: boolean; dispersion?: number }
 export interface Progress {
   progressPercent: number
   currentVariant: number

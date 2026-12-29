@@ -20,7 +20,7 @@ export function loadPlacementPreferences(fallback: PlacementSettings, catalog: S
     if (validAxis(p.gradientAxis)) extras.gradientAxis = p.gradientAxis;
     if (typeof p.spreadLarge === 'boolean') extras.spreadLarge = p.spreadLarge;
     const optionalNumbers: Array<[keyof PlacementSettings, number, number]> = [
-      ['startDensity',10,100], ['endDensity',10,100], ['diagonalAngle',-90,90], ['rowGap',0,10], ['ringGap',0,10], ['centerOffsetX',-50,50], ['centerOffsetY',-50,50], ['doubleLineOffset',0,10],
+      ['dispersion',0,100], ['startDensity',0,100], ['endDensity',0,100], ['diagonalAngle',-90,90], ['rowGap',0,10], ['ringGap',0,10], ['centerOffsetX',-50,50], ['centerOffsetY',-50,50], ['doubleLineOffset',0,10],
     ];
     for (const [key,min,max] of optionalNumbers) if (numbersValid(p[key], min, max)) Object.assign(extras, { [key]: p[key] });
     const choices: Array<[keyof PlacementSettings, string[]]> = [

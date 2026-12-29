@@ -62,3 +62,13 @@ test('large designs adapt both candidate grids and respect an oblique density ax
   assert.ok(stones.filter(p=>p.x<180 && p.y<125).length > 2*stones.filter(p=>p.x>180 && p.y>125).length);
   assert.ok(stones.every(p=>sizes.some(s=>s.id===p.id && s.stoneDiameter===p.stoneDiameter)));
 });
+
+test('Poisson gradient reaches zero outside the drawn endpoint, respects holes and repeats',()=>{
+  const input={outer:rectangle(0,0,80,50),holes:[rectangle(20,12,30,24)],sizes,gap:0.4,gapBasis:'stone',
+    axis:{start:{x:10,y:20},end:{x:50,y:20}},startDensity:100,endDensity:0};
+  const stones=placeDensityGradient(input);
+  assert.deepEqual(stones,placeDensityGradient(input));
+  assert.ok(stones.length>20 && stones.every(p=>p.x<50 && !(p.x>20 && p.x<30 && p.y>12 && p.y<24)));
+  assert.equal(checkClearances(stones,{stoneGap:0.4,holeGap:0}).stone.violations,0);
+  assert.deepEqual(placeDensityGradient({...input,startDensity:0}),[]);
+});

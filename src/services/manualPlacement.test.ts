@@ -37,3 +37,36 @@ it('migrates saved laser sizes to the measured diameter without changing the sou
   expect(exportCutSvg([manualStone(first,item,'x')])).toContain('r="1.575"');
   localStorage.clear();
 });
+
+it('moves, resizes and copies selections atomically, rejecting collisions and boundary violations', async()=>{
+  const {transformSelection}=await import('./selection');
+  const size=catalog[0];
+  const selected=base.stones.slice(0,3);
+  const transform=(action:Parameters<typeof transformSelection>[5],x=0)=>
+    transformSelection(base.stones,selected,shape,settings,size,action,1,{x,y:0});
+  expect(transform('copy').edits).toEqual([]);
+  expect(transform('move',-100).edits).toEqual([]);
+  expect(transform('delete').edits).toHaveLength(3);
+  const batch=transform('resize');
+  expect(batch.edits).toHaveLength(6);
+  const result=composeEdits(base,batch.edits,catalog,shape,settings);
+  expect(result.totalStones).toBe(base.totalStones);
+  expect(result.valid).toBe(true);
+  expect(result.countsBySize[size.id]).toBe(3);
+});
+
+it('persists group locks and the scatter setting in the project',async()=>{
+  const {transformSelection}=await import('./selection');
+  const options={...settings,dispersion:60};
+  const group=transformSelection(base.stones,base.stones.slice(0,2),shape,options,catalog[0],'group',1);
+  const grouped=composeEdits(base,group.edits,catalog,shape,options);
+  const lock=transformSelection(grouped.stones,grouped.stones.slice(-2),shape,options,catalog[0],'lock',2);
+  const result=composeEdits(base,[...group.edits,...lock.edits],catalog,shape,options);
+  const loaded=parseProject(serializeProject({shape,settings:options,result,catalog,rawDxfSource:null}));
+  expect(loaded.settings.dispersion).toBe(60);
+  const pinned=loaded.result.stones.filter(p=>p.locked);
+  expect(pinned).toHaveLength(2);
+  expect(pinned[0].groupId).toBeTruthy();
+  expect(pinned[1].groupId).toBe(pinned[0].groupId);
+  expect(transformSelection(loaded.result.stones,pinned,shape,options,catalog[0],'delete',3).edits).toEqual([]);
+});
