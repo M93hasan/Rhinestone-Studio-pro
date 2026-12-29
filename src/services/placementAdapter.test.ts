@@ -136,6 +136,25 @@ describe('Worker hesaplama yönetimi', () => {
     await expect(nextJob).rejects.toThrow('Test motor hatası');
   });
 
+  it('iptal edilen işçi OPTIMIZATION_ERROR döndürdüğünde sıradaki işi bekletmeden çalıştırır', async () => {
+    vi.stubGlobal('Worker', TestWorker);
+    const adapter = new PlacementAdapter();
+    const first = adapter.runPreview(SHAPE_PRESETS[0], [STONE_SIZE_CATALOG[0]], settings);
+    const firstReject = expect(first).rejects.toMatchObject({ name: 'AbortError' });
+    const second = adapter.runPreview(SHAPE_PRESETS[0], [STONE_SIZE_CATALOG[0]], { ...settings, gap: 0.7 });
+
+    const w = TestWorker.instances[0];
+    expect(w.messages.some((m) => m.type === 'CANCEL_OPTIMIZATION' && m.requestId === 1)).toBe(true);
+    w.respondError('Önceki hesaplama iptal edildi.');
+    await firstReject;
+
+    expect(w.request?.requestId).toBe(2);
+    expect(w.request?.settings.gap).toBe(0.7);
+    const secondResult = { stones: [], countsBySize: {}, totalStones: 0, elapsedMs: 1, isMockPreview: false };
+    w.respond(secondResult);
+    await expect(second).resolves.toEqual(secondResult);
+  });
+
   it('worker başlatma hatasını kullanıcıya iletir', async () => {
     vi.stubGlobal(
       'Worker',

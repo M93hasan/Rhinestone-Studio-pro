@@ -40,6 +40,13 @@ self.onmessage = async (event: MessageEvent<PlacementWorkerRequest>) => {
 
     if (cancelledRequests.has(requestId)) {
       cancelledRequests.delete(requestId);
+      const cancelMsg: PlacementWorkerResponse = {
+        type: 'OPTIMIZATION_ERROR',
+        requestId,
+        ok: false,
+        error: 'Önceki hesaplama iptal edildi.',
+      };
+      self.postMessage(cancelMsg);
       return;
     }
 
@@ -51,15 +58,17 @@ self.onmessage = async (event: MessageEvent<PlacementWorkerRequest>) => {
     };
     self.postMessage(msg);
   } catch (error) {
-    if (cancelledRequests.has(requestId)) {
-      cancelledRequests.delete(requestId);
-      return;
-    }
+    const isCancelled = cancelledRequests.has(requestId);
+    cancelledRequests.delete(requestId);
     const msg: PlacementWorkerResponse = {
       type: 'OPTIMIZATION_ERROR',
       requestId,
       ok: false,
-      error: error instanceof Error ? error.message : 'Yerleşim hesaplanamadı.',
+      error: isCancelled
+        ? 'Önceki hesaplama iptal edildi.'
+        : error instanceof Error
+          ? error.message
+          : 'Yerleşim hesaplanamadı.',
     };
     self.postMessage(msg);
   } finally {
