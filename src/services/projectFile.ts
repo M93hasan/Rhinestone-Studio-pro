@@ -39,7 +39,7 @@ export function parseProject(text: string): Project {
   if (!Array.isArray(p.selectedSizeIds) || p.selectedSizeIds.length < 1 || p.selectedSizeIds.length > 150 || !p.selectedSizeIds.every(x => typeof x === 'string' && ids.has(x)) || new Set(p.selectedSizeIds).size !== p.selectedSizeIds.length || !LAYOUT_MODES.some(m => m.available && m.id === p.layoutMode) || (s.isOpen === true && p.layoutMode !== 'line' && p.layoutMode !== 'double-line') || (p.lineSizeId !== undefined && (typeof p.lineSizeId !== 'string' || !ids.has(p.lineSizeId))) || !number(p.gap,0,10) || !number(p.edgeGap,0,15) || !number(p.step,0.5,4) || !number(p.seed,1,2147483647) || !Number.isInteger(p.seed) || !number(p.density ?? 100,10,100) || !number(p.lineOffset ?? 0,-15,15) || !['stone','hole'].includes(String(p.gapBasis))) return fail();
   const optionalNumber = (key: string, min: number, max: number) => p[key] === undefined || number(p[key], min, max);
   const optionalChoice = (key: string, values: string[]) => p[key] === undefined || (typeof p[key] === 'string' && values.includes(p[key] as string));
-  if (!optionalNumber('startDensity',10,100) || !optionalNumber('endDensity',10,100) || !optionalNumber('diagonalAngle',-90,90) || !optionalNumber('rowGap',0,10) || !optionalNumber('ringGap',0,10) || !optionalNumber('centerOffsetX',-50,50) || !optionalNumber('centerOffsetY',-50,50) || !optionalNumber('doubleLineOffset',0,10) || !optionalChoice('gradientDirection',['right','left','up','down']) || !optionalChoice('radialDirection',['uniform','center-dense','edge-dense']) || !optionalChoice('doubleLineSide',['both','left','right']) || !optionalChoice('borderFillType',['natural-mixed','grid','honeycomb']) || (p.borderSizeId !== undefined && (typeof p.borderSizeId !== 'string' || !ids.has(p.borderSizeId))) || (p.fillSizeId !== undefined && (typeof p.fillSizeId !== 'string' || !ids.has(p.fillSizeId)))) return fail();
+  if (!optionalNumber('startDensity',10,100) || !optionalNumber('endDensity',10,100) || !optionalNumber('diagonalAngle',-90,90) || !optionalNumber('rowGap',0,10) || !optionalNumber('ringGap',0,10) || !optionalNumber('centerOffsetX',-50,50) || !optionalNumber('centerOffsetY',-50,50) || !optionalNumber('doubleLineOffset',0,10) || !optionalChoice('gradientDirection',['right','left','up','down']) || !optionalChoice('radialDirection',['uniform','center-dense','edge-dense']) || !optionalChoice('doubleLineSide',['both','left','right']) || !optionalChoice('borderFillType',['natural-mixed','grid','honeycomb']) || (p.borderSizeId !== undefined && (typeof p.borderSizeId !== 'string' || !ids.has(p.borderSizeId))) || (p.fillSizeId !== undefined && (typeof p.fillSizeId !== 'string' || !ids.has(p.fillSizeId))) || (p.sizeRatios !== undefined && (!object(p.sizeRatios) || !Object.entries(p.sizeRatios).every(([k, v]) => ids.has(k) && number(v, 0, 100))))) return fail();
   if (!Array.isArray(r.stones) || r.stones.length > 20000 || r.stones.length * vertices > 20000000) return fail();
   const selected = new Set(p.selectedSizeIds as string[]);
   const map = new Map(catalog.map(x => [x.id,x]));
@@ -53,7 +53,14 @@ export function parseProject(text: string): Project {
   const settings = { ...p, shapeId: 'custom-svg', density: p.density ?? 100, lineOffset: p.lineOffset ?? 0 } as unknown as PlacementSettings;
   const countsBySize: Record<string, number> = Object.fromEntries((p.selectedSizeIds as string[]).map(id => [id, 0]));
   for (const stone of stones) countsBySize[stone.sizeId]++;
+  const actualRatios: Record<string, number> = Object.fromEntries(
+    (p.selectedSizeIds as string[]).map((id) => [
+      id,
+      stones.length > 0 ? Number(((countsBySize[id] / stones.length) * 100).toFixed(1)) : 0,
+    ]),
+  );
   const result: PlacementResult = { stones, countsBySize, totalStones: stones.length, elapsedMs: 0, isMockPreview: false,
+    actualRatios,
     clearance: checkClearances(stones, { stoneGap: settings.gap, holeGap: settings.gap, maxExamples: 0 }),
     boundary: settings.layoutMode === 'line' || settings.layoutMode === 'double-line' ? undefined : checkBoundaries(shape, stones, settings.edgeGap),
     warningMessage: settings.gapBasis === 'stone' ? 'Mesafe kontrolü taş çapına göredir; lazer delik çapları için çakışma güvencesi vermez.' : 'Mesafe kontrolü delik çapına göredir; gerçek taş çapları için çakışma güvencesi vermez.' };

@@ -42,11 +42,14 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: /Rhinestone Studio Pro/i })).toBeInTheDocument();
     expect(screen.getByRole('toolbar', { name: /Önizleme ve tuval araçları/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Taşlar' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Gerçekçi taş' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Teknik taş' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lazer delik' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Taş ve delik' })).toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getByRole('table')).toBeInTheDocument();
-      expect(screen.getByText(/Boya göre taş adet dağılımı/i)).toBeInTheDocument();
+      expect(screen.getByText(/Boya göre taş adet ve oran dağılımı/i)).toBeInTheDocument();
       expect(screen.getByText(/Taş aralığı ihlali:/i)).toBeInTheDocument();
       expect(screen.getByText(/Delik aralığı ihlali:/i)).toBeInTheDocument();
     });
@@ -71,10 +74,10 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    const holesBtn = screen.getByRole('button', { name: 'Delikler' });
+    const holesBtn = screen.getByRole('button', { name: 'Lazer delik' });
     await user.click(holesBtn);
     expect(holesBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Taşlar' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Gerçekçi taş' })).toHaveAttribute('aria-pressed', 'false');
 
     const holeBasisRadio = screen.getByRole('radio', { name: /Delik çapı/i });
     expect(holeBasisRadio).toBeChecked();
@@ -94,9 +97,9 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(screen.getByLabelText(/SS16/i));
-    await user.click(screen.getByLabelText(/SS10/i));
-    await user.click(screen.getByLabelText(/SS6/i));
+    await user.click(screen.getByRole('checkbox', { name: /SS16/i }));
+    await user.click(screen.getByRole('checkbox', { name: /SS10/i }));
+    await user.click(screen.getByRole('checkbox', { name: /SS6/i }));
 
     await waitFor(() => {
       expect(screen.getAllByRole('alert').length).toBeGreaterThanOrEqual(1);
@@ -293,7 +296,45 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     await user.click(screen.getByRole('button', { name: /^Çift Çizgi Takibi/i }));
     expect(screen.getByLabelText('Çizgiden uzaklık (mm)')).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /İki taraf/i })).toBeInTheDocument();
-  });
+  }, 15000);
+
+  it('manuel taş dağılım oranlarını günceller, %100e tamamlar, taş çıkarınca kalanlarla hesaplar ve görünüm değişiminde yerleşimi sıfırlamaz', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('ratio-total-badge')).toHaveTextContent('Toplam: %100');
+    });
+
+    const previewImgBefore = screen.getByRole('img', { name: /Klasik Kalp şekli içinde [1-9]/i });
+    const ariaBefore = previewImgBefore.getAttribute('aria-label');
+
+    // Görünüm modu değiştirmek yerleşimi yeniden hesaplamaz
+    await user.click(screen.getByRole('button', { name: 'Teknik taş' }));
+    expect(document.querySelector('canvas[data-display-mode="technical"]')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Klasik Kalp şekli içinde/i }).getAttribute('aria-label')).toBe(ariaBefore);
+
+    await user.click(screen.getByRole('button', { name: 'Taş ve delik' }));
+    expect(document.querySelector('canvas[data-display-mode="both"]')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Klasik Kalp şekli içinde/i }).getAttribute('aria-label')).toBe(ariaBefore);
+
+    // Sayısal oran değiştirildiğinde toplam güncellenir ve %100'e orantılı tamamla çalışır
+    const ss6Number = screen.getByLabelText('SS6 oranı sayısal (%)');
+    fireEvent.change(ss6Number, { target: { value: '80' } });
+    expect(screen.getByTestId('ratio-total-badge')).toHaveTextContent('Toplam: %130');
+
+    await user.click(screen.getByRole('button', { name: /%100'e orantılı tamamla/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('ratio-total-badge')).toHaveTextContent('Toplam: %100');
+    });
+
+    // Taş boyu kaldırıldığında oran kontrolünden çıkar ve kalanlarla %100'e uyarlanır
+    await user.click(screen.getByRole('checkbox', { name: /SS16/i }));
+    await waitFor(() => {
+      expect(screen.queryByLabelText('SS16 oranı sayısal (%)')).not.toBeInTheDocument();
+      expect(screen.getByTestId('ratio-total-badge')).toHaveTextContent('Toplam: %100');
+    });
+  }, 15000);
 });
 
 

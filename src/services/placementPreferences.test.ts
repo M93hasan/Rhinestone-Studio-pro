@@ -21,4 +21,12 @@ describe('Yerleşim tercihleri', () => {
     localStorage.setItem('rhinestone-placement-preferences-v1', JSON.stringify({ ...initial, shapeId: 'custom-svg', gap: -20, selectedSizeIds: ['missing'] }));
     expect(loadPlacementPreferences(initial, STONE_SIZE_CATALOG)).toEqual(initial);
   });
+  it('manuel taş dağılım oranlarını kalıcı olarak saklar ve hatalı oranları eler', () => {
+    const saved = { ...initial, selectedSizeIds: ['ss6', 'ss10', 'ss16'], sizeRatios: { ss6: 50, ss10: 30, ss16: 20 } };
+    savePlacementPreferences(saved);
+    expect(loadPlacementPreferences(initial, STONE_SIZE_CATALOG).sizeRatios).toEqual({ ss6: 50, ss10: 30, ss16: 20 });
+
+    localStorage.setItem('rhinestone-placement-preferences-v1', JSON.stringify({ ...saved, sizeRatios: { ss6: 40, missing: 25, ss10: 150 } }));
+    expect(loadPlacementPreferences(initial, STONE_SIZE_CATALOG).sizeRatios).toEqual({ ss6: 40 });
+  });
 });

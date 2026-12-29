@@ -111,7 +111,7 @@ export interface LayoutModeOption {
 /** PR #1 ile uyumlu geçici mesafe esası; nihai varsayılan kullanıcı kararına açıktır. */
 export type GapBasis = 'stone' | 'hole';
 
-export type PreviewDisplayMode = 'stones' | 'holes' | 'both';
+export type PreviewDisplayMode = 'realistic' | 'technical' | 'holes' | 'both';
 
 export interface PlacementSettings {
   shapeId: string;
@@ -128,6 +128,8 @@ export interface PlacementSettings {
   step: number;
   /** Rastgelelik / varyasyon tohumu */
   seed: number;
+  /** Seçilen taş boyları için kullanıcı tanımlı adet yüzdeleri (%) */
+  sizeRatios?: Record<string, number>;
   /** Çizgi yönüne göre sol/sağ normal ofseti (mm). */
   lineOffset?: number;
   /** Yoğunluk yüzdesi (10–100): seyrek doğal, serbest karışım ve merkezden dışa için */
@@ -189,6 +191,12 @@ export interface PlacementResult {
   warningMessage?: string;
   /** Seçilen yerleşim türü ve şekil uyumu hakkında açıklayıcı not veya uyarı */
   layoutWarning?: string;
+  /** Seçilen taş boyları için hedeflenen adet oranları (%) */
+  targetRatios?: Record<string, number>;
+  /** Yerleşim sonucunda oluşan gerçek adet oranları (%) */
+  actualRatios?: Record<string, number>;
+  /** Hedef oran ile gerçekleşen oran arasında belirgin fark varsa bilgilendirme notu */
+  ratioNotice?: string;
 }
 
 export type WorkerStatus = 'idle' | 'running' | 'ready' | 'error';

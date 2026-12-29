@@ -248,11 +248,20 @@ export function DisplayModeIcon({
   mode: PreviewDisplayMode;
   className?: string;
 }) {
-  if (mode === 'stones') {
+  if (mode === 'realistic') {
     return (
       <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className={className}>
-        <circle cx="10" cy="10" r="6.5" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="1.5" />
-        <polygon points="10,5.5 13.5,8.2 12.2,13 7.8,13 6.5,8.2" stroke="currentColor" strokeWidth="1.1" />
+        <circle cx="10" cy="10" r="6.8" fill="currentColor" fillOpacity="0.18" stroke="currentColor" strokeWidth="1.5" />
+        <polygon points="10,5 13.8,7.8 12.4,13.2 7.6,13.2 6.2,7.8" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="1.15" />
+        <path d="M10 3.4V5M10 13.2V16.6M3.6 10H6.2M13.8 10H16.4" stroke="currentColor" strokeWidth="1" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (mode === 'technical') {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className={className}>
+        <circle cx="10" cy="10" r="6.5" fill="currentColor" fillOpacity="0.14" stroke="currentColor" strokeWidth="1.5" />
+        <circle cx="10" cy="10" r="2.8" fill="#ffffff" fillOpacity="0.7" stroke="currentColor" strokeWidth="1.1" />
       </svg>
     );
   }

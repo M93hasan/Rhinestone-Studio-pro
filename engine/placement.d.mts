@@ -13,6 +13,7 @@ export interface PlacementOptions {
   seed?: number;
   refine?: boolean;
   existingStones?: PlacedStone[];
+  ratios?: Record<string, number>;
 }
 export type PlacedStone = Point & StoneSize;
 /** Synchronous; run in a Web Worker for interactive browser applications. */

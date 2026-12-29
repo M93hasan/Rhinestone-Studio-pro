@@ -1,4 +1,5 @@
-import { AlertTriangle, BarChart3, Ruler, Shuffle } from 'lucide-react';
+import { AlertTriangle, BarChart3, Percent, Ruler, Shuffle } from 'lucide-react';
+import { clampRatioValue, getRatioTotal } from '../services/ratioUtils';
 import type {
   BorderFillType,
   DoubleLineSide,
@@ -17,6 +18,8 @@ interface RightInspectorProps {
   settings: PlacementSettings;
   onUpdateSettings: (patch: Partial<PlacementSettings>) => void;
   onRerunWithNewSeed: () => void;
+  onChangeRatio?: (sizeId: string, value: number) => void;
+  onNormalizeRatios?: () => void;
   selectedSizes: StoneSizeSpec[];
   result: PlacementResult | null;
 }
@@ -67,6 +70,8 @@ export function RightInspector({
   settings,
   onUpdateSettings,
   onRerunWithNewSeed,
+  onChangeRatio,
+  onNormalizeRatios,
   selectedSizes,
   result,
 }: RightInspectorProps) {
@@ -77,6 +82,13 @@ export function RightInspector({
   const showSeedControl =
     SEEDED_MODES.includes(mode) ||
     (mode === 'border-fill' && (settings.borderFillType ?? 'natural-mixed') === 'natural-mixed');
+  const supportsRatios =
+    mode === 'natural-mixed' ||
+    mode === 'natural-sparse' ||
+    mode === 'free-mix' ||
+    (mode === 'border-fill' && (settings.borderFillType ?? 'natural-mixed') === 'natural-mixed');
+  const selectedIds = selectedSizes.map((s) => s.id);
+  const totalRatio = getRatioTotal(settings.sizeRatios, selectedIds);
 
   const density = settings.density ?? (mode === 'natural-sparse' ? 55 : 75);
   const gradientDirection = settings.gradientDirection ?? 'right';
@@ -756,6 +768,110 @@ export function RightInspector({
               </div>
             </div>
           )}
+
+          {/* Manuel Taş Dağılımı (%) */}
+          {supportsRatios && selectedSizes.length >= 1 && (
+            <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] p-3">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--studio-ink)]">
+                  <Percent className="h-3.5 w-3.5 text-[var(--studio-accent)]" aria-hidden="true" />
+                  <span>Taş Dağılım Oranları</span>
+                </span>
+                <span
+                  data-testid="ratio-total-badge"
+                  className={`font-mono-num rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
+                    totalRatio === 100
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : totalRatio === 0
+                        ? 'bg-red-100 text-red-800'
+                        : 'bg-amber-100 text-amber-900'
+                  }`}
+                >
+                  Toplam: %{totalRatio}
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-2.5">
+                {selectedSizes.map((size) => {
+                  const val = clampRatioValue(settings.sizeRatios?.[size.id] ?? 0);
+                  const sliderId = `ratio-slider-${size.id}`;
+                  const numberId = `ratio-input-${size.id}`;
+                  return (
+                    <div key={size.id} className="flex flex-col gap-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor={sliderId}
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--studio-ink)]"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="h-2.5 w-2.5 rounded-full border border-black/15"
+                            style={{ backgroundColor: size.colorHex }}
+                          />
+                          <span>{size.ssCode}</span>
+                          <span className="font-mono-num text-[11px] font-normal text-[var(--studio-muted)]">
+                            ({size.stoneDiameter.toFixed(1)} mm)
+                          </span>
+                        </label>
+                        <div className="flex items-center gap-1">
+                          <input
+                            id={numberId}
+                            type="number"
+                            min={0}
+                            max={100}
+                            step={1}
+                            aria-label={`${size.ssCode} oranı sayısal (%)`}
+                            value={val}
+                            onChange={(e) => {
+                              const parsed = Number(e.target.value);
+                              if (Number.isFinite(parsed)) {
+                                onChangeRatio?.(size.id, clampRatioValue(parsed));
+                              }
+                            }}
+                            className="font-mono-num w-14 rounded-md border border-[var(--studio-border)] bg-white px-1.5 py-0.5 text-right text-xs text-[var(--studio-ink)]"
+                          />
+                          <span className="text-[11px] font-medium text-[var(--studio-muted)]">%</span>
+                        </div>
+                      </div>
+                      <input
+                        id={sliderId}
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={1}
+                        aria-label={`${size.ssCode} oranı (%)`}
+                        aria-valuetext={`%${val}`}
+                        value={val}
+                        onChange={(e) => {
+                          onChangeRatio?.(size.id, clampRatioValue(Number(e.target.value)));
+                        }}
+                        className="w-full cursor-pointer"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="mt-2.5 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={onNormalizeRatios}
+                  className="studio-transition studio-interactive w-full rounded-lg border border-[var(--studio-border)] bg-white px-2.5 py-1.5 text-xs font-medium text-[var(--studio-ink)]"
+                >
+                  %100&apos;e orantılı tamamla
+                </button>
+              </div>
+
+              {result?.ratioNotice && (
+                <p
+                  role="status"
+                  className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] leading-snug text-amber-900"
+                >
+                  {result.ratioNotice}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       </section>
 
@@ -820,41 +936,59 @@ export function RightInspector({
         </div>
 
         <table className="w-full border-collapse text-left text-xs">
-          <caption className="visually-hidden">Boya göre taş adet dağılımı</caption>
+          <caption className="visually-hidden">Boya göre taş adet ve oran dağılımı</caption>
           <thead>
             <tr className="border-b border-[var(--studio-border)] text-[11px] font-semibold text-[var(--studio-muted)]">
-              <th scope="col" className="py-1.5 pr-2">
+              <th scope="col" className="py-1.5 pr-1.5">
                 Boy
               </th>
-              <th scope="col" className="py-1.5 px-2">
+              <th scope="col" className="py-1.5 px-1.5">
                 Taş / Delik
               </th>
-              <th scope="col" className="py-1.5 pl-2 text-right">
+              <th scope="col" className="py-1.5 px-1.5 text-right">
                 Adet
+              </th>
+              <th scope="col" className="py-1.5 pl-1.5 text-right">
+                Oran
               </th>
             </tr>
           </thead>
           <tbody>
-            {selectedSizes.map((size) => (
-              <tr key={size.id} className="border-b border-[var(--studio-border)]/60 last:border-b-0">
-                <td className="py-2 pr-2 font-semibold text-[var(--studio-ink)]">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span
-                      aria-hidden="true"
-                      className="h-2.5 w-2.5 rounded-full"
-                      style={{ backgroundColor: size.colorHex }}
-                    />
-                    {size.ssCode}
-                  </span>
-                </td>
-                <td className="font-mono-num py-2 px-2 text-[var(--studio-muted)]">
-                  {size.stoneDiameter.toFixed(1)} / {size.holeDiameter.toFixed(1)} mm
-                </td>
-                <td className="font-mono-num py-2 pl-2 text-right font-semibold text-[var(--studio-ink)]">
-                  {result?.countsBySize[size.id] ?? 0}
-                </td>
-              </tr>
-            ))}
+            {selectedSizes.map((size) => {
+              const count = result?.countsBySize[size.id] ?? 0;
+              const actualPct = result?.actualRatios?.[size.id];
+              const targetPct = result?.targetRatios?.[size.id];
+              return (
+                <tr key={size.id} className="border-b border-[var(--studio-border)]/60 last:border-b-0">
+                  <td className="py-2 pr-1.5 font-semibold text-[var(--studio-ink)]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span
+                        aria-hidden="true"
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ backgroundColor: size.colorHex }}
+                      />
+                      {size.ssCode}
+                    </span>
+                  </td>
+                  <td className="font-mono-num py-2 px-1.5 text-[11px] text-[var(--studio-muted)]">
+                    {size.stoneDiameter.toFixed(1)} / {size.holeDiameter.toFixed(1)} mm
+                  </td>
+                  <td className="font-mono-num py-2 px-1.5 text-right font-semibold text-[var(--studio-ink)]">
+                    {count}
+                  </td>
+                  <td className="font-mono-num py-2 pl-1.5 text-right">
+                    <div className="font-semibold text-[var(--studio-ink)]">
+                      {actualPct !== undefined ? `%${actualPct.toFixed(1)}` : '—'}
+                    </div>
+                    {targetPct !== undefined && (
+                      <div className="text-[10px] text-[var(--studio-muted)]">
+                        Hedef %{targetPct.toFixed(0)}
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </section>

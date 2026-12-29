@@ -27,6 +27,7 @@ export function placeBorderAndFill({
   gapBasis,
   step = 1.2,
   seed = 1,
+  ratios = undefined,
 }) {
   const norm = validateAndNormalizePolygon(outer, holes);
   validateSize(borderSize);
@@ -61,6 +62,7 @@ export function placeBorderAndFill({
       step,
       seed,
       existingStones: borderStones,
+      ratios,
     });
     return [...borderStones, ...fillStones];
   }

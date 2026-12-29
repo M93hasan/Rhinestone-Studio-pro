@@ -294,6 +294,50 @@ describe('Gerçek motor bağlantısı', () => {
       }
     }
   });
+
+  it('tüm manuel taş dağılım oranlarını (50/30/20, 20/30/50, 10/80/10, 0/50/50, 100/0/0) 0.4 mm yoğun dizilimde ihlalsiz hesaplar', () => {
+    const heart = SHAPE_PRESETS.find((s) => s.id === 'heart')!;
+    const sizes = STONE_SIZE_CATALOG.filter((s) => ['ss6', 'ss10', 'ss16'].includes(s.id));
+
+    const presets = [
+      { ratios: { ss6: 50, ss10: 30, ss16: 20 }, maxDiff: 9 },
+      { ratios: { ss6: 20, ss10: 30, ss16: 50 }, maxDiff: 12 },
+      { ratios: { ss6: 10, ss10: 80, ss16: 10 }, maxDiff: 9 },
+      { ratios: { ss6: 0, ss10: 50, ss16: 50 }, maxDiff: 9 },
+      { ratios: { ss6: 100, ss10: 0, ss16: 0 }, maxDiff: 0.1 },
+    ];
+
+    for (const p of presets) {
+      const result = calculatePlacement(heart, sizes, {
+        ...settings,
+        shapeId: 'heart',
+        selectedSizeIds: ['ss16', 'ss10', 'ss6'],
+        layoutMode: 'natural-mixed',
+        gap: 0.4,
+        edgeGap: 0.8,
+        gapBasis: 'hole',
+        step: 1.5,
+        seed: 1,
+        sizeRatios: p.ratios,
+      });
+
+      expect(result.totalStones).toBeGreaterThan(40);
+      expect(result.clearance?.hole.violations).toBe(0);
+      expect(result.boundary?.holeViolations).toBe(0);
+      expect(result.targetRatios).toBeDefined();
+      expect(result.actualRatios).toBeDefined();
+
+      for (const size of sizes) {
+        if (p.ratios[size.id as keyof typeof p.ratios] === 0) {
+          expect(result.countsBySize[size.id]).toBe(0);
+        } else {
+          const target = result.targetRatios![size.id];
+          const actual = result.actualRatios![size.id];
+          expect(Math.abs(actual - target)).toBeLessThanOrEqual(p.maxDiff);
+        }
+      }
+    }
+  });
 });
 
 

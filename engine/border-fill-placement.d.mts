@@ -12,6 +12,7 @@ export interface BorderFillOptions {
   gapBasis: 'stone' | 'hole';
   step?: number;
   seed?: number;
+  ratios?: Record<string, number>;
 }
 
 export function placeBorderAndFill(options: BorderFillOptions): PlacedStone[];

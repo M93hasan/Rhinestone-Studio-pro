@@ -14,6 +14,7 @@ import { placeContourStones } from '../../engine/contour-placement.mjs';
 import { placeAlongLine } from '../../engine/line-placement.mjs';
 import { placeGridStones } from '../../engine/grid-placement.mjs';
 import { checkBoundaries } from './boundaryCheck';
+import { getNormalizedTargetRatios } from './ratioUtils';
 import type { PlacedStone as EngineStone } from '../../engine/placement.mjs';
 import type { PlacementResult, PlacementSettings, ShapePreset, StoneSizeSpec } from '../types/studio';
 
@@ -53,6 +54,17 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
   let layoutWarning: string | undefined;
 
   const isLineMode = settings.layoutMode === 'line' || settings.layoutMode === 'double-line';
+  const sizeIds = sizes.map((s) => s.id);
+  const supportsRatios =
+    settings.layoutMode === 'natural-mixed' ||
+    settings.layoutMode === 'natural-sparse' ||
+    settings.layoutMode === 'free-mix' ||
+    (settings.layoutMode === 'border-fill' && (settings.borderFillType ?? 'natural-mixed') === 'natural-mixed');
+  const hasExplicitRatios = supportsRatios && settings.sizeRatios !== undefined;
+  const targetRatios = hasExplicitRatios ? getNormalizedTargetRatios(settings.sizeRatios, sizeIds) : undefined;
+  const activeEngineRatios = hasExplicitRatios
+    ? Object.fromEntries(sizeIds.map((id) => [id, Math.max(0, settings.sizeRatios?.[id] ?? 0)]))
+    : undefined;
 
   if (settings.layoutMode === 'line') {
     const size = sizes.find((s) => s.id === settings.lineSizeId) ?? sizes[0];
@@ -138,6 +150,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
           step: Math.max(0.6, settings.step * 0.8),
           seed: settings.seed,
           density: settings.density ?? 55,
+          ratios: activeEngineRatios,
         }),
       );
     } else if (settings.layoutMode === 'free-mix') {
@@ -152,6 +165,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
           step: Math.max(0.6, settings.step * 0.7),
           seed: settings.seed,
           density: settings.density ?? 75,
+          ratios: activeEngineRatios,
         }),
       );
     } else if (settings.layoutMode === 'density-gradient') {
@@ -223,6 +237,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
           gapBasis: settings.gapBasis,
           step: settings.step,
           seed: settings.seed,
+          ratios: fillType === 'natural-mixed' ? activeEngineRatios : undefined,
         }),
       );
     } else if (settings.layoutMode === 'circular' || settings.layoutMode === 'spiral') {
@@ -292,6 +307,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
           gapBasis: settings.gapBasis,
           step: settings.step,
           seed: settings.seed,
+          ratios: activeEngineRatios,
         }),
       );
     }
@@ -342,7 +358,12 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
     }
     placed = placed.filter((_, index) => keep.has(index));
   }
-  if (placed.length === 0 && !layoutWarning) layoutWarning = 'Seçili ayarlarla taş yerleşemedi.';
+  if (placed.length === 0 && !layoutWarning) {
+    const allZero = targetRatios && Object.values(targetRatios).every((v) => v <= 0);
+    layoutWarning = allZero
+      ? 'Seçili taş boylarının oranı %0 olduğu için taş yerleştirilmedi.'
+      : 'Seçili ayarlarla taş yerleşemedi.';
+  }
   const lookup = new Map(sizes.map(size => [size.id, size]));
   const countsBySize: Record<string, number> = Object.fromEntries(sizes.map(size => [size.id, 0]));
   const stones = placed.map((stone, index) => {
@@ -358,12 +379,38 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
     };
   });
 
+  const actualRatios: Record<string, number> = Object.fromEntries(
+    sizes.map((size) => [
+      size.id,
+      stones.length > 0 ? Number(((countsBySize[size.id] / stones.length) * 100).toFixed(1)) : 0,
+    ]),
+  );
+
+  let ratioNotice: string | undefined;
+  if (
+    targetRatios &&
+    stones.length > 0 &&
+    sizes.length >= 2 &&
+    settings.layoutMode !== 'border-fill'
+  ) {
+    const maxDiff = Math.max(
+      ...sizes.map((s) => Math.abs((actualRatios[s.id] ?? 0) - (targetRatios[s.id] ?? 0))),
+    );
+    if (maxDiff >= 5) {
+      ratioNotice =
+        'Geometrik alan ve taş arası mesafe sınırları nedeniyle gerçekleşen adet oranları hedeflenen yüzdenin biraz dışında oluştu.';
+    }
+  }
+
   return {
     stones,
     countsBySize,
     totalStones: stones.length,
     elapsedMs: Math.round(performance.now() - start),
     isMockPreview: false,
+    targetRatios,
+    actualRatios,
+    ratioNotice,
     clearance: checkClearances(placed, { stoneGap: settings.gap, holeGap: settings.gap, maxExamples: 0 }),
     boundary: isLineMode ? undefined : checkBoundaries(shape, placed, settings.edgeGap),
     warningMessage:

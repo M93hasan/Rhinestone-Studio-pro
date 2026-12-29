@@ -24,6 +24,15 @@ export function loadPlacementPreferences(fallback: PlacementSettings, catalog: S
     ];
     for (const [key,allowed] of choices) if (typeof p[key] === 'string' && allowed.includes(p[key] as string)) Object.assign(extras, { [key]: p[key] });
     for (const key of ['borderSizeId','fillSizeId'] as const) if (typeof p[key] === 'string' && ids.has(p[key] as string)) Object.assign(extras, { [key]: p[key] });
+    if (p.sizeRatios && typeof p.sizeRatios === 'object' && !Array.isArray(p.sizeRatios)) {
+      const ratios: Record<string, number> = {};
+      for (const [key, val] of Object.entries(p.sizeRatios as Record<string, unknown>)) {
+        if (ids.has(key) && numbersValid(val, 0, 100)) ratios[key] = Math.round(val as number);
+      }
+      if (Object.keys(ratios).length > 0) extras.sizeRatios = ratios;
+    } else if (fallback.sizeRatios) {
+      extras.sizeRatios = fallback.sizeRatios;
+    }
     return {
       ...extras,
       shapeId: typeof p.shapeId === 'string' && SHAPE_PRESETS.some((shape) => shape.id === p.shapeId) ? p.shapeId : fallback.shapeId,

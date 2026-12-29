@@ -10,6 +10,7 @@ export interface NaturalVariantOptions {
   step?: number;
   seed?: number;
   density?: number;
+  ratios?: Record<string, number>;
 }
 
 export function placeNaturalSparse(options: NaturalVariantOptions): PlacedStone[];

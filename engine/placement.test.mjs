@@ -184,4 +184,86 @@ test('tucks small stones into sharp star tips and rejects malformed null inputs'
   assert.throws(() => placeStones({ ...config, outer: [null, { x: 10, y: 0 }, { x: 0, y: 10 }] }), /Invalid coordinates/);
   assert.throws(() => placeStones({ ...config, sizes: [null] }), /Invalid sizes/);
   assert.throws(() => placeStones({ ...config, refine: 'yes' }), /Invalid settings/);
+  assert.throws(() => placeStones({ ...config, ratios: [] }), /Invalid ratios/);
 });
+
+test('ratio-guided placement achieves requested count shares across 50/30/20, 20/30/50, 10/80/10, 0/50/50, and 100/0/0 with zero violations', () => {
+  const sizes = [
+    { id: 'ss6', stoneDiameter: 2.0, holeDiameter: 2.2 },
+    { id: 'ss10', stoneDiameter: 2.8, holeDiameter: 3.0 },
+    { id: 'ss16', stoneDiameter: 4.0, holeDiameter: 4.2 },
+  ];
+  const outer = rectangle(0, 0, 60, 60);
+  const holes = [rectangle(25, 25, 35, 35)];
+
+  const cases = [
+    { ratios: { ss6: 50, ss10: 30, ss16: 20 }, maxDiff: 7 },
+    { ratios: { ss6: 20, ss10: 30, ss16: 50 }, maxDiff: 9 },
+    { ratios: { ss6: 10, ss10: 80, ss16: 10 }, maxDiff: 7 },
+    { ratios: { ss6: 0, ss10: 50, ss16: 50 }, maxDiff: 7 },
+    { ratios: { ss6: 100, ss10: 0, ss16: 0 }, maxDiff: 0.1 },
+  ];
+
+  for (const c of cases) {
+    const stones = placeStones({
+      outer,
+      holes,
+      sizes,
+      gap: 0.4,
+      edgeGap: 0.8,
+      gapBasis: 'hole',
+      step: 1.5,
+      seed: 1,
+      ratios: c.ratios,
+    });
+    assert.ok(stones.length > 50);
+    assert.deepEqual(stones, placeStones({
+      outer,
+      holes,
+      sizes,
+      gap: 0.4,
+      edgeGap: 0.8,
+      gapBasis: 'hole',
+      step: 1.5,
+      seed: 1,
+      ratios: c.ratios,
+    }));
+
+    const clearance = checkClearances(stones, { holeGap: 0.4 });
+    assert.equal(clearance.hole.violations, 0);
+
+    const counts = { ss6: 0, ss10: 0, ss16: 0 };
+    for (const s of stones) {
+      counts[s.id]++;
+      const spec = sizes.find((x) => x.id === s.id);
+      assert.equal(s.stoneDiameter, spec.stoneDiameter);
+      assert.equal(s.holeDiameter, spec.holeDiameter);
+      const req = s.holeDiameter / 2 + 0.8;
+      assert.ok(s.x >= req - 1e-8 && s.x <= 60 - req + 1e-8 && s.y >= req - 1e-8 && s.y <= 60 - req + 1e-8);
+      const dx = Math.max(25 - s.x, 0, s.x - 35);
+      const dy = Math.max(25 - s.y, 0, s.y - 35);
+      assert.ok(Math.hypot(dx, dy) >= req - 1e-8);
+    }
+
+    const totalWeight = c.ratios.ss6 + c.ratios.ss10 + c.ratios.ss16;
+    for (const id of ['ss6', 'ss10', 'ss16']) {
+      if (c.ratios[id] === 0) {
+        assert.equal(counts[id], 0, `expected 0 stones for zero-ratio ${id}`);
+      } else {
+        const targetPct = (c.ratios[id] / totalWeight) * 100;
+        const actualPct = (counts[id] / stones.length) * 100;
+        assert.ok(
+          Math.abs(actualPct - targetPct) <= c.maxDiff,
+          `ratio ${JSON.stringify(c.ratios)} ${id}: target ${targetPct.toFixed(1)}% vs actual ${actualPct.toFixed(1)}%`
+        );
+      }
+    }
+  }
+
+  // All 0% returns empty array cleanly
+  assert.deepEqual(
+    placeStones({ outer, sizes, gap: 0.4, edgeGap: 0.8, gapBasis: 'hole', step: 1.5, seed: 1, ratios: { ss6: 0, ss10: 0, ss16: 0 } }),
+    []
+  );
+});
+

@@ -38,5 +38,15 @@ describe('Bilgisayara proje kaydetme', () => {
     value.result.stones[0].x = 0;
     value.settings.selectedSizeIds = ['olmayan-tas'];
     expect(() => parseProject(JSON.stringify(value))).toThrow();
+    const badRatio = JSON.parse(serializeProject(project));
+    badRatio.settings.sizeRatios = { ss10: 140 };
+    expect(() => parseProject(JSON.stringify(badRatio))).toThrow();
+  });
+
+  it('proje dosyasında manuel taş dağılım oranlarını ve gerçek oranları korur', () => {
+    const withRatios: PlacementSettings = { ...settings, sizeRatios: { ss10: 100 } };
+    const loaded = parseProject(serializeProject({ ...project, settings: withRatios }));
+    expect(loaded.settings.sizeRatios).toEqual({ ss10: 100 });
+    expect(loaded.result.actualRatios?.ss10).toBe(100);
   });
 });

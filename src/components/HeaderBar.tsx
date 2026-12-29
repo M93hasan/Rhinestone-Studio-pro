@@ -24,9 +24,10 @@ interface HeaderBarProps {
 }
 
 const DISPLAY_OPTIONS: { id: PreviewDisplayMode; label: string }[] = [
-  { id: 'stones', label: 'Taşlar' },
-  { id: 'holes', label: 'Delikler' },
-  { id: 'both', label: 'İkisi Birlikte' },
+  { id: 'realistic', label: 'Gerçekçi taş' },
+  { id: 'technical', label: 'Teknik taş' },
+  { id: 'holes', label: 'Lazer delik' },
+  { id: 'both', label: 'Taş ve delik' },
 ];
 
 export function HeaderBar({

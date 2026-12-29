@@ -9,6 +9,7 @@ import { LAYOUT_MODES, SHAPE_PRESETS } from './data/presets';
 import { loadStoneCatalog, saveStoneCatalog } from './services/stoneCatalog';
 import { MAX_PROJECT_BYTES, parseProject, serializeProject } from './services/projectFile';
 import { loadPlacementPreferences, savePlacementPreferences } from './services/placementPreferences';
+import { clampRatioValue, normalizeRatiosTo100, syncRatiosForSelection } from './services/ratioUtils';
 import {
   consumeOneDownload,
   detectCloudflareBackend,
@@ -45,6 +46,7 @@ const INITIAL_SETTINGS: PlacementSettings = {
   gapBasis: 'hole',
   step: 1.5,
   seed: 1,
+  sizeRatios: { ss6: 50, ss10: 30, ss16: 20 },
   density: 100,
   lineOffset: 0,
 };
@@ -68,7 +70,7 @@ export function App() {
     selectedLayers: string[];
   } | null>(null);
   const [svgImportError, setSvgImportError] = useState<string | null>(null);
-  const [displayMode, setDisplayMode] = useState<PreviewDisplayMode>('stones');
+  const [displayMode, setDisplayMode] = useState<PreviewDisplayMode>('realistic');
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<Point2D>({ x: 0, y: 0 });
   const [result, setResult] = useState<PlacementResult | null>(null);
@@ -214,10 +216,13 @@ export function App() {
   );
   const requestKey = JSON.stringify([activeShape, selectedSizes, settings, runCounter]);
 
+  const prevRatioJsonRef = useRef<string>(JSON.stringify(settings.sizeRatios ?? {}));
+
   useEffect(() => {
     let cancelled = false;
     if (restoredProject.current?.key === requestKey) {
       completedKey.current = requestKey;
+      prevRatioJsonRef.current = JSON.stringify(settings.sizeRatios ?? {});
       setResult(restoredProject.current.result);
       restoredProject.current = null;
       setStatus('ready');
@@ -225,24 +230,40 @@ export function App() {
       return;
     }
     restoredProject.current = null;
+
+    const currentRatioJson = JSON.stringify(settings.sizeRatios ?? {});
+    const isRatioSliderUpdate = prevRatioJsonRef.current !== currentRatioJson && completedKey.current !== null;
+    prevRatioJsonRef.current = currentRatioJson;
+
     setStatus('running');
     setErrorMessage(null);
 
-    adapterRef.current
-      ?.runPreview(activeShape, selectedSizes, settings)
-      .then((nextResult) => {
-        if (cancelled) return;
-        completedKey.current = requestKey;
-        setResult(nextResult);
-        setStatus('ready');
-      })
-      .catch((err: unknown) => {
-        if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) return;
-        setResult(null);
-        setStatus('error');
-        setErrorMessage(err instanceof Error ? err.message : 'Yerleşim hesaplanamadı.');
-      });
+    const run = () => {
+      adapterRef.current
+        ?.runPreview(activeShape, selectedSizes, settings)
+        .then((nextResult) => {
+          if (cancelled) return;
+          completedKey.current = requestKey;
+          setResult(nextResult);
+          setStatus('ready');
+        })
+        .catch((err: unknown) => {
+          if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) return;
+          setResult(null);
+          setStatus('error');
+          setErrorMessage(err instanceof Error ? err.message : 'Yerleşim hesaplanamadı.');
+        });
+    };
 
+    if (isRatioSliderUpdate) {
+      const timer = window.setTimeout(run, 110);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(timer);
+      };
+    }
+
+    run();
     return () => {
       cancelled = true;
     };
@@ -397,7 +418,11 @@ export function App() {
       const nextIds = exists
         ? prev.selectedSizeIds.filter((id) => id !== sizeId)
         : [...prev.selectedSizeIds, sizeId];
-      return { ...prev, selectedSizeIds: nextIds };
+      return {
+        ...prev,
+        selectedSizeIds: nextIds,
+        sizeRatios: syncRatiosForSelection(nextIds, prev.sizeRatios, { normalizeOnRemove: exists }),
+      };
     });
   }, []);
 
@@ -405,7 +430,16 @@ export function App() {
     const exists = stoneCatalog.some((item) => item.id === stone.id);
     const next = exists ? stoneCatalog.map((item) => item.id === stone.id ? stone : item) : [...stoneCatalog, stone];
     setStoneCatalog(next);
-    if (!exists) setSettings((prev) => ({ ...prev, selectedSizeIds: [...prev.selectedSizeIds, stone.id] }));
+    if (!exists) {
+      setSettings((prev) => {
+        const nextIds = [...prev.selectedSizeIds, stone.id];
+        return {
+          ...prev,
+          selectedSizeIds: nextIds,
+          sizeRatios: syncRatiosForSelection(nextIds, prev.sizeRatios),
+        };
+      });
+    }
     const saved = saveStoneCatalog(next);
     setAnnouncement(saved ? `${stone.ssCode} taş ölçüleri güncellendi.` : 'Taş ölçüleri tarayıcıya kaydedilemedi; sayfa yenilenince kaybolabilir.');
   }, [stoneCatalog]);
@@ -426,12 +460,34 @@ export function App() {
     setSettings((prev) => ({ ...prev, ...patch }));
   }, []);
 
+  const handleChangeRatio = useCallback((sizeId: string, value: number) => {
+    setSettings((prev) => ({
+      ...prev,
+      sizeRatios: {
+        ...syncRatiosForSelection(prev.selectedSizeIds, prev.sizeRatios),
+        [sizeId]: clampRatioValue(value),
+      },
+    }));
+  }, []);
+
+  const handleNormalizeRatios = useCallback(() => {
+    setSettings((prev) => ({
+      ...prev,
+      sizeRatios: normalizeRatiosTo100(
+        syncRatiosForSelection(prev.selectedSizeIds, prev.sizeRatios),
+        prev.selectedSizeIds,
+      ),
+    }));
+    setAnnouncement('Taş dağılım oranları %100 toplamına orantılandı.');
+  }, []);
+
   const handleChangeDisplayMode = useCallback((mode: PreviewDisplayMode) => {
     setDisplayMode(mode);
     const labelMap: Record<PreviewDisplayMode, string> = {
-      stones: 'Taşlar',
-      holes: 'Delikler',
-      both: 'İkisi birlikte',
+      realistic: 'Gerçekçi taş',
+      technical: 'Teknik taş',
+      holes: 'Lazer delik',
+      both: 'Taş ve delik',
     };
     setAnnouncement(`Görünüm modu: ${labelMap[mode]}`);
   }, []);
@@ -641,6 +697,8 @@ export function App() {
           settings={settings}
           onUpdateSettings={handleUpdateSettings}
           onRerunWithNewSeed={handleRerunWithNewSeed}
+          onChangeRatio={handleChangeRatio}
+          onNormalizeRatios={handleNormalizeRatios}
           selectedSizes={selectedSizes}
           result={result}
         />
