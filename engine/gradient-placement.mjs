@@ -25,9 +25,20 @@ function progressAlongDirection(p, bounds, direction) {
 }
 
 function generateCandidates(bounds, step, rng) {
+  // Bound both passes, including long narrow designs. Only coarsen the
+  // search grid, never the physical stone sizes or required clearances.
+  const cells = pitch => (Math.floor(bounds.width/pitch)+1)*(Math.floor(bounds.height/pitch)+1);
+  if (cells(step)>200000) {
+    let low=step, high=Math.max(bounds.width,bounds.height);
+    for (let i=0;i<32;i++) {
+      const mid=(low+high)/2;
+      if (cells(mid)>200000) low=mid;
+      else high=mid;
+    }
+    step=high;
+  }
   const nx = Math.floor(bounds.width / step) + 1;
   const ny = Math.floor(bounds.height / step) + 1;
-  if (nx * ny > 200000) throw new Error('Candidate limit exceeded; increase step');
   const candidates = [];
   const jitter = step * 0.35;
   for (let iy = 0; iy < ny; iy++) {
@@ -54,6 +65,7 @@ export function placeDensityGradient({
   edgeGap = 0,
   gapBasis,
   direction = 'right',
+  axis,
   startDensity = 100,
   endDensity = 20,
   step = 0.9,
@@ -97,8 +109,16 @@ export function placeDensityGradient({
     cellSize,
   });
 
+  let progress = p => progressAlongDirection(p,ctx.bounds,direction);
+  if (axis) {
+    const {start,end}=axis;
+    const dx=end.x-start.x, dy=end.y-start.y, length2=dx*dx+dy*dy;
+    if (!Number.isFinite(length2) || length2<=0) throw new Error('Invalid gradient axis');
+    progress = p => Math.max(0,Math.min(1,((p.x-start.x)*dx+(p.y-start.y)*dy)/length2));
+  }
+
   const rawCandidates = generateCandidates(ctx.bounds, step, rng).map((p) => {
-    const t = progressAlongDirection(p, ctx.bounds, direction);
+    const t = progress(p);
     const localDensity = startDensity + (endDensity - startDensity) * t;
     return { p, t, extra: extraGapAtT(t), localDensity };
   });
@@ -140,7 +160,7 @@ export function placeDensityGradient({
     const fineCandidates = generateCandidates(ctx.bounds, Math.max(0.55, step * 0.65), rng);
     for (let i = 0; i < fineCandidates.length; i++) {
       const p = fineCandidates[i];
-      const t = progressAlongDirection(p, ctx.bounds, direction);
+      const t = progress(p);
       const localDensity = startDensity + (endDensity - startDensity) * t;
       if (localDensity < 70) continue;
       const extra = extraGapAtT(t);

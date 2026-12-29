@@ -281,8 +281,6 @@ export function buildPlacementResultFromStones(params: {
   }
   const sizeIds = sizes.map((s) => s.id);
   const supportsRatios =
-    settings.layoutMode === 'natural-mixed' ||
-    settings.layoutMode === 'natural-sparse' ||
     settings.layoutMode === 'free-mix' ||
     (settings.layoutMode === 'border-fill' && (settings.borderFillType ?? 'natural-mixed') === 'natural-mixed');
   const targetRatios =

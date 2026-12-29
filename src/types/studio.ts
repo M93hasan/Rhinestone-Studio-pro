@@ -79,8 +79,6 @@ export interface StoneSizeSpec {
 }
 
 export type LayoutModeId =
-  | 'natural-mixed'
-  | 'natural-sparse'
   | 'free-mix'
   | 'density-gradient'
   | 'size-gradient'
@@ -161,7 +159,7 @@ export interface PlacementSettings {
   seed: number;
   /** Seçilen taş boyları için kullanıcı tanımlı adet yüzdeleri (%) */
   sizeRatios?: Record<string, number>;
-  /** Doğal Karışık — Sık modunda yerleşim kalitesi */
+  /** Serbest Karışım modunda yerleşim kalitesi */
   optimizationLevel?: OptimizationLevel;
   /** Manuel taş oranları için sapma hassasiyeti */
   ratioMode?: RatioMode;
@@ -170,6 +168,7 @@ export interface PlacementSettings {
   /** Yoğunluk yüzdesi (10–100): seyrek doğal, serbest karışım ve merkezden dışa için */
   density?: number;
   /** Geçiş yönü (yoğunluk ve boy geçişi modları için) */
+  gradientAxis?: { start:Point2D; end:Point2D };
   gradientDirection?: GradientDirection;
   spreadLarge?: boolean;
   /** Başlangıç yoğunluğu yüzdesi (10–100) */

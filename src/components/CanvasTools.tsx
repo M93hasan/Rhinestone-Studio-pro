@@ -20,8 +20,8 @@ export interface CanvasToolProps {
 
 export function CanvasTools({tool, select, size, catalog, choose, settings, update, undo, redo, next, ready, open, message}: CanvasToolProps) {
   const gradient = settings.layoutMode === 'density-gradient';
-  const mixed = settings.layoutMode === 'natural-mixed';
-  const strength = Math.max(0, (settings.startDensity ?? 100) - (settings.endDensity ?? 20));
+  const mixed = settings.layoutMode === 'free-mix';
+  const strength = Math.abs((settings.startDensity ?? 100) - (settings.endDensity ?? 20));
   return <div className="canvas-tools">
     <div role="group" aria-label="Elle taş düzenleme" className="canvas-row">
       <button aria-pressed={tool === 'pan'} onClick={() => select('pan')}><Hand/>Kaydır</button>
@@ -35,17 +35,21 @@ export function CanvasTools({tool, select, size, catalog, choose, settings, upda
       <button disabled={!redo || !ready} aria-label="Taş düzenlemesini yinele" title="Yinele" onClick={redo}><Redo2/></button>
     </div>
     {!open && <div className="canvas-row">
-      <button aria-pressed={gradient} onClick={() => update(gradient ? {layoutMode:'natural-mixed'} :
-        {layoutMode:'density-gradient', startDensity:100, endDensity:20, density:100})}>
+      <button aria-pressed={gradient} onClick={() => update(gradient ? {layoutMode:'free-mix'} :
+        {layoutMode:'density-gradient', startDensity:settings.startDensity ?? 100, endDensity:settings.endDensity ?? 20, density:100})}>
         <span className="fade-sample"/>Yoğun → Seyrek
       </button>
       {gradient && <>
+        <button aria-pressed={tool==='gradient'} onClick={()=>select(tool==='gradient'?'pan':'gradient')}>Geçiş çiz</button>
+        <button onClick={()=>update({startDensity:settings.endDensity ?? 20,endDensity:settings.startDensity ?? 100})}>Ters çevir</button>
         {([['right','Sağa',ArrowRight],['left','Sola',ArrowLeft],['down','Aşağı',ArrowDown],['up','Yukarı',ArrowUp]] as const).map(([id,label,Icon]) =>
-          <button key={id} title={label} aria-label={label + ' seyrelt'} aria-pressed={(settings.gradientDirection ?? 'right') === id}
-            onClick={() => update({gradientDirection:id})}><Icon/></button>)}
+          <button key={id} title={label} aria-label={label + ' seyrelt'} aria-pressed={!settings.gradientAxis && (settings.gradientDirection ?? 'right') === id}
+            onClick={() => update({gradientDirection:id,gradientAxis:undefined})}><Icon/></button>)}
         <label className="flex items-center gap-2">Geçiş
           <input type="range" aria-label="Seyreltme miktarı" className="w-24" min={0} max={90} step={5}
-            value={strength} onChange={e => update({startDensity:100,endDensity:100-Number(e.target.value)})}/>
+            value={strength} onChange={e => update((settings.startDensity ?? 100)<(settings.endDensity ?? 20)
+              ? {startDensity:100-Number(e.target.value),endDensity:100}
+              : {startDensity:100,endDensity:100-Number(e.target.value)})}/>
           %{strength}
         </label>
       </>}
@@ -54,7 +58,8 @@ export function CanvasTools({tool, select, size, catalog, choose, settings, upda
       </button>}
       {(mixed || gradient) && <button onClick={next} title="Aynı ayarlarla farklı bir dizilim oluştur"><Shuffle/>Yeni desen</button>}
     </div>}
-    {tool !== 'pan' && <div aria-live="polite" className="canvas-hint">
+    {gradient && tool==='gradient' && <div className="canvas-hint">Geçişi çizmek için sürükle. Uçlardan yönü ve uzunluğu değiştir.</div>}
+    {tool !== 'pan' && tool !== 'gradient' && <div aria-live="polite" className="canvas-hint">
       {!ready ? 'Hesaplama tamamlanınca düzenleyebilirsin.' : message ||
         (tool === 'add' ? 'Boş bir noktaya dokun. Yeşil halka taşın sığdığını gösterir.' : 'Silmek istediğin taşın üzerine dokun.')}
     </div>}

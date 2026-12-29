@@ -14,7 +14,7 @@ describe('Harici optimizePlacement API köprüsü', () => {
     const settings: PlacementSettings = {
       shapeId: 'heart',
       selectedSizeIds: ['ss10', 'ss16', 'ss20'],
-      layoutMode: 'natural-mixed',
+      layoutMode: 'free-mix',
       gap: 0.4,
       edgeGap: 0,
       gapBasis: 'hole',
@@ -138,7 +138,7 @@ describe('Harici optimizePlacement API köprüsü', () => {
       settings: {
         shapeId: 'heart',
         selectedSizeIds: ['ss10', 'ss16', 'ss20'],
-        layoutMode: 'natural-mixed',
+        layoutMode: 'free-mix',
         gap: 0.4,
         edgeGap: 0.8,
         gapBasis: 'hole',
@@ -161,7 +161,7 @@ it('gerçek motor ile kalpte en az 140 taş ve son geçerli önizlemeyi döndür
     shape: SHAPE_PRESETS.find(s => s.id === 'heart')!,
     sizes: STONE_SIZE_CATALOG.filter(s => selectedSizeIds.includes(s.id)),
     settings: {
-      shapeId: 'heart', layoutMode: 'natural-mixed', selectedSizeIds,
+      shapeId: 'heart', layoutMode: 'free-mix', selectedSizeIds,
       gapBasis: 'hole', gap: 0.4, edgeGap: 0, density: 100, step: 1.25, seed: 1,
       sizeRatios: { ss10: 43, ss16: 43, ss20: 14 },
     },

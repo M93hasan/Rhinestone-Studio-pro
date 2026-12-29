@@ -53,7 +53,7 @@ describe('Yerleşim metrikleri ve oran toleransları', () => {
     const settings: PlacementSettings = {
       shapeId: 'heart',
       selectedSizeIds: ['ss10', 'ss16', 'ss20'],
-      layoutMode: 'natural-mixed',
+      layoutMode: 'free-mix',
       gap: 0.4,
       edgeGap: 0.8,
       gapBasis: 'hole',

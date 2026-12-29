@@ -162,7 +162,8 @@ export class PlacementAdapter {
     };
 
     return new Promise((resolve, reject) => {
-      const isHeavy = this.isHeavyJob(serializableOptions);
+      const isHeavy = this.isHeavyJob(serializableOptions) ||
+        (settings.layoutMode === 'free-mix' && serializableOptions?.optimizationLevel === 'dense');
       const job: Job = {
         payload,
         resolve,

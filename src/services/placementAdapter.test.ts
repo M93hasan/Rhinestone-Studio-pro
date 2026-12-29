@@ -6,7 +6,7 @@ import type { OptimizationProgress, PlacementSettings, PlacementWorkerRequest } 
 const settings: PlacementSettings = {
   shapeId: 'heart',
   selectedSizeIds: ['ss6'],
-  layoutMode: 'natural-mixed',
+  layoutMode: 'free-mix',
   gap: 0.4,
   edgeGap: 0.8,
   gapBasis: 'stone',
@@ -97,14 +97,14 @@ describe('Worker hesaplama yönetimi', () => {
     expect(TestWorker.instances[0].terminated).toBe(true);
   });
 
-  it('optimizasyon ilerlemesini iletir, ağır iptalde workerı sonlandırıp yeniler ve hata mesajını taşır', async () => {
+  it.each(['dense', 'maximum'] as const)('%s modunda ilerlemeyi iletir ve yeni ayarda beklemeden işçiyi yeniler', async (optimizationLevel) => {
     vi.stubGlobal('Worker', TestWorker);
     const adapter = new PlacementAdapter();
     const progressEvents: OptimizationProgress[] = [];
 
     const heavyJob = adapter.runPreview(SHAPE_PRESETS[1], [STONE_SIZE_CATALOG[0]], settings, {
-      optimizationLevel: 'maximum',
-      isExplicitOptimize: true,
+      optimizationLevel,
+      isExplicitOptimize: optimizationLevel === 'maximum',
       onProgress: (p) => progressEvents.push(p),
     });
 

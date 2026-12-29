@@ -1,5 +1,5 @@
+import { absoluteAxis } from './gradientAxis';
 import { placeStones } from '../../engine/placement.mjs';
-import { placeNaturalSparse, placeFreeMix } from '../../engine/natural-variants.mjs';
 import { placeDensityGradient, placeSizeGradient } from '../../engine/gradient-placement.mjs';
 import { placeBorderAndFill } from '../../engine/border-fill-placement.mjs';
 import {
@@ -65,8 +65,6 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
   const isLineMode = settings.layoutMode === 'line' || settings.layoutMode === 'double-line';
   const sizeIds = sizes.map((s) => s.id);
   const supportsRatios =
-    settings.layoutMode === 'natural-mixed' ||
-    settings.layoutMode === 'natural-sparse' ||
     settings.layoutMode === 'free-mix' ||
     (settings.layoutMode === 'border-fill' && (settings.borderFillType ?? 'natural-mixed') === 'natural-mixed');
   const hasExplicitRatios = supportsRatios && settings.sizeRatios !== undefined;
@@ -147,37 +145,8 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
           pattern,
         }),
       );
-    } else if (settings.layoutMode === 'natural-sparse') {
-      placed = components.flatMap((component) =>
-        placeNaturalSparse({
-          outer: component.outer,
-          holes: component.holes,
-          sizes,
-          gap: settings.gap,
-          edgeGap: settings.edgeGap,
-          gapBasis: settings.gapBasis,
-          step: Math.max(0.6, settings.step * 0.8),
-          seed: settings.seed,
-          density: settings.density ?? 55,
-          ratios: activeEngineRatios,
-        }),
-      );
-    } else if (settings.layoutMode === 'free-mix') {
-      placed = components.flatMap((component) =>
-        placeFreeMix({
-          outer: component.outer,
-          holes: component.holes,
-          sizes,
-          gap: settings.gap,
-          edgeGap: settings.edgeGap,
-          gapBasis: settings.gapBasis,
-          step: Math.max(0.6, settings.step * 0.7),
-          seed: settings.seed,
-          density: settings.density ?? 75,
-          ratios: activeEngineRatios,
-        }),
-      );
     } else if (settings.layoutMode === 'density-gradient') {
+      const axis = settings.gradientAxis && absoluteAxis(shape,settings.gradientAxis);
       placed = components.flatMap((component) =>
         placeDensityGradient({
           outer: component.outer,
@@ -187,6 +156,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
           edgeGap: settings.edgeGap,
           gapBasis: settings.gapBasis,
           direction: settings.gradientDirection ?? 'right',
+          axis,
           startDensity: settings.startDensity ?? 100,
           endDensity: settings.endDensity ?? 20,
           step: Math.max(0.6, settings.step * 0.65),
@@ -351,7 +321,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
     });
   }
   // Keep a deterministic proportion of each size; thinning never moves or resizes stones.
-  if (!['natural-sparse', 'free-mix', 'radial-outward'].includes(settings.layoutMode) && (settings.density ?? 100) < 100) {
+  if (settings.layoutMode !== 'radial-outward' && (settings.density ?? 100) < 100) {
     const density = Math.max(10, Math.min(100, settings.density ?? 100));
     const groups = new Map<string, Array<{ index: number; score: number }>>();
     placed.forEach((stone, index) => {
@@ -464,7 +434,7 @@ export async function runPlacementAsync(
   }
 
   const shouldUseOptimizer =
-    !shape.isOpen && (settings.layoutMode === 'natural-mixed' || options?.isExplicitOptimize === true);
+    !shape.isOpen && (settings.layoutMode === 'free-mix' || options?.isExplicitOptimize === true);
 
   if (shouldUseOptimizer) {
     const optimizationLevel = options?.optimizationLevel ?? settings.optimizationLevel ?? 'dense';

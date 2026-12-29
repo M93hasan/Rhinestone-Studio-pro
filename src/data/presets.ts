@@ -190,25 +190,11 @@ export const STONE_SIZE_CATALOG: StoneSizeSpec[] = [
 
 export const LAYOUT_MODES: LayoutModeOption[] = [
   {
-    id: 'natural-mixed',
-    name: 'Doğal Karışık — Sık',
-    description: 'Büyük taşları yerleştirdikten sonra aralardaki boşluklara küçük taşları dener.',
-    available: true,
-    badgeText: 'Karışık',
-  },
-  {
-    id: 'natural-sparse',
-    name: 'Doğal Karışık — Seyrek',
-    description: 'Seçili taş boylarını daha geniş aralıklarla ve ayarlanabilir yoğunlukta ferah dağıtır.',
-    available: true,
-    badgeText: 'Ferah',
-  },
-  {
     id: 'free-mix',
     name: 'Serbest Karışım',
-    description: 'Seçili boyları rastgele görünümlü ama kontrollü biçimde harmanlar; yeni varyasyon üretir.',
+    description: 'Farklı boyları seçtiğiniz oranlarla sık yerleştirir. Boşlukları küçük taşlarla doldurur.',
     available: true,
-    badgeText: 'Organik',
+    badgeText: 'Karışık',
   },
   {
     id: 'density-gradient',

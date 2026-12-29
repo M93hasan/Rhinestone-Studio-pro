@@ -18,7 +18,7 @@ afterEach(() => localStorage.clear());
 describe('Rhinestone Studio Pro Arayüzü', () => {
   it('proje dosyasını açıp kaydedilen yerleşimi ve yoğunluğu geri getirir', async () => {
     const user = userEvent.setup();
-    const settings: PlacementSettings = { shapeId: 'heart', selectedSizeIds: ['ss10'], lineSizeId: 'ss10', layoutMode: 'natural-mixed', gap: 0.4, edgeGap: 0.8, gapBasis: 'hole', step: 1.5, seed: 1, density: 50 };
+    const settings: PlacementSettings = { shapeId: 'heart', selectedSizeIds: ['ss10'], lineSizeId: 'ss10', layoutMode: 'free-mix', gap: 0.4, edgeGap: 0.8, gapBasis: 'hole', step: 1.5, seed: 1, density: 50 };
     const shape = SHAPE_PRESETS.find(item => item.id === 'heart')!;
     const result = calculatePlacement(shape, STONE_SIZE_CATALOG.filter(item => item.id === 'ss10'), settings);
     const text = serializeProject({ shape, settings, catalog: STONE_SIZE_CATALOG, result, rawDxfSource: null });
@@ -234,7 +234,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    // Doğal Karışık — Sık başlangıçta seçili ve adım/tohum ayarları görünür
+    // Serbest Karışım başlangıçta seçili ve adım/tohum ayarları görünür
     expect(screen.getByLabelText('Izgara adımı (mm)')).toBeInTheDocument();
     expect(screen.queryByLabelText('Sıra açısı (derece)')).not.toBeInTheDocument();
 

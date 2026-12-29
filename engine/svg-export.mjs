@@ -1,3 +1,4 @@
+import { cutColors } from './cut-colors.mjs';
 /**
  * Experimental SVG with one circle per cut hole. Coordinates and diameters
  * are millimetres. This function does not certify a design for production.
@@ -21,6 +22,7 @@ export function exportCutSvg(stones, { margin = 1 } = {}) {
   minX=Math.floor(minX*scale)/scale; minY=Math.floor(minY*scale)/scale;
   maxX=Math.ceil(maxX*scale)/scale; maxY=Math.ceil(maxY*scale)/scale;
   const width=maxX-minX, height=maxY-minY;
-  const circles=holes.map(s => `  <circle cx="${n(s.x)}" cy="${n(s.y)}" r="${n(s.r)}"/>`).join('\n');
+  const colors=cutColors(stones);
+  const circles=holes.map((s,i) => `  <circle cx="${n(s.x)}" cy="${n(s.y)}" r="${n(s.r)}"${colors.size ? ` stroke="${colors.get(stones[i].holeDiameter).hex}"` : ""}/>`).join('\n');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}mm" height="${n(height)}mm" viewBox="${n(minX)} ${n(minY)} ${n(width)} ${n(height)}">\n<g fill="none" stroke="#000" stroke-width="0.1">\n${circles}\n</g>\n</svg>\n`;
 }

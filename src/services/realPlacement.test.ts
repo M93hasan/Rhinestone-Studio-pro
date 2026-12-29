@@ -6,7 +6,7 @@ import { importSvgShape } from './svgImport';
 import type { PlacementSettings } from '../types/studio';
 
 const settings: PlacementSettings = {
-  shapeId: 'ring', selectedSizeIds: ['ss6', 'ss10', 'ss16'], layoutMode: 'natural-mixed',
+  shapeId: 'ring', selectedSizeIds: ['ss6', 'ss10', 'ss16'], layoutMode: 'free-mix',
   gap: 0.4, edgeGap: 0.8, gapBasis: 'hole', step: 1.5, seed: 1,
 };
 describe('Gerçek motor bağlantısı', () => {
@@ -47,7 +47,7 @@ describe('Gerçek motor bağlantısı', () => {
   it('ayrı SVG parçalarının her ikisine de yerleşim yapar', () => {
     const shape=importSvgShape('<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100"><rect width="20" height="20"/><rect x="60" width="20" height="20"/></svg>');
     const sizes=STONE_SIZE_CATALOG.filter(s=>s.id==='ss10');
-    for (const layoutMode of ['natural-mixed','grid','honeycomb','line'] as const) {
+    for (const layoutMode of ['free-mix','grid','honeycomb','line'] as const) {
       const result=calculatePlacement(shape,sizes,{...settings,layoutMode});
       expect(result.stones.some(s=>s.x<20)).toBe(true);
       expect(result.stones.some(s=>s.x>60)).toBe(true);
@@ -157,7 +157,7 @@ describe('Gerçek motor bağlantısı', () => {
     expect(shape.widthMm).toBeCloseTo(60, 4);
     expect(shape.heightMm).toBeCloseTo(60, 4);
     const sizes = STONE_SIZE_CATALOG.filter((s) => ['ss16', 'ss10', 'ss6'].includes(s.id));
-    for (const layoutMode of ['natural-mixed', 'contour', 'grid', 'honeycomb'] as const) {
+    for (const layoutMode of ['free-mix', 'contour', 'grid', 'honeycomb'] as const) {
       const result = calculatePlacement(shape, sizes, {
         ...settings,
         layoutMode,
@@ -190,8 +190,6 @@ describe('Gerçek motor bağlantısı', () => {
     const lookup = new Map(STONE_SIZE_CATALOG.map((s) => [s.id, s]));
 
     const closedModes = [
-      'natural-mixed',
-      'natural-sparse',
       'free-mix',
       'density-gradient',
       'size-gradient',
@@ -312,7 +310,7 @@ describe('Gerçek motor bağlantısı', () => {
         ...settings,
         shapeId: 'heart',
         selectedSizeIds: ['ss16', 'ss10', 'ss6'],
-        layoutMode: 'natural-mixed',
+        layoutMode: 'free-mix',
         gap: 0.4,
         edgeGap: 0.8,
         gapBasis: 'hole',
