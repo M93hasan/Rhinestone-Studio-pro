@@ -1,4 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { CanvasTools, type CanvasToolProps } from './CanvasTools';
+import { manualStone, blockedReason } from '../services/manualPlacement';
 import { AlertCircle, Eye, Move } from 'lucide-react';
 import {
   CrystalSpriteCache,
@@ -17,6 +19,8 @@ import type {
 } from '../types/studio';
 
 interface PreviewCanvasProps {
+  tools?: CanvasToolProps;
+  editPoint?: (point: Point2D) => void;
   shape: ShapePreset;
   layoutModeName?: string;
   result: PlacementResult | null;
@@ -47,8 +51,12 @@ export const PreviewCanvas = memo(function PreviewCanvas({
   zoom,
   onChangeZoom,
   pan,
-  onChangePan,
+  onChangePan, tools, editPoint,
 }: PreviewCanvasProps) {
+  const editing = tools && tools.tool !== 'pan' && tools.ready;
+  const [cursor, setCursor] = useState<Point2D | null>(null);
+  const candidate = cursor && editing && tools.tool === 'add' ? manualStone(cursor, tools.size, 'cursor') : null;
+  const allowed = candidate && tools && !blockedReason(shape, tools.settings, result?.stones ?? [], candidate);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const baseLayerCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -59,6 +67,7 @@ export const PreviewCanvas = memo(function PreviewCanvas({
     panX: number;
     panY: number;
     scale: number;
+    moved: boolean;
   } | null>(null);
   const [hoveredStone, setHoveredStone] = useState<PlacedStone | null>(null);
   const [stageSize, setStageSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
@@ -235,7 +244,8 @@ export const PreviewCanvas = memo(function PreviewCanvas({
   }, [hoveredStone, viewBoxBox, stageSize]);
 
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || !e.isPrimary) return;
+    setCursor(null);
     const rect = e.currentTarget.getBoundingClientRect();
     const transform = computeViewportTransform(viewBoxBox, rect.width, rect.height);
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -245,7 +255,14 @@ export const PreviewCanvas = memo(function PreviewCanvas({
       panX: pan.x,
       panY: pan.y,
       scale: transform.scale,
+      moved:false,
     };
+  };
+
+  const pointAt = (e: React.PointerEvent<SVGSVGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const t = computeViewportTransform(viewBoxBox, rect.width, rect.height);
+    return {x:t.vx + (e.clientX-rect.left-t.offsetX)/t.scale, y:t.vy + (e.clientY-rect.top-t.offsetY)/t.scale};
   };
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -254,6 +271,8 @@ export const PreviewCanvas = memo(function PreviewCanvas({
     if (rect.width === 0 || rect.height === 0) return;
 
     if (dragStartRef.current) {
+      if (!dragStartRef.current.moved && Math.hypot(e.clientX-dragStartRef.current.clientX,e.clientY-dragStartRef.current.clientY)<5) return;
+      dragStartRef.current.moved = true;
       const dx = (e.clientX - dragStartRef.current.clientX) / dragStartRef.current.scale;
       const dy = (e.clientY - dragStartRef.current.clientY) / dragStartRef.current.scale;
       onChangePan({
@@ -263,6 +282,7 @@ export const PreviewCanvas = memo(function PreviewCanvas({
       return;
     }
 
+    if (editing && tools.tool === 'add') setCursor(pointAt(e));
     if (!result?.stones.length) {
       if (hoveredStone) setHoveredStone(null);
       return;
@@ -297,8 +317,13 @@ export const PreviewCanvas = memo(function PreviewCanvas({
     setHoveredStone((curr) => (curr?.id === hit?.id ? curr : hit));
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    const start = dragStartRef.current;
     dragStartRef.current = null;
+    setHoveredStone(null);
+    if (editing && start && !start.moved && e.isPrimary && Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)<5) {
+      editPoint?.(pointAt(e));
+    }
   };
 
   const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
@@ -342,6 +367,7 @@ export const PreviewCanvas = memo(function PreviewCanvas({
         </div>
       </div>
 
+      {tools && <CanvasTools {...tools} />}
       {/* Hata bannerı */}
       {errorMessage && (
         <div
@@ -390,13 +416,14 @@ export const PreviewCanvas = memo(function PreviewCanvas({
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
+          onPointerCancel={() => { dragStartRef.current = null; setCursor(null); }}
           onPointerLeave={() => {
+            setCursor(null);
             dragStartRef.current = null;
             setHoveredStone(null);
           }}
           onWheel={handleWheel}
-          className="block h-full w-full cursor-grab touch-none active:cursor-grabbing"
+          className={`block h-full w-full touch-none active:cursor-grabbing ${editing ? 'cursor-crosshair' : 'cursor-grab'}`}
         >
           {/* Şekil dolgu ve dış sınır */}
           <path
@@ -505,12 +532,16 @@ export const PreviewCanvas = memo(function PreviewCanvas({
         />
 
         {/* Alt bilgi çubuğu */}
+        {candidate && <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" viewBox={viewBoxBox.str}>
+          <circle cx={candidate.x} cy={candidate.y} r={Math.max(candidate.stoneDiameter,candidate.holeDiameter)/2}
+            fill={allowed ? '#10b981' : '#ef4444'} fillOpacity=".22" stroke={allowed ? '#047857' : '#dc2626'}
+            strokeWidth="2" vectorEffect="non-scaling-stroke"/>
+        </svg>}
         <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-center justify-between gap-2">
           <div className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface)]/95 px-2.5 py-1.5 text-xs text-[var(--studio-ink)] shadow-sm">
             {hoveredStone ? (
               <span className="font-mono-num">
-                <strong>{hoveredStone.ssCode}</strong> · Taş Ø {hoveredStone.stoneDiameter.toFixed(1)} mm ·
-                Delik Ø {hoveredStone.holeDiameter.toFixed(1)} mm · ({hoveredStone.x.toFixed(1)},{' '}
+                <strong>{hoveredStone.ssCode}</strong> · Ø {hoveredStone.stoneDiameter} mm · ({hoveredStone.x.toFixed(1)},{' '}
                 {hoveredStone.y.toFixed(1)})
               </span>
             ) : (

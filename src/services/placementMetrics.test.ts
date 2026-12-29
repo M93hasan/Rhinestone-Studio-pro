@@ -67,7 +67,7 @@ describe('Yerleşim metrikleri ve oran toleransları', () => {
     expect(result.metrics).toBeDefined();
     expect(result.metrics!.totalStones).toBe(result.totalStones);
     expect(result.metrics!.stoneCoveragePercent).toBeGreaterThan(20);
-    expect(result.metrics!.holeCoveragePercent).toBeGreaterThan(result.metrics!.stoneCoveragePercent);
+    expect(result.metrics!.holeCoveragePercent).toBe(result.metrics!.stoneCoveragePercent);
     expect(result.metrics!.emptySpacePercent).toBeCloseTo(100 - result.metrics!.stoneCoveragePercent, 2);
     expect(result.metrics!.minimumHoleGap).toBeGreaterThanOrEqual(0.399);
     expect(result.metrics!.collisionCount).toBe(0);

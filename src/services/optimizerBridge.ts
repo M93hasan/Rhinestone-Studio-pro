@@ -32,6 +32,7 @@ export interface OptimizerInput {
   seed: number;
   ratios?: Record<string, number>;
   density?: number;
+  spreadLarge?: boolean;
 }
 
 export interface OptimizerOptions {
@@ -229,10 +230,7 @@ export async function runNaturalMixedOptimization(params: {
       layoutWarning: 'Seçili taş boylarının oranı %0 olduğu için taş yerleştirilmedi.',
       optimizationLevel,
       ratioMode,
-      warningMessage:
-        settings.gapBasis === 'stone'
-          ? 'Mesafe kontrolü taş çapına göredir; lazer delik çapları için çakışma güvencesi vermez.'
-          : 'Mesafe kontrolü delik çapına göredir; gerçek taş çapları için çakışma güvencesi vermez.',
+      warningMessage: 'Yerleşim ve kesim için gerçek taş çapları kullanılır.',
     };
   }
 
@@ -257,6 +255,7 @@ export async function runNaturalMixedOptimization(params: {
           seed: settings.seed,
           ratios: activeEngineRatios,
           density: settings.density ?? 100,
+          spreadLarge: settings.spreadLarge,
         },
         {
           optimizationLevel,
@@ -298,6 +297,7 @@ export async function runNaturalMixedOptimization(params: {
             seed: settings.seed + idx * 17,
             ratios: activeEngineRatios,
             density: settings.density ?? 100,
+            spreadLarge: settings.spreadLarge,
           },
           {
             optimizationLevel,
@@ -399,12 +399,9 @@ export async function runNaturalMixedOptimization(params: {
     metrics: mergedMetrics,
     valid,
     warnings: externalWarnings,
-    layoutWarning: externalWarnings[0] ?? (stones.length === 0 ? 'Seçili ayarlarla taş yerleşemedi.' : undefined),
+    layoutWarning: externalWarnings.find(w => w !== 'time-budget') ?? (stones.length === 0 ? 'Seçili ayarlarla taş yerleşemedi.' : undefined),
     optimizationLevel,
     ratioMode,
-    warningMessage:
-      settings.gapBasis === 'stone'
-        ? 'Mesafe kontrolü taş çapına göredir; lazer delik çapları için çakışma güvencesi vermez.'
-        : 'Mesafe kontrolü delik çapına göredir; gerçek taş çapları için çakışma güvencesi vermez.',
+    warningMessage: 'Yerleşim ve kesim için gerçek taş çapları kullanılır.',
   };
 }

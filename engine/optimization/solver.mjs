@@ -40,10 +40,16 @@ function context(input,mode) {
   const unit=active.reduce((a,s)=>a+s.w*(2*s.r+gap)**2,0)
   const pad=0.00003
   const cell=(active[0]?.r??1)*2+gap+pad
+  // Only the largest active class gets an extra centre distance. Scale
+  // it down when the requested share itself makes close pairs necessary.
+  const largest=active.filter(s=>s.r===active[0].r)
+  const share=largest.reduce((sum,s)=>sum+s.w,0)
+  const spread=input.spreadLarge && largest.length<active.length
+    ? Math.max(0,Math.min(cell*0.60,Math.sqrt(unit/share)*0.85-cell)) : 0
   const estimate=active.length?Math.max(1,Math.round(area/(unit*0.98))):0
   if (!Number.isFinite(area) || area<=0 || estimate>100000 ||
       Math.max(bounds.width,bounds.height)/cell>500000) throw Error('Unsupported geometry scale')
-  return {outer,holes,rings,area,bounds,wall:boundary(rings),active,weights,sizes,mode,
+  return {spread,largeRadius:active[0]?.r,outer,holes,rings,area,bounds,wall:boundary(rings),active,weights,sizes,mode,
     gap,edgeGap,gapBasis,step,density,seed,pad,cell,estimate}
 }
 
@@ -92,13 +98,31 @@ function start(c,n,rng) {
   const counts=quota(c,n)
   const types=c.active.flatMap((s,i)=>Array(counts[i]).fill(s))
   shuffleInPlace(types,rng)
+  if (c.spread) {
+    // Disperse the largest quota before relaxation without changing counts.
+    const grid=new Grid(c.cell+c.spread)
+    const order=shuffleInPlace(coords.map((_,i)=>i),rng)
+    const pending=types.filter(t=>t.r===c.largeRadius)
+    const rest=types.filter(t=>t.r!==c.largeRadius)
+    for (const [j,i] of order.entries()) {
+      const p=coords[i]
+      let free=true
+      grid.near(p.x,p.y,1,q=>{
+        if (Math.hypot(p.x-q.x,p.y-q.y)<grid.cell) free=false
+      })
+      if (pending.length && (free || order.length-j===pending.length)) {
+        types[i]=pending.pop()
+        grid.add(p)
+      } else types[i]=rest.pop()
+    }
+  }
   return coords.map(({x,y},i)=>({x,y,...types[i]}))
 }
 
 // Radius-aware rejection sampling. The next size is chosen by count
 // deficit, so spatial rejection of larger stones cannot starve their quota.
 function greedy(c,n,rng) {
-  const grid=new Grid(c.cell), points=[]
+  const grid=new Grid(c.cell+c.spread), points=[]
   const groups=c.active.map(()=>[])
   const {minX,minY,width,height}=c.bounds
   const single=c.active.length===1
@@ -111,7 +135,8 @@ function greedy(c,n,rng) {
     if (c.wall(x,y)<s.r+c.edgeGap) return
     let ok=true
     grid.near(x,y,1,q=>{
-      if (Math.hypot(x-q.x,y-q.y)<s.r+q.r+c.gap+c.pad/2) ok=false
+      const extra=s.r===c.largeRadius && q.r===c.largeRadius?c.spread:0
+      if (Math.hypot(x-q.x,y-q.y)<s.r+q.r+c.gap+c.pad/2+extra) ok=false
     })
     if (ok) {
       const p={x,y,...s}
@@ -153,7 +178,7 @@ function grow(c,best,accept,variant) {
 
 // Large layouts amortize validation over a batch of local insertions.
 function bulkFill(c,best,accept,rng) {
-  const grid=new Grid(c.cell), counts=new Map()
+  const grid=new Grid(c.cell+c.spread), counts=new Map()
   const points=best.stones.map(p=>{
     const q={x:p.x,y:p.y,...c.active.find(s=>s.size.id===p.id)}
     grid.add(q)
@@ -166,14 +191,19 @@ function bulkFill(c,best,accept,rng) {
   for (let k=0;k<limit;k++) {
     if (!(k%128) && c.stop()) break
     const x=minX+rng()*width,y=minY+rng()*height
+    let largeFree=true
     let available=c.wall(x,y)-c.edgeGap-c.pad
     if (available<c.active.at(-1).r) continue
-    grid.near(x,y,1,p=>{available=Math.min(available,Math.hypot(x-p.x,y-p.y)-p.r-c.gap-c.pad)})
+    grid.near(x,y,1,p=>{
+      const distance=Math.hypot(x-p.x,y-p.y)
+      available=Math.min(available,distance-p.r-c.gap-c.pad)
+      if (p.r===c.largeRadius && distance<c.cell+c.spread) largeFree=false
+    })
     if (available<c.active.at(-1).r) continue
     const n=points.length+1
     const target=quota(c,n)
     for (const s of candidates) {
-      if (s.r>available) continue
+      if (s.r>available || (s.r===c.largeRadius && !largeFree)) continue
       if (c.mode!=='free-fill' && !c.active.every((type,i)=>{
         const count=(counts.get(type.size.id)||0)+Number(type===s)
         return c.mode==='strict'?count===target[i]:Math.abs(count/n-type.w)*100<=tolerances[c.mode]

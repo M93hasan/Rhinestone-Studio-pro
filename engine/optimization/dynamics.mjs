@@ -50,14 +50,15 @@ export class Grid {
 // Inertial descent of squared positive constraint violations. Trial state
 // is private. A failed solve cannot move any previously accepted stone.
 export function relax(points,c,iterations) {
-  const grid = new Grid(c.cell), normal = {}
+  const grid = new Grid(c.cell+c.spread), normal = {}
   const velocity = new Float64Array(points.length*2)
   const force = new Float64Array(velocity.length)
   let dt = 0.22, alpha = 0.1, streak = 0
   let current, k, worst
   function pair(q) {
     const dx=current.x-q.x, dy=current.y-q.y
-    const limit=current.r+q.r+c.gap+c.pad
+    const extra=current.r===c.largeRadius && q.r===c.largeRadius?c.spread:0
+    const limit=current.r+q.r+c.gap+c.pad+extra
     const d2=dx*dx+dy*dy
     if (d2>=limit*limit) return
     const d=Math.sqrt(d2), overlap=limit-d

@@ -5,7 +5,7 @@ import { parseProject, serializeProject } from './projectFile';
 import type { PlacementSettings } from '../types/studio';
 
 describe('Bilgisayara proje kaydetme', () => {
-  const settings: PlacementSettings = { shapeId: 'heart', selectedSizeIds: ['ss10'], layoutMode: 'natural-mixed', lineSizeId: 'ss10', gap: 0.4, edgeGap: 0.8, gapBasis: 'hole', step: 1.5, seed: 1, density: 50 };
+  const settings: PlacementSettings = { shapeId: 'heart', selectedSizeIds: ['ss10'], layoutMode: 'natural-mixed', lineSizeId: 'ss10', gap: 0.4, edgeGap: 0.8, gapBasis: 'stone', step: 1.5, seed: 1, density: 50 };
   const catalog = [...STONE_SIZE_CATALOG, { id: 'custom-1', ssCode: 'Özel', label: 'Özel taş', stoneDiameter: 3.1, holeDiameter: 3.4, colorHex: '#112233' }];
   const shape = SHAPE_PRESETS.find(item => item.id === 'heart')!;
   const result = calculatePlacement(shape, catalog.filter(item => item.id === 'ss10'), settings);
@@ -14,7 +14,7 @@ describe('Bilgisayara proje kaydetme', () => {
   it('şekli, ayarları, özel taşları ve gerçek taş konumlarını geri yükler', () => {
     const loaded = parseProject(serializeProject(project));
     expect(loaded.shape.outer).toEqual(shape.outer);
-    expect(loaded.catalog).toEqual(catalog);
+    expect(loaded.catalog).toEqual(catalog.map(s => ({ ...s, holeDiameter:s.stoneDiameter })));
     expect(loaded.settings.density).toBe(50);
     expect(loaded.result.stones).toEqual(result.stones);
     expect(loaded.result.clearance).toEqual(result.clearance);

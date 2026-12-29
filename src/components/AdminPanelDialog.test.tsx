@@ -22,7 +22,6 @@ describe('Yönetim Paneli ve 5 İndirme Hakkı Akışı', () => {
       const licenseBtn = await screen.findByRole('button', { name: /Hak: 5\/5/i });
       expect(licenseBtn).toBeInTheDocument();
 
-      await user.click(screen.getByRole('radio', { name: /Delik çapı/i }));
       const exportBtn = screen.getByRole('button', { name: 'SVG İndir' });
       await waitFor(() => expect(exportBtn).toHaveAttribute('aria-disabled', 'false'), { timeout: 8000 });
 

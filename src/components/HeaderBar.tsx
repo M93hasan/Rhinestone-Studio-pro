@@ -29,8 +29,8 @@ interface HeaderBarProps {
 const DISPLAY_OPTIONS: { id: PreviewDisplayMode; label: string }[] = [
   { id: 'realistic', label: 'Gerçekçi taş' },
   { id: 'technical', label: 'Teknik taş' },
-  { id: 'holes', label: 'Lazer delik' },
-  { id: 'both', label: 'Taş ve delik' },
+  { id: 'holes', label: 'Lazer kesim' },
+  { id: 'both', label: 'Taş ve kesim' },
 ];
 
 export const HeaderBar = memo(function HeaderBar({
@@ -235,7 +235,7 @@ export const HeaderBar = memo(function HeaderBar({
               if (canExportSvg) onExportSvg();
             }}
             aria-disabled={!canExportSvg}
-            title={exportReason ?? 'Delik çaplarına göre milimetre SVG dosyası indir'}
+            title={exportReason ?? 'Gerçek taş ölçüleriyle milimetre SVG dosyası indir'}
             aria-describedby="svg-export-reason"
             className="studio-transition inline-flex items-center gap-1.5 rounded-lg border border-[var(--studio-border-strong)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--studio-ink)] hover:bg-[var(--studio-surface-subtle)] aria-disabled:cursor-not-allowed aria-disabled:opacity-45"
           >
@@ -249,7 +249,7 @@ export const HeaderBar = memo(function HeaderBar({
               if (canExportSvg) onExportDxf();
             }}
             aria-disabled={!canExportSvg}
-            title={exportReason ?? 'Delik çaplarına göre R2000 milimetre DXF dosyası indir'}
+            title={exportReason ?? 'Gerçek taş ölçüleriyle R2000 milimetre DXF dosyası indir'}
             aria-describedby="svg-export-reason"
             className="studio-transition inline-flex items-center gap-1.5 rounded-lg border border-[var(--studio-border-strong)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--studio-ink)] hover:bg-[var(--studio-surface-subtle)] aria-disabled:cursor-not-allowed aria-disabled:opacity-45"
           >

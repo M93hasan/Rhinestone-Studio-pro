@@ -444,10 +444,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
     warnings: layoutWarning ? [layoutWarning] : [],
     optimizationLevel: settings.optimizationLevel ?? 'dense',
     ratioMode: settings.ratioMode ?? 'balanced',
-    warningMessage:
-      settings.gapBasis === 'stone'
-        ? 'Mesafe kontrolü taş çapına göredir; lazer delik çapları için çakışma güvencesi vermez.'
-        : 'Mesafe kontrolü delik çapına göredir; gerçek taş çapları için çakışma güvencesi vermez.',
+    warningMessage: 'Yerleşim ve kesim için gerçek taş çapları kullanılır.',
     layoutWarning,
   };
 }

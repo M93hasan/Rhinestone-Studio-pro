@@ -2,6 +2,8 @@ import { STONE_SIZE_CATALOG } from '../data/presets';
 import type { StoneSizeSpec } from '../types/studio';
 
 const STORAGE_KEY = 'rhinestone-stone-catalog-v1';
+// Preserve the existing engine and file format, with a single editable diameter.
+export const laserSize = (size: StoneSizeSpec): StoneSizeSpec => ({ ...size, holeDiameter: size.stoneDiameter });
 const defaults = () => STONE_SIZE_CATALOG.map((item) => ({ ...item }));
 
 export function validStoneSize(value: unknown): value is StoneSizeSpec {
@@ -25,11 +27,11 @@ export function loadStoneCatalog(): StoneSizeSpec[] {
     const stored = new Map(parsed.map((item) => [item.id, item]));
     const builtins = defaults();
     const builtinIds = new Set(builtins.map((item) => item.id));
-    return [...builtins.map((item) => stored.get(item.id) ?? item), ...parsed.filter((item) => !builtinIds.has(item.id))];
+    return [...builtins.map((item) => stored.get(item.id) ?? item), ...parsed.filter((item) => !builtinIds.has(item.id))].map(laserSize);
   } catch { return defaults(); }
 }
 
 export function saveStoneCatalog(catalog: StoneSizeSpec[]): boolean {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(catalog)); return true; }
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(catalog.map(laserSize))); return true; }
   catch { return false; }
 }

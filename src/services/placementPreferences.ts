@@ -16,6 +16,7 @@ export function loadPlacementPreferences(fallback: PlacementSettings, catalog: S
     const numbersValid = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
     const selectedSizeIds = Array.isArray(p.selectedSizeIds) && p.selectedSizeIds.length <= 100 && p.selectedSizeIds.every((id) => typeof id === 'string' && ids.has(id)) ? [...new Set(p.selectedSizeIds as string[])] : fallback.selectedSizeIds;
     const extras: Partial<PlacementSettings> = {};
+    if (typeof p.spreadLarge === 'boolean') extras.spreadLarge = p.spreadLarge;
     const optionalNumbers: Array<[keyof PlacementSettings, number, number]> = [
       ['startDensity',10,100], ['endDensity',10,100], ['diagonalAngle',-90,90], ['rowGap',0,10], ['ringGap',0,10], ['centerOffsetX',-50,50], ['centerOffsetY',-50,50], ['doubleLineOffset',0,10],
     ];
@@ -50,7 +51,7 @@ export function loadPlacementPreferences(fallback: PlacementSettings, catalog: S
       lineSizeId: typeof p.lineSizeId === 'string' && ids.has(p.lineSizeId) ? p.lineSizeId : fallback.lineSizeId,
       gap: numbersValid(p.gap, 0, 10) ? p.gap as number : fallback.gap,
       edgeGap: numbersValid(p.edgeGap, 0, 15) ? p.edgeGap as number : fallback.edgeGap,
-      gapBasis: p.gapBasis === 'stone' || p.gapBasis === 'hole' ? p.gapBasis : fallback.gapBasis,
+      gapBasis: fallback.gapBasis,
       step: numbersValid(p.step, 0.5, 4) ? p.step as number : fallback.step,
       seed: numbersValid(p.seed, 1, 2147483647) && Number.isInteger(p.seed) ? p.seed as number : fallback.seed,
       lineOffset: numbersValid(p.lineOffset, -15, 15) ? p.lineOffset as number : (fallback.lineOffset ?? 0),
