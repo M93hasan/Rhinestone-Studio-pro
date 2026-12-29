@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { STONE_SIZE_CATALOG } from '../data/presets';
 import type { PlacementSettings } from '../types/studio';
-import { loadPlacementPreferences, savePlacementPreferences } from './placementPreferences';
+import {
+  loadDisplayModePreference,
+  loadPlacementPreferences,
+  saveDisplayModePreference,
+  savePlacementPreferences,
+} from './placementPreferences';
 
 const initial: PlacementSettings = { shapeId: 'heart', selectedSizeIds: ['ss10'], layoutMode: 'natural-mixed', lineSizeId: 'ss10', gap: 0.4, edgeGap: 0.8, gapBasis: 'hole', step: 1.5, seed: 1, density: 100, lineOffset: 0 };
 afterEach(() => localStorage.clear());
@@ -29,4 +34,20 @@ describe('Yerleşim tercihleri', () => {
     localStorage.setItem('rhinestone-placement-preferences-v1', JSON.stringify({ ...saved, sizeRatios: { ss6: 40, missing: 25, ss10: 150 } }));
     expect(loadPlacementPreferences(initial, STONE_SIZE_CATALOG).sizeRatios).toEqual({ ss6: 40 });
   });
+  it('yerleşim kalitesi, oran hassasiyeti ve görünüm modunu kalıcı olarak saklar', () => {
+    const saved: PlacementSettings = {
+      ...initial,
+      optimizationLevel: 'maximum',
+      ratioMode: 'strict',
+    };
+    savePlacementPreferences(saved);
+    expect(loadPlacementPreferences(initial, STONE_SIZE_CATALOG)).toMatchObject({
+      optimizationLevel: 'maximum',
+      ratioMode: 'strict',
+    });
+
+    saveDisplayModePreference('both');
+    expect(loadDisplayModePreference('realistic')).toBe('both');
+  });
 });
+

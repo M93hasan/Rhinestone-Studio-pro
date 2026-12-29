@@ -1,12 +1,21 @@
 import { checkClearances } from '../../engine/clearance.mjs';
 import { checkBoundaries } from './boundaryCheck';
+import { computeActualRatios, computePlacementMetrics } from './placementMetrics';
+import { getNormalizedTargetRatios } from './ratioUtils';
 import { LAYOUT_MODES } from '../data/presets';
 import { validStoneSize } from './stoneCatalog';
-import type { PlacementResult, PlacementSettings, ShapePreset, StoneSizeSpec } from '../types/studio';
+import type { PlacementResult, PlacementSettings, PreviewDisplayMode, ShapePreset, StoneSizeSpec } from '../types/studio';
 
 export const MAX_PROJECT_BYTES = 10 * 1024 * 1024;
 export type DxfSource = { text: string; fileName: string; scale: number; selectedLayers: string[] };
-export type Project = { shape: ShapePreset; settings: PlacementSettings; catalog: StoneSizeSpec[]; result: PlacementResult; rawDxfSource: DxfSource | null };
+export type Project = {
+  shape: ShapePreset;
+  settings: PlacementSettings;
+  catalog: StoneSizeSpec[];
+  result: PlacementResult;
+  rawDxfSource: DxfSource | null;
+  displayMode?: PreviewDisplayMode;
+};
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const number = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
 const string = (v: unknown, max = 200): v is string => typeof v === 'string' && v.length <= max;
@@ -39,7 +48,8 @@ export function parseProject(text: string): Project {
   if (!Array.isArray(p.selectedSizeIds) || p.selectedSizeIds.length < 1 || p.selectedSizeIds.length > 150 || !p.selectedSizeIds.every(x => typeof x === 'string' && ids.has(x)) || new Set(p.selectedSizeIds).size !== p.selectedSizeIds.length || !LAYOUT_MODES.some(m => m.available && m.id === p.layoutMode) || (s.isOpen === true && p.layoutMode !== 'line' && p.layoutMode !== 'double-line') || (p.lineSizeId !== undefined && (typeof p.lineSizeId !== 'string' || !ids.has(p.lineSizeId))) || !number(p.gap,0,10) || !number(p.edgeGap,0,15) || !number(p.step,0.5,4) || !number(p.seed,1,2147483647) || !Number.isInteger(p.seed) || !number(p.density ?? 100,10,100) || !number(p.lineOffset ?? 0,-15,15) || !['stone','hole'].includes(String(p.gapBasis))) return fail();
   const optionalNumber = (key: string, min: number, max: number) => p[key] === undefined || number(p[key], min, max);
   const optionalChoice = (key: string, values: string[]) => p[key] === undefined || (typeof p[key] === 'string' && values.includes(p[key] as string));
-  if (!optionalNumber('startDensity',10,100) || !optionalNumber('endDensity',10,100) || !optionalNumber('diagonalAngle',-90,90) || !optionalNumber('rowGap',0,10) || !optionalNumber('ringGap',0,10) || !optionalNumber('centerOffsetX',-50,50) || !optionalNumber('centerOffsetY',-50,50) || !optionalNumber('doubleLineOffset',0,10) || !optionalChoice('gradientDirection',['right','left','up','down']) || !optionalChoice('radialDirection',['uniform','center-dense','edge-dense']) || !optionalChoice('doubleLineSide',['both','left','right']) || !optionalChoice('borderFillType',['natural-mixed','grid','honeycomb']) || (p.borderSizeId !== undefined && (typeof p.borderSizeId !== 'string' || !ids.has(p.borderSizeId))) || (p.fillSizeId !== undefined && (typeof p.fillSizeId !== 'string' || !ids.has(p.fillSizeId))) || (p.sizeRatios !== undefined && (!object(p.sizeRatios) || !Object.entries(p.sizeRatios).every(([k, v]) => ids.has(k) && number(v, 0, 100))))) return fail();
+  if (!optionalNumber('startDensity',10,100) || !optionalNumber('endDensity',10,100) || !optionalNumber('diagonalAngle',-90,90) || !optionalNumber('rowGap',0,10) || !optionalNumber('ringGap',0,10) || !optionalNumber('centerOffsetX',-50,50) || !optionalNumber('centerOffsetY',-50,50) || !optionalNumber('doubleLineOffset',0,10) || !optionalChoice('gradientDirection',['right','left','up','down']) || !optionalChoice('radialDirection',['uniform','center-dense','edge-dense']) || !optionalChoice('doubleLineSide',['both','left','right']) || !optionalChoice('borderFillType',['natural-mixed','grid','honeycomb']) || !optionalChoice('optimizationLevel',['quick','balanced','dense','maximum','ultra']) || !optionalChoice('ratioMode',['strict','balanced','density','free-fill']) || (p.borderSizeId !== undefined && (typeof p.borderSizeId !== 'string' || !ids.has(p.borderSizeId))) || (p.fillSizeId !== undefined && (typeof p.fillSizeId !== 'string' || !ids.has(p.fillSizeId))) || (p.sizeRatios !== undefined && (!object(p.sizeRatios) || !Object.entries(p.sizeRatios).every(([k, v]) => ids.has(k) && number(v, 0, 100))))) return fail();
+  if (data.displayMode !== undefined && !['realistic', 'technical', 'holes', 'both'].includes(String(data.displayMode))) return fail();
   if (!Array.isArray(r.stones) || r.stones.length > 20000 || r.stones.length * vertices > 20000000) return fail();
   const selected = new Set(p.selectedSizeIds as string[]);
   const map = new Map(catalog.map(x => [x.id,x]));
@@ -51,18 +61,52 @@ export function parseProject(text: string): Project {
   if (d !== null && d !== undefined && (!object(d) || !string(d.text, MAX_PROJECT_BYTES) || !string(d.fileName) || !number(d.scale, 0.000001, 1e7) || !strings(d.selectedLayers))) return fail();
   const shape = { ...s, id: 'custom-svg' } as unknown as ShapePreset;
   const settings = { ...p, shapeId: 'custom-svg', density: p.density ?? 100, lineOffset: p.lineOffset ?? 0 } as unknown as PlacementSettings;
+  const selectedSizes = (p.selectedSizeIds as string[]).map((id) => map.get(id)!).filter(Boolean);
   const countsBySize: Record<string, number> = Object.fromEntries((p.selectedSizeIds as string[]).map(id => [id, 0]));
   for (const stone of stones) countsBySize[stone.sizeId]++;
-  const actualRatios: Record<string, number> = Object.fromEntries(
-    (p.selectedSizeIds as string[]).map((id) => [
-      id,
-      stones.length > 0 ? Number(((countsBySize[id] / stones.length) * 100).toFixed(1)) : 0,
-    ]),
-  );
-  const result: PlacementResult = { stones, countsBySize, totalStones: stones.length, elapsedMs: 0, isMockPreview: false,
+  const actualRatios = computeActualRatios(countsBySize, selectedSizes, stones.length);
+  const targetRatios = settings.sizeRatios
+    ? getNormalizedTargetRatios(settings.sizeRatios, p.selectedSizeIds as string[])
+    : undefined;
+  const clearance = checkClearances(stones, { stoneGap: settings.gap, holeGap: settings.gap, maxExamples: 0 });
+  const boundary = settings.layoutMode === 'line' || settings.layoutMode === 'double-line' ? undefined : checkBoundaries(shape, stones, settings.edgeGap);
+  const metrics = computePlacementMetrics({
+    shape,
+    stones,
+    sizes: selectedSizes,
+    settings,
+    countsBySize,
+    targetRatios,
     actualRatios,
-    clearance: checkClearances(stones, { stoneGap: settings.gap, holeGap: settings.gap, maxExamples: 0 }),
-    boundary: settings.layoutMode === 'line' || settings.layoutMode === 'double-line' ? undefined : checkBoundaries(shape, stones, settings.edgeGap),
-    warningMessage: settings.gapBasis === 'stone' ? 'Mesafe kontrolü taş çapına göredir; lazer delik çapları için çakışma güvencesi vermez.' : 'Mesafe kontrolü delik çapına göredir; gerçek taş çapları için çakışma güvencesi vermez.' };
-  return { shape, settings, catalog, result, rawDxfSource: (d ?? null) as DxfSource | null };
+    clearance,
+    boundary,
+    elapsedMs: typeof r.elapsedMs === 'number' && Number.isFinite(r.elapsedMs) ? r.elapsedMs : 0,
+    initialStoneCount: stones.length,
+    completedVariants: 1,
+  });
+  const result: PlacementResult = {
+    stones,
+    countsBySize,
+    totalStones: stones.length,
+    elapsedMs: metrics.elapsedMs,
+    isMockPreview: false,
+    targetRatios,
+    actualRatios,
+    clearance,
+    boundary,
+    metrics,
+    valid: clearance.stone.violations === 0 && clearance.hole.violations === 0 && (!boundary || (boundary.stoneViolations === 0 && boundary.holeViolations === 0)),
+    optimizationLevel: settings.optimizationLevel,
+    ratioMode: settings.ratioMode,
+    warningMessage: settings.gapBasis === 'stone' ? 'Mesafe kontrolü taş çapına göredir; lazer delik çapları için çakışma güvencesi vermez.' : 'Mesafe kontrolü delik çapına göredir; gerçek taş çapları için çakışma güvencesi vermez.',
+  };
+  return {
+    shape,
+    settings,
+    catalog,
+    result,
+    rawDxfSource: (d ?? null) as DxfSource | null,
+    displayMode: data.displayMode as PreviewDisplayMode | undefined,
+  };
 }
+

@@ -49,4 +49,23 @@ describe('Bilgisayara proje kaydetme', () => {
     expect(loaded.settings.sizeRatios).toEqual({ ss10: 100 });
     expect(loaded.result.actualRatios?.ss10).toBe(100);
   });
+
+  it('yerleşim kalitesi, oran hassasiyeti ve görünüm modunu saklar ve eski dosyalarla uyumludur', () => {
+    const enhanced: PlacementSettings = { ...settings, optimizationLevel: 'ultra', ratioMode: 'density' };
+    const loaded = parseProject(serializeProject({ ...project, settings: enhanced, displayMode: 'technical' }));
+    expect(loaded.settings.optimizationLevel).toBe('ultra');
+    expect(loaded.settings.ratioMode).toBe('density');
+    expect(loaded.displayMode).toBe('technical');
+    expect(loaded.result.metrics?.stoneCoveragePercent).toBeGreaterThan(0);
+
+    // Eski proje dosyası (yeni alanlar olmadan) sorunsuz açılmalı
+    const legacy = JSON.parse(serializeProject(project));
+    delete legacy.displayMode;
+    delete legacy.settings.optimizationLevel;
+    delete legacy.settings.ratioMode;
+    const loadedLegacy = parseProject(JSON.stringify(legacy));
+    expect(loadedLegacy.result.totalStones).toBe(result.totalStones);
+    expect(loadedLegacy.result.metrics).toBeDefined();
+  });
 });
+

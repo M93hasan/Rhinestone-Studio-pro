@@ -1,7 +1,8 @@
 import { LAYOUT_MODES, SHAPE_PRESETS } from '../data/presets';
-import type { PlacementSettings, StoneSizeSpec } from '../types/studio';
+import type { PlacementSettings, PreviewDisplayMode, StoneSizeSpec } from '../types/studio';
 
 const KEY = 'rhinestone-placement-preferences-v1';
+const DISPLAY_MODE_KEY = 'rhinestone-display-mode-v1';
 
 /** Restores only known, bounded preferences; imported designs are saved separately. */
 export function loadPlacementPreferences(fallback: PlacementSettings, catalog: StoneSizeSpec[]): PlacementSettings {
@@ -20,9 +21,17 @@ export function loadPlacementPreferences(fallback: PlacementSettings, catalog: S
     ];
     for (const [key,min,max] of optionalNumbers) if (numbersValid(p[key], min, max)) Object.assign(extras, { [key]: p[key] });
     const choices: Array<[keyof PlacementSettings, string[]]> = [
-      ['gradientDirection',['right','left','up','down']], ['radialDirection',['uniform','center-dense','edge-dense']], ['doubleLineSide',['both','left','right']], ['borderFillType',['natural-mixed','grid','honeycomb']],
+      ['gradientDirection',['right','left','up','down']],
+      ['radialDirection',['uniform','center-dense','edge-dense']],
+      ['doubleLineSide',['both','left','right']],
+      ['borderFillType',['natural-mixed','grid','honeycomb']],
+      ['optimizationLevel',['quick','balanced','dense','maximum','ultra']],
+      ['ratioMode',['strict','balanced','density','free-fill']],
     ];
-    for (const [key,allowed] of choices) if (typeof p[key] === 'string' && allowed.includes(p[key] as string)) Object.assign(extras, { [key]: p[key] });
+    for (const [key,allowed] of choices) {
+      if (typeof p[key] === 'string' && allowed.includes(p[key] as string)) Object.assign(extras, { [key]: p[key] });
+      else if (fallback[key] !== undefined) Object.assign(extras, { [key]: fallback[key] });
+    }
     for (const key of ['borderSizeId','fillSizeId'] as const) if (typeof p[key] === 'string' && ids.has(p[key] as string)) Object.assign(extras, { [key]: p[key] });
     if (p.sizeRatios && typeof p.sizeRatios === 'object' && !Array.isArray(p.sizeRatios)) {
       const ratios: Record<string, number> = {};
@@ -53,3 +62,24 @@ export function loadPlacementPreferences(fallback: PlacementSettings, catalog: S
 export function savePlacementPreferences(value: PlacementSettings): void {
   try { localStorage.setItem(KEY, JSON.stringify(value)); } catch { /* Storage may be disabled. */ }
 }
+
+export function loadDisplayModePreference(fallback: PreviewDisplayMode): PreviewDisplayMode {
+  try {
+    const raw = localStorage.getItem(DISPLAY_MODE_KEY);
+    if (raw === 'realistic' || raw === 'technical' || raw === 'holes' || raw === 'both') {
+      return raw;
+    }
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveDisplayModePreference(mode: PreviewDisplayMode): void {
+  try {
+    localStorage.setItem(DISPLAY_MODE_KEY, mode);
+  } catch {
+    /* Storage may be disabled. */
+  }
+}
+

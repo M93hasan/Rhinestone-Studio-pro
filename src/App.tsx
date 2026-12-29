@@ -8,7 +8,13 @@ import { RightInspector } from './components/RightInspector';
 import { LAYOUT_MODES, SHAPE_PRESETS } from './data/presets';
 import { loadStoneCatalog, saveStoneCatalog } from './services/stoneCatalog';
 import { MAX_PROJECT_BYTES, parseProject, serializeProject } from './services/projectFile';
-import { loadPlacementPreferences, savePlacementPreferences } from './services/placementPreferences';
+import {
+  loadDisplayModePreference,
+  loadPlacementPreferences,
+  saveDisplayModePreference,
+  savePlacementPreferences,
+} from './services/placementPreferences';
+import { buildPlacementResultFromStones } from './services/placementMetrics';
 import { clampRatioValue, normalizeRatiosTo100, syncRatiosForSelection } from './services/ratioUtils';
 import {
   consumeOneDownload,
@@ -27,6 +33,7 @@ import { importSvgShape, scaleShapePreset } from './services/svgImport';
 import type { BackendMode, EvaluatedLicense } from './types/license';
 import type {
   LayoutModeId,
+  OptimizationProgress,
   PlacementResult,
   PlacementSettings,
   Point2D,
@@ -47,6 +54,8 @@ const INITIAL_SETTINGS: PlacementSettings = {
   step: 1.5,
   seed: 1,
   sizeRatios: { ss6: 50, ss10: 30, ss16: 20 },
+  optimizationLevel: 'dense',
+  ratioMode: 'balanced',
   density: 100,
   lineOffset: 0,
 };
@@ -70,7 +79,7 @@ export function App() {
     selectedLayers: string[];
   } | null>(null);
   const [svgImportError, setSvgImportError] = useState<string | null>(null);
-  const [displayMode, setDisplayMode] = useState<PreviewDisplayMode>('realistic');
+  const [displayMode, setDisplayMode] = useState<PreviewDisplayMode>(() => loadDisplayModePreference('realistic'));
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<Point2D>({ x: 0, y: 0 });
   const [result, setResult] = useState<PlacementResult | null>(null);
@@ -78,9 +87,19 @@ export function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState<string>('');
   const [runCounter, setRunCounter] = useState<number>(0);
+
+  const [isOptimizing, setIsOptimizing] = useState(false);
+  const [optimizationProgress, setOptimizationProgress] = useState<OptimizationProgress | null>(null);
+  const [stoppedWithBest, setStoppedWithBest] = useState(false);
+  const [previousResult, setPreviousResult] = useState<PlacementResult | null>(null);
+  const [optimizedResult, setOptimizedResult] = useState<PlacementResult | null>(null);
+  const [comparisonView, setComparisonView] = useState<'previous' | 'optimized'>('optimized');
+
   const completedKey = useRef<string | null>(null);
   const restoredProject = useRef<{ key: string; result: PlacementResult } | null>(null);
   const exporting = useRef(false);
+  const latestResultRef = useRef<PlacementResult | null>(null);
+  latestResultRef.current = result;
 
   const [backendMode, setBackendMode] = useState<BackendMode>(import.meta.env.DEV ? 'local' : 'cloudflare');
   const [activeLicense, setActiveLicense] = useState<EvaluatedLicense | null>(null);
@@ -93,6 +112,7 @@ export function App() {
   }
 
   useEffect(() => { savePlacementPreferences(settings); }, [settings]);
+  useEffect(() => { saveDisplayModePreference(displayMode); }, [displayMode]);
 
   useEffect(() => {
     return () => {
@@ -215,64 +235,166 @@ export function App() {
     [stoneCatalog, settings.selectedSizeIds],
   );
   const requestKey = JSON.stringify([activeShape, selectedSizes, settings, runCounter]);
+  const prevSettingsRef = useRef<PlacementSettings>(settings);
+  const prevShapeWidthRef = useRef<number>(activeShape.widthMm);
+  const explicitRunRef = useRef<boolean>(false);
 
-  const prevRatioJsonRef = useRef<string>(JSON.stringify(settings.sizeRatios ?? {}));
+  const isBetterOrEqualResult = useCallback((candidate: PlacementResult, baseline: PlacementResult | null): boolean => {
+    if (!baseline || baseline.valid === false) return true;
+    if (candidate.valid === false) return false;
+    if (candidate.totalStones > baseline.totalStones) return true;
+    if (candidate.totalStones < baseline.totalStones) return false;
+    const candCov = candidate.metrics?.stoneCoveragePercent ?? 0;
+    const baseCov = baseline.metrics?.stoneCoveragePercent ?? 0;
+    return candCov >= baseCov;
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     if (restoredProject.current?.key === requestKey) {
       completedKey.current = requestKey;
-      prevRatioJsonRef.current = JSON.stringify(settings.sizeRatios ?? {});
+      prevSettingsRef.current = settings;
+      prevShapeWidthRef.current = activeShape.widthMm;
       setResult(restoredProject.current.result);
       restoredProject.current = null;
+      setIsOptimizing(false);
+      setOptimizationProgress(null);
+      setStoppedWithBest(false);
+      setPreviousResult(null);
+      setOptimizedResult(null);
       setStatus('ready');
       setErrorMessage(null);
       return;
     }
     restoredProject.current = null;
 
-    const currentRatioJson = JSON.stringify(settings.sizeRatios ?? {});
-    const isRatioSliderUpdate = prevRatioJsonRef.current !== currentRatioJson && completedKey.current !== null;
-    prevRatioJsonRef.current = currentRatioJson;
+    const prev = prevSettingsRef.current;
+    const isDiscreteSame =
+      completedKey.current !== null &&
+      prev.shapeId === settings.shapeId &&
+      prev.layoutMode === settings.layoutMode &&
+      prev.lineSizeId === settings.lineSizeId &&
+      prev.gapBasis === settings.gapBasis &&
+      prev.step === settings.step &&
+      prev.seed === settings.seed &&
+      prev.optimizationLevel === settings.optimizationLevel &&
+      prev.ratioMode === settings.ratioMode &&
+      prev.gradientDirection === settings.gradientDirection &&
+      prev.radialDirection === settings.radialDirection &&
+      prev.doubleLineSide === settings.doubleLineSide &&
+      prev.borderSizeId === settings.borderSizeId &&
+      prev.borderFillType === settings.borderFillType &&
+      prev.fillSizeId === settings.fillSizeId &&
+      JSON.stringify(prev.selectedSizeIds) === JSON.stringify(settings.selectedSizeIds);
 
-    setStatus('running');
+    const isRatioSliderUpdate =
+      isDiscreteSame && JSON.stringify(prev.sizeRatios ?? {}) !== JSON.stringify(settings.sizeRatios ?? {});
+
+    const isContinuousUpdate =
+      isDiscreteSame &&
+      (JSON.stringify(prev) !== JSON.stringify(settings) || prevShapeWidthRef.current !== activeShape.widthMm);
+
+    prevSettingsRef.current = settings;
+    prevShapeWidthRef.current = activeShape.widthMm;
+
+    setStoppedWithBest(false);
+    setPreviousResult(null);
+    setOptimizedResult(null);
+    setComparisonView('optimized');
     setErrorMessage(null);
 
-    const run = () => {
+    const level = settings.optimizationLevel ?? 'dense';
+    const isHeavyMode =
+      !activeShape.isOpen &&
+      settings.layoutMode === 'natural-mixed' &&
+      (level === 'maximum' || level === 'ultra');
+
+    const runPreviewRequest = (overrideLevel?: PlacementSettings['optimizationLevel'], trackProgress = false) => {
+      setStatus('running');
+      if (trackProgress) {
+        setIsOptimizing(true);
+        setOptimizationProgress(null);
+      } else {
+        setIsOptimizing(false);
+        setOptimizationProgress(null);
+      }
       adapterRef.current
-        ?.runPreview(activeShape, selectedSizes, settings)
+        ?.runPreview(activeShape, selectedSizes, settings, {
+          optimizationLevel: overrideLevel ?? level,
+          ratioMode: settings.ratioMode ?? 'balanced',
+          onProgress: trackProgress
+            ? (progress) => {
+                if (!cancelled) setOptimizationProgress(progress);
+              }
+            : undefined,
+        })
         .then((nextResult) => {
           if (cancelled) return;
-          completedKey.current = requestKey;
+          if (!overrideLevel || overrideLevel === level) {
+            completedKey.current = requestKey;
+          }
           setResult(nextResult);
+          setIsOptimizing(false);
           setStatus('ready');
         })
         .catch((err: unknown) => {
           if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) return;
+          setIsOptimizing(false);
           setResult(null);
           setStatus('error');
           setErrorMessage(err instanceof Error ? err.message : 'Yerleşim hesaplanamadı.');
         });
     };
 
+    if (isHeavyMode && isContinuousUpdate) {
+      // Maksimum/Ultra modlarında kaydırıcı sürüklenirken hızlı önizleme göster, ayar durunca tam optimizasyonu çalıştır.
+      const quickTimer = window.setTimeout(() => {
+        if (!cancelled) runPreviewRequest('quick', false);
+      }, 60);
+      const settleTimer = window.setTimeout(() => {
+        if (!cancelled) runPreviewRequest(undefined, true);
+      }, 450);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(quickTimer);
+        window.clearTimeout(settleTimer);
+      };
+    }
+
     if (isRatioSliderUpdate) {
-      const timer = window.setTimeout(run, 110);
+      const timer = window.setTimeout(() => {
+        if (!cancelled) runPreviewRequest(undefined, isHeavyMode);
+      }, 110);
       return () => {
         cancelled = true;
         window.clearTimeout(timer);
       };
     }
 
-    run();
+    runPreviewRequest(undefined, isHeavyMode);
     return () => {
       cancelled = true;
     };
   }, [activeShape, selectedSizes, settings, runCounter, requestKey]);
 
+  const activeResult = useMemo(() => {
+    if (comparisonView === 'previous' && previousResult && optimizedResult) {
+      return previousResult;
+    }
+    return result;
+  }, [comparisonView, previousResult, optimizedResult, result]);
+
   const handleSaveProject = useCallback(() => {
-    if (!result || status !== 'ready' || completedKey.current !== requestKey) return;
+    if (!activeResult || status !== 'ready' || isOptimizing || completedKey.current !== requestKey) return;
     try {
-      const text = serializeProject({ shape: activeShape, settings, catalog: stoneCatalog, result, rawDxfSource: activeShape.id === 'custom-svg' ? rawDxfSource : null });
+      const text = serializeProject({
+        shape: activeShape,
+        settings,
+        catalog: stoneCatalog,
+        result: activeResult,
+        rawDxfSource: activeShape.id === 'custom-svg' ? rawDxfSource : null,
+        displayMode,
+      });
       const url = URL.createObjectURL(new Blob([text], { type: 'application/json;charset=utf-8' }));
       const link = document.createElement('a');
       link.href = url;
@@ -282,7 +404,7 @@ export function App() {
       window.setTimeout(() => revoke(url), 1000);
       setAnnouncement('Proje bilgisayarınıza indirildi.');
     } catch (err) { setErrorMessage(err instanceof Error ? err.message : 'Proje kaydedilemedi.'); }
-  }, [activeShape, settings, stoneCatalog, result, rawDxfSource, status, requestKey]);
+  }, [activeShape, settings, stoneCatalog, activeResult, rawDxfSource, displayMode, status, isOptimizing, requestKey]);
 
   const handleOpenProject = useCallback(async (file: File) => {
     try {
@@ -292,9 +414,16 @@ export function App() {
       });
       const project = parseProject(text);
       if (!window.confirm('Açılan proje mevcut çalışmanın yerini alacak. Devam edilsin mi?')) return;
+      adapterRef.current?.cancelCurrent(true);
       const sizes = project.catalog.filter(s => project.settings.selectedSizeIds.includes(s.id));
       restoredProject.current = { key: JSON.stringify([project.shape, sizes, project.settings, runCounter]), result: project.result };
-      setStoneCatalog(project.catalog); setCustomShape(project.shape); setRawDxfSource(project.rawDxfSource); setSettings(project.settings);
+      setStoneCatalog(project.catalog);
+      setCustomShape(project.shape);
+      setRawDxfSource(project.rawDxfSource);
+      setSettings(project.settings);
+      if (project.displayMode) {
+        setDisplayMode(project.displayMode);
+      }
       setZoom(1); setPan({ x: 0, y: 0 }); setSvgImportError(null);
       setAnnouncement('Proje açıldı.');
     } catch (err) { setErrorMessage(err instanceof Error ? err.message : 'Proje açılamadı.'); }
@@ -516,18 +645,194 @@ export function App() {
     setAnnouncement('Yeni yerleşim varyasyonu üretildi.');
   }, []);
 
+  const handleOptimizeDensity = useCallback(() => {
+    if (selectedSizes.length === 0 || activeShape.isOpen || isOptimizing) return;
+    const baseline =
+      comparisonView === 'previous' && previousResult
+        ? previousResult
+        : latestResultRef.current;
+    const targetLevel = settings.optimizationLevel === 'ultra' ? 'ultra' : 'maximum';
+    explicitRunRef.current = true;
+
+    if (baseline && baseline.valid !== false) {
+      setPreviousResult(baseline);
+    }
+    setOptimizedResult(null);
+    setComparisonView('optimized');
+    setStoppedWithBest(false);
+    setOptimizationProgress(null);
+    setIsOptimizing(true);
+    setStatus('running');
+    setErrorMessage(null);
+
+    adapterRef.current
+      ?.runPreview(activeShape, selectedSizes, settings, {
+        optimizationLevel: targetLevel,
+        ratioMode: settings.ratioMode ?? 'balanced',
+        initialStoneCount: baseline?.totalStones,
+        isExplicitOptimize: true,
+        onProgress: (progress) => {
+          setOptimizationProgress(progress);
+        },
+      })
+      .then((nextResult) => {
+        explicitRunRef.current = false;
+        setIsOptimizing(false);
+        completedKey.current = requestKey;
+        if (baseline && !isBetterOrEqualResult(nextResult, baseline)) {
+          setResult(baseline);
+          setPreviousResult(null);
+          setOptimizedResult(null);
+          setStatus('ready');
+          setAnnouncement('Mevcut geçerli yerleşim daha yüksek veya eşit dolulukta olduğu için korundu.');
+          return;
+        }
+        setResult(nextResult);
+        if (baseline && baseline.valid !== false) {
+          setPreviousResult(baseline);
+          setOptimizedResult(nextResult);
+          setComparisonView('optimized');
+        }
+        setStatus('ready');
+        const delta = baseline ? nextResult.totalStones - baseline.totalStones : 0;
+        setAnnouncement(
+          delta > 0
+            ? `Doluluk optimizasyonu tamamlandı: ${nextResult.totalStones} taş (+${delta} taş).`
+            : `Doluluk optimizasyonu tamamlandı: ${nextResult.totalStones} taş.`,
+        );
+      })
+      .catch((err: unknown) => {
+        explicitRunRef.current = false;
+        setIsOptimizing(false);
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return;
+        }
+        if (baseline) {
+          setResult(baseline);
+          setStatus('ready');
+        } else {
+          setStatus('error');
+        }
+        setErrorMessage(err instanceof Error ? err.message : 'Optimizasyon tamamlanamadı.');
+      });
+  }, [
+    activeShape,
+    selectedSizes,
+    settings,
+    isOptimizing,
+    comparisonView,
+    previousResult,
+    requestKey,
+    isBetterOrEqualResult,
+  ]);
+
+  const handleStopOptimization = useCallback(() => {
+    explicitRunRef.current = false;
+    adapterRef.current?.cancelCurrent(true);
+    setIsOptimizing(false);
+    setStatus('ready');
+    if (optimizationProgress?.bestStones && optimizationProgress.bestStones.length > 0) {
+      setStoppedWithBest(true);
+      setAnnouncement('Optimizasyon durduruldu. En iyi ara sonucu kullanabilir veya önceki yerleşime dönebilirsiniz.');
+    } else {
+      setStoppedWithBest(false);
+      setAnnouncement('Optimizasyon durduruldu.');
+    }
+  }, [optimizationProgress]);
+
+  const handleUseBestProgressResult = useCallback(() => {
+    if (!optimizationProgress?.bestStones || optimizationProgress.bestStones.length === 0) return;
+    explicitRunRef.current = false;
+    adapterRef.current?.cancelCurrent(true);
+    const bestResult = buildPlacementResultFromStones({
+      shape: activeShape,
+      stones: optimizationProgress.bestStones,
+      sizes: selectedSizes,
+      settings,
+      elapsedMs: optimizationProgress.elapsedMs,
+      initialStoneCount: optimizationProgress.initialStoneCount,
+      completedVariants: optimizationProgress.currentVariant,
+      optimizationLevel: settings.optimizationLevel === 'ultra' ? 'ultra' : 'maximum',
+      ratioMode: settings.ratioMode ?? 'balanced',
+    });
+    const baseline = previousResult ?? latestResultRef.current;
+    if (baseline && !isBetterOrEqualResult(bestResult, baseline)) {
+      setResult(baseline);
+      setPreviousResult(null);
+      setOptimizedResult(null);
+      setStoppedWithBest(false);
+      setIsOptimizing(false);
+      setStatus('ready');
+      completedKey.current = requestKey;
+      setAnnouncement('Mevcut geçerli yerleşim korundu.');
+      return;
+    }
+    setIsOptimizing(false);
+    setStoppedWithBest(false);
+    setResult(bestResult);
+    if (baseline && baseline.valid !== false) {
+      setPreviousResult(baseline);
+      setOptimizedResult(bestResult);
+      setComparisonView('optimized');
+    }
+    setStatus('ready');
+    completedKey.current = requestKey;
+    setAnnouncement(`En iyi ara sonuç uygulandı: ${bestResult.totalStones} taş.`);
+  }, [optimizationProgress, activeShape, selectedSizes, settings, previousResult, requestKey, isBetterOrEqualResult]);
+
+  const handleRevertToPrevious = useCallback(() => {
+    explicitRunRef.current = false;
+    adapterRef.current?.cancelCurrent(true);
+    setIsOptimizing(false);
+    setStoppedWithBest(false);
+    setOptimizationProgress(null);
+    if (previousResult) {
+      setResult(previousResult);
+      completedKey.current = requestKey;
+    }
+    setPreviousResult(null);
+    setOptimizedResult(null);
+    setComparisonView('optimized');
+    setStatus('ready');
+    setAnnouncement('Önceki yerleşime geri dönüldü.');
+  }, [previousResult, requestKey]);
+
+  const handleCommitOptimizedResult = useCallback(() => {
+    if (optimizedResult) {
+      setResult(optimizedResult);
+      completedKey.current = requestKey;
+    }
+    setPreviousResult(null);
+    setOptimizedResult(null);
+    setComparisonView('optimized');
+    setStoppedWithBest(false);
+    setStatus('ready');
+    setAnnouncement('Optimize edilmiş yerleşim kalıcı olarak uygulandı.');
+  }, [optimizedResult, requestKey]);
+
   const isLineMode = settings.layoutMode === 'line' || settings.layoutMode === 'double-line';
-  const exportReason = status !== 'ready' || !result || completedKey.current !== requestKey
-    ? 'Güncel yerleşimin tamamlanmasını bekleyin.'
-    : result.totalStones === 0 ? 'Önce en az bir taş yerleştirin.'
-    : !result.clearance || result.clearance.stone.violations > 0 || result.clearance.hole.violations > 0
-      ? 'İndirmek için taş ve delik aralığı ihlallerini giderin.'
-      : !isLineMode && (!result.boundary || result.boundary.stoneViolations > 0 || result.boundary.holeViolations > 0)
-        ? 'İndirmek için taş ve delik sınır ihlallerini giderin.' : null;
+  const canOptimizeDensity = !activeShape.isOpen && selectedSizes.length > 0 && !isOptimizing;
+  const exportReason =
+    status !== 'ready' || isOptimizing || !activeResult || completedKey.current !== requestKey
+      ? 'Güncel yerleşimin tamamlanmasını bekleyin.'
+      : activeResult.totalStones === 0
+        ? 'Önce en az bir taş yerleştirin.'
+        : (activeResult.metrics?.collisionCount ?? 0) > 0 ||
+            !activeResult.clearance ||
+            activeResult.clearance.stone.violations > 0 ||
+            activeResult.clearance.hole.violations > 0
+          ? 'İndirmek için taş ve delik aralığı ihlallerini giderin.'
+          : !isLineMode &&
+              ((activeResult.metrics?.boundaryViolationCount ?? 0) > 0 ||
+                !activeResult.boundary ||
+                activeResult.boundary.stoneViolations > 0 ||
+                activeResult.boundary.holeViolations > 0)
+            ? 'İndirmek için taş ve delik sınır ihlallerini giderin.'
+            : null;
   const canExportSvg = exportReason === null;
 
   const handleExportSvg = useCallback(async () => {
-    if (!canExportSvg || !result || exporting.current) return;
+    if (!canExportSvg || !activeResult || exporting.current) return;
     if (!activeLicense) {
       setErrorMessage('SVG indirmek için giriş yap.');
       setLicenseDialogOpen(true);
@@ -539,12 +844,12 @@ export function App() {
       let svgText: string;
       let updatedLicense: EvaluatedLicense;
       if (backendMode === 'cloudflare') {
-        const response = await fetch('/api/export/svg', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stones: result.stones, gap: settings.gap }) });
+        const response = await fetch('/api/export/svg', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stones: activeResult.stones, gap: settings.gap }) });
         const data = await response.json() as { svg?: string; license?: EvaluatedLicense; error?: string };
         if (!response.ok || !data.svg || !data.license) throw new Error(data.error || 'SVG indirilemedi.');
         svgText = data.svg;
         updatedLicense = data.license;
-      } else { svgText = buildCutSvgExport(result.stones, activeShape.name, 1).svgText; updatedLicense = await consumeOneDownload(backendMode, activeLicense.licenseKey); }
+      } else { svgText = buildCutSvgExport(activeResult.stones, activeShape.name, 1).svgText; updatedLicense = await consumeOneDownload(backendMode, activeLicense.licenseKey); }
       setActiveLicense(updatedLicense);
       const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -558,7 +863,7 @@ export function App() {
       window.setTimeout(() => revoke(url), 1000);
       setErrorMessage(null);
       setAnnouncement(
-        `Kesim SVG indirildi: ${cutSvgFilename(activeShape.name)} (${result.stones.length} delik). ${formatLicenseBadge(updatedLicense)}`,
+        `Kesim SVG indirildi: ${cutSvgFilename(activeShape.name)} (${activeResult.stones.length} delik). ${formatLicenseBadge(updatedLicense)}`,
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'SVG dosyası oluşturulamadı.';
@@ -566,10 +871,10 @@ export function App() {
       await refreshActiveLicense();
       setLicenseDialogOpen(true);
     } finally { exporting.current = false; }
-  }, [result, activeLicense, backendMode, activeShape.name, refreshActiveLicense, canExportSvg, settings.gap]);
+  }, [activeResult, activeLicense, backendMode, activeShape.name, refreshActiveLicense, canExportSvg, settings.gap]);
 
   const handleExportDxf = useCallback(async () => {
-    if (!canExportSvg || !result || exporting.current) return;
+    if (!canExportSvg || !activeResult || exporting.current) return;
     if (!activeLicense) {
       setErrorMessage('DXF indirmek için giriş yap.');
       setLicenseDialogOpen(true);
@@ -584,7 +889,7 @@ export function App() {
         const response = await fetch('/api/export/dxf', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ stones: result.stones, gap: settings.gap, heightMm: activeShape.heightMm, reference: shapeToDxfReference(activeShape) }),
+          body: JSON.stringify({ stones: activeResult.stones, gap: settings.gap, heightMm: activeShape.heightMm, reference: shapeToDxfReference(activeShape) }),
         });
         if (response.status === 404) {
           throw new Error('Sunucu DXF uç noktası (/api/export/dxf) henüz Worker tarafında etkinleştirilmedi; şimdilik SVG İndir kullanın.');
@@ -594,7 +899,7 @@ export function App() {
         dxfText = data.dxf;
         updatedLicense = data.license;
       } else {
-        dxfText = buildCutDxfExport(result.stones, activeShape.name, {
+        dxfText = buildCutDxfExport(activeResult.stones, activeShape.name, {
           heightMm: activeShape.heightMm,
           includeReference: true,
           shape: activeShape,
@@ -614,7 +919,7 @@ export function App() {
       window.setTimeout(() => revoke(url), 1000);
       setErrorMessage(null);
       setAnnouncement(
-        `Kesim DXF indirildi: ${cutDxfFilename(activeShape.name)} (${result.stones.length} delik). ${formatLicenseBadge(updatedLicense)}`,
+        `Kesim DXF indirildi: ${cutDxfFilename(activeShape.name)} (${activeResult.stones.length} delik). ${formatLicenseBadge(updatedLicense)}`,
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'DXF dosyası oluşturulamadı.';
@@ -624,7 +929,7 @@ export function App() {
     } finally {
       exporting.current = false;
     }
-  }, [result, activeLicense, backendMode, activeShape, refreshActiveLicense, canExportSvg, settings.gap]);
+  }, [activeResult, activeLicense, backendMode, activeShape, refreshActiveLicense, canExportSvg, settings.gap]);
 
   return (
     <div className="studio-shell">
@@ -641,6 +946,9 @@ export function App() {
         onZoomOut={handleZoomOut}
         onFitView={handleFitView}
         onRerun={handleRerun}
+        onOptimizeDensity={handleOptimizeDensity}
+        canOptimizeDensity={canOptimizeDensity}
+        isOptimizing={isOptimizing}
         canExportSvg={canExportSvg}
         exportReason={exportReason}
         onExportSvg={() => void handleExportSvg()}
@@ -656,7 +964,7 @@ export function App() {
         <LeftSidebar
           onSaveProject={handleSaveProject}
           onOpenProject={(file) => void handleOpenProject(file)}
-          projectSaveEnabled={status === 'ready' && !!result && completedKey.current === requestKey}
+          projectSaveEnabled={status === 'ready' && !isOptimizing && !!activeResult && completedKey.current === requestKey}
           shapes={allShapes}
           selectedShapeId={settings.shapeId}
           onSelectShape={handleSelectShape}
@@ -682,8 +990,9 @@ export function App() {
         <PreviewCanvas
           shape={activeShape}
           layoutModeName={LAYOUT_MODES.find((m) => m.id === settings.layoutMode)?.name}
-          result={result}
+          result={activeResult}
           status={status}
+          optimizationProgress={isOptimizing ? optimizationProgress : null}
           errorMessage={errorMessage}
           displayMode={displayMode}
           zoom={zoom}
@@ -700,7 +1009,18 @@ export function App() {
           onChangeRatio={handleChangeRatio}
           onNormalizeRatios={handleNormalizeRatios}
           selectedSizes={selectedSizes}
-          result={result}
+          result={activeResult}
+          isOptimizing={isOptimizing}
+          optimizationProgress={optimizationProgress}
+          stoppedWithBest={stoppedWithBest}
+          onStopOptimization={handleStopOptimization}
+          onUseBestProgressResult={handleUseBestProgressResult}
+          previousResult={previousResult}
+          optimizedResult={optimizedResult}
+          comparisonView={comparisonView}
+          onSelectComparisonView={setComparisonView}
+          onRevertToPrevious={handleRevertToPrevious}
+          onCommitOptimizedResult={handleCommitOptimizedResult}
         />
       </div>
 

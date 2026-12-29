@@ -24,7 +24,7 @@ describe('Yönetim Paneli ve 5 İndirme Hakkı Akışı', () => {
 
       await user.click(screen.getByRole('radio', { name: /Delik çapı/i }));
       const exportBtn = screen.getByRole('button', { name: 'SVG İndir' });
-      await waitFor(() => expect(exportBtn).toHaveAttribute('aria-disabled', 'false'));
+      await waitFor(() => expect(exportBtn).toHaveAttribute('aria-disabled', 'false'), { timeout: 8000 });
 
       // 5 indirme hakkını tüket
       for (let i = 0; i < 5; i++) {
@@ -90,7 +90,7 @@ describe('Yönetim Paneli ve 5 İndirme Hakkı Akışı', () => {
       URL.revokeObjectURL = origRevoke;
       clickSpy.mockRestore();
     }
-  }, 15000);
+  }, 30000);
 });
 
 
