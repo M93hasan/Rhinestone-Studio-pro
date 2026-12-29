@@ -200,20 +200,25 @@ export async function solve(input,options) {
   c.stop=()=> (cancelled ||= !!shouldCancel?.()) || elapsed()>=timeBudgetMs
   let best=audit([],c)
   const cap=Math.ceil(c.estimate*c.density/100)
+  const preview=onProgress && c.active.every(({size})=>
+    typeof size.ssCode==='string' && typeof size.colorHex==='string')
   function accept(points) {
     if (points.length<best.stones.length || !matches(c,points)) return false
     const next=audit(points,c)
     if (!next.valid || (points.length===best.stones.length &&
         next.metrics.stoneCoveragePercent<=best.metrics.stoneCoveragePercent)) return false
     best=next
+    if (preview && initialised) report(current,100*(current-1)/maxVariants,true)
     return true
   }
-  function report(v,progressPercent) {
-    onProgress?.({progressPercent,currentVariant:v,totalVariants:maxVariants,
+  function report(v,progressPercent,snapshot=false) {
+    // Never let a progress callback modify the accepted coordinates.
+    const bestStones=snapshot?best.stones.map(p=>({...p,sizeId:p.id})):undefined
+    onProgress?.({...(snapshot?{bestStones}:{}),progressPercent,currentVariant:v,totalVariants:maxVariants,
       initialStoneCount:initial,bestStoneCount:best.stones.length,
       bestCoveragePercent:best.metrics.stoneCoveragePercent,elapsedMs:elapsed()})
   }
-  let current=0
+  let current=0, initialised=false
   for (let variant=1;cap && variant<=maxVariants && !c.stop();variant++) {
     current=variant
     const rng=createRng(c.seed+7919*(variant-1))
@@ -222,6 +227,8 @@ export async function solve(input,options) {
     if (variant===1) {
       accept(greedy(c,cap,createRng(c.seed)))
       initial=best.stones.length
+      initialised=true
+      if (preview && initial) report(current,0,true)
     }
     // A full staggered grid already meets the bulk target on regular stock.
     if (c.active.length===1 && best.stones.length>=cap) {

@@ -104,3 +104,20 @@ test('mixed batch with over 1000 centres respects zero weights and gap',async()=
   assert.ok(result.stones.length>=1000)
   verify(c,result)
 })
+
+test('PR 28 preview receives detached best stones and empty area',async()=>{
+  const sizes=[{...a,ssCode:'SS10',colorHex:'#ffffff'}]
+  const snapshots=[]
+  const result=await optimizePlacement({...reference,sizes,outer:rectangle(25,25)},{
+    ...quick,onProgress(p) {
+      if (!p.bestStones) return
+      snapshots.push(p.bestStoneCount)
+      assert.equal(p.bestStones.length,p.bestStoneCount)
+      assert.equal(p.bestStones[0].sizeId,a.id)
+      p.bestStones[0].x=-1
+    }
+  })
+  assert.equal(snapshots.at(-1),result.stones.length)
+  assert.ok(result.stones.every(p=>p.x>=0))
+  assert.equal(result.metrics.emptySpacePercent,+(100-result.metrics.stoneCoveragePercent).toFixed(2))
+})

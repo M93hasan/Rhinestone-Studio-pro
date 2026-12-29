@@ -5,6 +5,9 @@ export interface Progress {
   currentVariant: number
   totalVariants: number
   initialStoneCount: number
+  /** Present on improved layouts when the input sizes include preview metadata.
+   * id is the engine size key. The bridge assigns unique preview IDs. */
+  bestStones?: Array<PlacedStone & { sizeId: string; ssCode: string; colorHex: string }>
   bestStoneCount: number
   bestCoveragePercent: number
   elapsedMs: number
@@ -26,6 +29,7 @@ export interface OptimizerResult {
     initialStoneCount: number
     addedStones: number
     stoneCoveragePercent: number
+    emptySpacePercent: number
     holeCoveragePercent: number
     minimumStoneGap: number | null
     minimumHoleGap: number | null

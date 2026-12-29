@@ -35,6 +35,7 @@ export function audit(points,c) {
   }
   const metrics={
     totalStones:stones.length, stoneCoveragePercent:stoneArea*100/c.area,
+    emptySpacePercent:+Math.max(0,100-stoneArea*100/c.area).toFixed(2),
     holeCoveragePercent:holeArea*100/c.area, minimumStoneGap:stones.length<2?null:stone,
     minimumHoleGap:stones.length<2?null:hole, collisionCount,boundaryViolationCount,
     targetRatios:Object.fromEntries(c.sizes.map(s=>[s.id,c.weights.get(s.id)*100])),

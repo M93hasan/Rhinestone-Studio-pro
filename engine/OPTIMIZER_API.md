@@ -84,3 +84,12 @@ kopyalarda yapılır. Küresel maksimum garanti edilmez.
 node --test engine/*.test.mjs engine/optimization/*.test.mjs
 node engine/optimization/benchmark.mjs
 ```
+
+## PR #28 önizleme uyumu
+
+metrics.emptySpacePercent gerçek taş doluluğundan hesaplanır (iki basamak).
+Aktif boyutların tamamında ssCode ve colorHex dizgeleri varsa onProgress
+iyileşen geçerli dizilimi bestStones kopyasında sunar. Motorun id alanı
+boyut anahtarıdır. Köprü bu anahtarı kullanarak benzersiz önizleme kimliklerini
+üretir. Sadece ilerleme bildiren olaylarda bestStones eksik olabilir.
+Son geçerli önizlemeyi bu olaylarda koruyun.
