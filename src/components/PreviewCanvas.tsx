@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Eye, Move } from 'lucide-react';
 import {
   CrystalSpriteCache,
   computeViewportTransform,
+  drawHoveredStoneRing,
   renderStonesOnCanvas,
 } from '../services/crystalRenderer';
 import type {
+  OptimizationProgress,
   PlacedStone,
   PlacementResult,
   Point2D,
@@ -19,6 +21,7 @@ interface PreviewCanvasProps {
   layoutModeName?: string;
   result: PlacementResult | null;
   status: WorkerStatus;
+  optimizationProgress?: OptimizationProgress | null;
   errorMessage: string | null;
   displayMode: PreviewDisplayMode;
   zoom: number;
@@ -33,11 +36,12 @@ function ringToPath(ring: Point2D[], open = false): string {
 
 const HOVER_CELL_MM = 6;
 
-export function PreviewCanvas({
+export const PreviewCanvas = memo(function PreviewCanvas({
   shape,
   layoutModeName,
   result,
   status,
+  optimizationProgress,
   errorMessage,
   displayMode,
   zoom,
@@ -47,6 +51,7 @@ export function PreviewCanvas({
 }: PreviewCanvasProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const baseLayerCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const spriteCacheRef = useRef<CrystalSpriteCache | null>(null);
   const dragStartRef = useRef<{
     clientX: number;
@@ -144,6 +149,7 @@ export function PreviewCanvas({
     return () => window.removeEventListener('resize', updateSize);
   }, []);
 
+  // Render stone base layer into offscreen cache only when geometry/view changes
   useEffect(() => {
     const canvas = canvasRef.current;
     const stage = stageRef.current;
@@ -161,25 +167,72 @@ export function PreviewCanvas({
       canvas.height = targetH;
     }
 
+    if (!baseLayerCanvasRef.current) {
+      baseLayerCanvasRef.current = document.createElement('canvas');
+    }
+    const baseCanvas = baseLayerCanvasRef.current;
+    if (baseCanvas.width !== targetW || baseCanvas.height !== targetH) {
+      baseCanvas.width = targetW;
+      baseCanvas.height = targetH;
+    }
+
+    const baseCtx = baseCanvas.getContext('2d');
     const ctx = canvas.getContext('2d');
-    if (!ctx || !spriteCacheRef.current) return;
+    if (!baseCtx || !ctx || !spriteCacheRef.current) return;
 
     const transform = computeViewportTransform(viewBoxBox, width, height);
     const rafId = window.requestAnimationFrame(() => {
       if (!spriteCacheRef.current) return;
       renderStonesOnCanvas(
-        ctx,
+        baseCtx,
         result?.stones ?? [],
         displayMode,
         transform,
         dpr,
         spriteCacheRef.current,
-        hoveredStone?.id ?? null,
+        null,
       );
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, targetW, targetH);
+      ctx.drawImage(baseCanvas, 0, 0);
+      ctx.restore();
+      if (hoveredStone) {
+        drawHoveredStoneRing(ctx, hoveredStone, transform, dpr);
+      }
     });
 
     return () => window.cancelAnimationFrame(rafId);
-  }, [result?.stones, displayMode, viewBoxBox, stageSize, hoveredStone?.id]);
+  }, [result?.stones, displayMode, viewBoxBox, stageSize]);
+
+  // Fast hover-only overlay composite without redrawing crystals
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const baseCanvas = baseLayerCanvasRef.current;
+    const stage = stageRef.current;
+    if (!canvas || !baseCanvas || !stage || baseCanvas.width <= 0 || baseCanvas.height <= 0) return;
+
+    const width = stageSize.width || Math.round(stage.getBoundingClientRect().width);
+    const height = stageSize.height || Math.round(stage.getBoundingClientRect().height);
+    if (width <= 0 || height <= 0) return;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const transform = computeViewportTransform(viewBoxBox, width, height);
+
+    const rafId = window.requestAnimationFrame(() => {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(baseCanvas, 0, 0);
+      ctx.restore();
+      if (hoveredStone) {
+        drawHoveredStoneRing(ctx, hoveredStone, transform, dpr);
+      }
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [hoveredStone, viewBoxBox, stageSize]);
 
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     if (e.button !== 0) return;
@@ -315,8 +368,17 @@ export function PreviewCanvas({
       <div ref={stageRef} className="relative flex-1 min-h-0">
         {status === 'running' && (
           <div className="pointer-events-none absolute left-3.5 top-3 z-20 flex items-center gap-3 rounded-lg border border-amber-200 bg-[var(--studio-accent-soft)]/95 px-3 py-1.5 text-xs text-[var(--studio-accent-strong)] shadow-sm">
-            <span className="font-medium">Yerleşim önizlemesi hesaplanıyor…</span>
-            <progress className="h-1.5 w-24" aria-label="Yerleşim hesaplama durumu" />
+            <span className="font-medium">
+              {optimizationProgress
+                ? `Optimizasyon: %${Math.round(optimizationProgress.progressPercent)} (${optimizationProgress.currentVariant}/${optimizationProgress.totalVariants})`
+                : 'Yerleşim önizlemesi hesaplanıyor…'}
+            </span>
+            <progress
+              className="studio-progress h-1.5 w-24"
+              max={100}
+              value={optimizationProgress ? Math.round(optimizationProgress.progressPercent) : undefined}
+              aria-label="Yerleşim hesaplama durumu"
+            />
           </div>
         )}
 
@@ -467,4 +529,5 @@ export function PreviewCanvas({
       </div>
     </main>
   );
-}
+});
+

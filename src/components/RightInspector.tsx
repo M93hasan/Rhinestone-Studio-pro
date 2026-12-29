@@ -1,4 +1,8 @@
-import { AlertTriangle, BarChart3, Percent, Ruler, Shuffle } from 'lucide-react';
+import { AlertTriangle, BarChart3, CheckCircle2, Gauge, History, Percent, Ruler, Shuffle, Square } from 'lucide-react';
+import {
+  computeMaxRatioDeviation,
+  isRatioWithinTolerance,
+} from '../services/placementMetrics';
 import { clampRatioValue, getRatioTotal } from '../services/ratioUtils';
 import type {
   BorderFillType,
@@ -6,9 +10,12 @@ import type {
   GapBasis,
   GradientDirection,
   LayoutModeId,
+  OptimizationLevel,
+  OptimizationProgress,
   PlacementResult,
   PlacementSettings,
   RadialDirection,
+  RatioMode,
   ShapePreset,
   StoneSizeSpec,
 } from '../types/studio';
@@ -22,6 +29,65 @@ interface RightInspectorProps {
   onNormalizeRatios?: () => void;
   selectedSizes: StoneSizeSpec[];
   result: PlacementResult | null;
+  isOptimizing?: boolean;
+  optimizationProgress?: OptimizationProgress | null;
+  stoppedWithBest?: boolean;
+  onStopOptimization?: () => void;
+  onUseBestProgressResult?: () => void;
+  previousResult?: PlacementResult | null;
+  optimizedResult?: PlacementResult | null;
+  comparisonView?: 'previous' | 'optimized';
+  onSelectComparisonView?: (view: 'previous' | 'optimized') => void;
+  onRevertToPrevious?: () => void;
+  onCommitOptimizedResult?: () => void;
+}
+
+const OPTIMIZATION_LEVELS: Array<{
+  id: OptimizationLevel;
+  label: string;
+  description: string;
+}> = [
+  { id: 'quick', label: 'Hızlı', description: 'Hızlı önizleme ve temel yerleşim.' },
+  { id: 'balanced', label: 'Dengeli', description: 'Hız ve doluluk dengesi.' },
+  { id: 'dense', label: 'Sık', description: 'Gelişmiş boşluk doldurma.' },
+  { id: 'maximum', label: 'Maksimum', description: 'Taşları yeniden konumlandırarak yüksek doluluk.' },
+  { id: 'ultra', label: 'Ultra', description: 'Daha uzun süreli gelişmiş optimizasyon.' },
+];
+
+const RATIO_MODES: Array<{
+  id: RatioMode;
+  label: string;
+  description: string;
+}> = [
+  {
+    id: 'strict',
+    label: 'Kesin oran',
+    description: 'Tam sayı yuvarlamasının izin verdiği en yakın taş dağılımını hedefler.',
+  },
+  {
+    id: 'balanced',
+    label: 'Dengeli',
+    description: 'En fazla ±2 yüzde puanı sapma.',
+  },
+  {
+    id: 'density',
+    label: 'Doluluk öncelikli',
+    description: 'En fazla ±5 yüzde puanı sapma.',
+  },
+  {
+    id: 'free-fill',
+    label: 'Serbest boşluk doldurma',
+    description: 'Uygun boşluklara küçük taş eklenmesine izin verir.',
+  },
+];
+
+function fmtTr(value: number, decimals = 2): string {
+  return value.toFixed(decimals).replace('.', ',');
+}
+
+function fmtGapMm(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
+  return `${fmtTr(value, 2)} mm`;
 }
 
 const SINGLE_STONE_MODES: LayoutModeId[] = [
@@ -74,6 +140,17 @@ export function RightInspector({
   onNormalizeRatios,
   selectedSizes,
   result,
+  isOptimizing = false,
+  optimizationProgress = null,
+  stoppedWithBest = false,
+  onStopOptimization,
+  onUseBestProgressResult,
+  previousResult = null,
+  optimizedResult = null,
+  comparisonView = 'optimized',
+  onSelectComparisonView,
+  onRevertToPrevious,
+  onCommitOptimizedResult,
 }: RightInspectorProps) {
   const basisNoteId = 'gap-basis-safety-note';
   const mode = settings.layoutMode;
@@ -89,6 +166,11 @@ export function RightInspector({
     (mode === 'border-fill' && (settings.borderFillType ?? 'natural-mixed') === 'natural-mixed');
   const selectedIds = selectedSizes.map((s) => s.id);
   const totalRatio = getRatioTotal(settings.sizeRatios, selectedIds);
+  const optimizationLevel: OptimizationLevel = settings.optimizationLevel ?? 'dense';
+  const ratioMode: RatioMode = settings.ratioMode ?? 'balanced';
+  const activeLevelInfo = OPTIMIZATION_LEVELS.find((l) => l.id === optimizationLevel) ?? OPTIMIZATION_LEVELS[2];
+  const activeRatioModeInfo = RATIO_MODES.find((r) => r.id === ratioMode) ?? RATIO_MODES[1];
+  const hasZeroRatioStone = selectedSizes.some((s) => clampRatioValue(settings.sizeRatios?.[s.id] ?? 0) === 0);
 
   const density = settings.density ?? (mode === 'natural-sparse' ? 55 : 75);
   const gradientDirection = settings.gradientDirection ?? 'right';
@@ -104,11 +186,230 @@ export function RightInspector({
   const doubleLineSide = settings.doubleLineSide ?? 'both';
   const borderFillType = settings.borderFillType ?? 'natural-mixed';
 
+  const metrics = result?.metrics;
+  const progressGain = optimizationProgress
+    ? optimizationProgress.bestStoneCount - optimizationProgress.initialStoneCount
+    : 0;
+
   return (
     <aside
       aria-label="Ölçü ayarları ve taş özeti"
       className="studio-panel studio-panel-scroll flex flex-col gap-5 p-4"
     >
+      {/* Canlı optimizasyon ilerleme göstergesi */}
+      {(isOptimizing || stoppedWithBest) && (
+        <section
+          aria-labelledby="heading-progress"
+          className="rounded-xl border border-amber-300 bg-[var(--studio-accent-soft)]/55 p-3"
+        >
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2 id="heading-progress" className="text-xs font-semibold text-[var(--studio-accent-strong)]">
+              {isOptimizing ? 'Maksimum doluluk hesaplanıyor' : 'Optimizasyon durduruldu'}
+            </h2>
+            {optimizationProgress && (
+              <span className="font-mono-num text-xs font-bold text-[var(--studio-accent-strong)]">
+                %{Math.round(optimizationProgress.progressPercent)}
+              </span>
+            )}
+          </div>
+
+          <progress
+            className="studio-progress mb-2.5 h-2 w-full"
+            max={100}
+            value={optimizationProgress ? Math.round(optimizationProgress.progressPercent) : undefined}
+            aria-label="Maksimum doluluk hesaplama ilerlemesi"
+          />
+
+          {optimizationProgress ? (
+            <dl className="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] text-[var(--studio-ink)]">
+              <div className="flex justify-between gap-1">
+                <dt className="text-[var(--studio-muted)]">Deneme:</dt>
+                <dd className="font-mono-num font-semibold">
+                  {optimizationProgress.currentVariant}/{optimizationProgress.totalVariants}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-1">
+                <dt className="text-[var(--studio-muted)]">Başlangıç:</dt>
+                <dd className="font-mono-num font-semibold">{optimizationProgress.initialStoneCount} taş</dd>
+              </div>
+              <div className="flex justify-between gap-1">
+                <dt className="text-[var(--studio-muted)]">En iyi sonuç:</dt>
+                <dd className="font-mono-num font-semibold">{optimizationProgress.bestStoneCount} taş</dd>
+              </div>
+              <div className="flex justify-between gap-1">
+                <dt className="text-[var(--studio-muted)]">Kazanılan:</dt>
+                <dd className="font-mono-num font-semibold text-emerald-700">
+                  {progressGain >= 0 ? `+${progressGain}` : progressGain} taş
+                </dd>
+              </div>
+              <div className="col-span-2 flex justify-between gap-1">
+                <dt className="text-[var(--studio-muted)]">Geçen süre:</dt>
+                <dd className="font-mono-num font-semibold">
+                  {fmtTr(optimizationProgress.elapsedMs / 1000, 1)} saniye
+                </dd>
+              </div>
+            </dl>
+          ) : (
+            <p className="text-[11px] text-[var(--studio-muted)]">
+              Başlangıç: {previousResult?.totalStones ?? result?.totalStones ?? 0} taş · Varyasyonlar hazırlanıyor…
+            </p>
+          )}
+
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {isOptimizing && onStopOptimization && (
+              <button
+                type="button"
+                onClick={onStopOptimization}
+                className="studio-transition inline-flex items-center gap-1 rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-[var(--studio-danger)] hover:bg-red-50"
+              >
+                <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+                <span>Durdur</span>
+              </button>
+            )}
+            {onUseBestProgressResult && (optimizationProgress?.bestStoneCount ?? 0) > 0 && (
+              <button
+                type="button"
+                onClick={onUseBestProgressResult}
+                className="studio-transition inline-flex items-center gap-1 rounded-lg bg-[var(--studio-accent)] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[var(--studio-accent-strong)]"
+              >
+                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                <span>En iyi sonucu kullan</span>
+              </button>
+            )}
+            {onRevertToPrevious && previousResult && (
+              <button
+                type="button"
+                onClick={onRevertToPrevious}
+                className="studio-transition inline-flex items-center gap-1 rounded-lg border border-[var(--studio-border-strong)] bg-white px-2.5 py-1 text-xs font-medium text-[var(--studio-ink)] hover:bg-[var(--studio-surface-subtle)]"
+              >
+                <History className="h-3 w-3" aria-hidden="true" />
+                <span>Önceki yerleşime dön</span>
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Önce ve sonra karşılaştırma / geri alma */}
+      {!isOptimizing && previousResult && optimizedResult && (
+        <section
+          aria-labelledby="heading-comparison"
+          className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] p-3"
+        >
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2
+              id="heading-comparison"
+              className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--studio-muted)]"
+            >
+              <History className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Yerleşim Karşılaştırması</span>
+            </h2>
+          </div>
+
+          <div className="mb-2.5 grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              aria-pressed={comparisonView === 'previous'}
+              onClick={() => onSelectComparisonView?.('previous')}
+              className={`studio-transition rounded-lg border px-2 py-1 text-[11px] font-semibold ${
+                comparisonView === 'previous'
+                  ? 'border-[var(--studio-accent)] bg-white text-[var(--studio-ink)]'
+                  : 'border-[var(--studio-border)] bg-transparent text-[var(--studio-muted)]'
+              }`}
+            >
+              Önceki Yerleşim
+            </button>
+            <button
+              type="button"
+              aria-pressed={comparisonView === 'optimized'}
+              onClick={() => onSelectComparisonView?.('optimized')}
+              className={`studio-transition rounded-lg border px-2 py-1 text-[11px] font-semibold ${
+                comparisonView === 'optimized'
+                  ? 'border-[var(--studio-accent)] bg-white text-[var(--studio-ink)]'
+                  : 'border-[var(--studio-border)] bg-transparent text-[var(--studio-muted)]'
+              }`}
+            >
+              Optimize Edilmiş Yerleşim
+            </button>
+          </div>
+
+          {(() => {
+            const prevCov = previousResult.metrics?.stoneCoveragePercent ?? 0;
+            const optCov = optimizedResult.metrics?.stoneCoveragePercent ?? 0;
+            const prevGap =
+              settings.gapBasis === 'stone'
+                ? previousResult.metrics?.minimumStoneGap
+                : previousResult.metrics?.minimumHoleGap;
+            const optGap =
+              settings.gapBasis === 'stone'
+                ? optimizedResult.metrics?.minimumStoneGap
+                : optimizedResult.metrics?.minimumHoleGap;
+            const prevDev = computeMaxRatioDeviation(
+              previousResult.targetRatios,
+              previousResult.actualRatios,
+              selectedIds,
+            );
+            const optDev = computeMaxRatioDeviation(
+              optimizedResult.targetRatios,
+              optimizedResult.actualRatios,
+              selectedIds,
+            );
+            const added = optimizedResult.totalStones - previousResult.totalStones;
+            return (
+              <dl className="grid grid-cols-1 gap-1 text-[11px]">
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[var(--studio-muted)]">Toplam taş</dt>
+                  <dd className="font-mono-num font-semibold text-[var(--studio-ink)]">
+                    {previousResult.totalStones} → {optimizedResult.totalStones}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[var(--studio-muted)]">Gerçek doluluk</dt>
+                  <dd className="font-mono-num font-semibold text-[var(--studio-ink)]">
+                    %{fmtTr(prevCov)} → %{fmtTr(optCov)}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[var(--studio-muted)]">Minimum aralık</dt>
+                  <dd className="font-mono-num font-semibold text-[var(--studio-ink)]">
+                    {fmtGapMm(prevGap)} → {fmtGapMm(optGap)}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[var(--studio-muted)]">Oran sapması</dt>
+                  <dd className="font-mono-num font-semibold text-[var(--studio-ink)]">
+                    %{fmtTr(prevDev)} → %{fmtTr(optDev)}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[var(--studio-muted)]">Eklenen taş</dt>
+                  <dd className={`font-mono-num font-semibold ${added >= 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
+                    {added >= 0 ? `+${added}` : added}
+                  </dd>
+                </div>
+              </dl>
+            );
+          })()}
+
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={onRevertToPrevious}
+              className="studio-transition flex-1 rounded-lg border border-[var(--studio-border-strong)] bg-white px-2.5 py-1 text-xs font-medium text-[var(--studio-ink)] hover:bg-[var(--studio-surface)]"
+            >
+              Geri Al
+            </button>
+            <button
+              type="button"
+              onClick={onCommitOptimizedResult}
+              className="studio-transition flex-1 rounded-lg bg-[var(--studio-accent)] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[var(--studio-accent-strong)]"
+            >
+              Optimize Edilmiş Sonucu Kullan
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Ölçü ve aralık ayarları */}
       <section aria-labelledby="heading-settings">
         <h2
@@ -120,13 +421,52 @@ export function RightInspector({
         </h2>
 
         <div className="flex flex-col gap-4">
+          {mode === 'natural-mixed' && (
+            <fieldset className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] p-3">
+              <legend className="px-1 text-xs font-semibold text-[var(--studio-ink)]">
+                Yerleşim Kalitesi
+              </legend>
+              <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+                {OPTIMIZATION_LEVELS.map((opt) => {
+                  const selected = optimizationLevel === opt.id;
+                  return (
+                    <label
+                      key={opt.id}
+                      className={`studio-transition flex cursor-pointer items-center justify-center rounded-lg border px-2 py-1 text-center text-xs font-medium ${
+                        selected
+                          ? 'border-[var(--studio-accent)] bg-white text-[var(--studio-ink)] ring-1 ring-[var(--studio-accent)]/30'
+                          : 'border-[var(--studio-border)] bg-transparent text-[var(--studio-muted)]'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="optimizationLevel"
+                        value={opt.id}
+                        checked={selected}
+                        onChange={() => onUpdateSettings({ optimizationLevel: opt.id })}
+                        className="visually-hidden"
+                      />
+                      <span>{opt.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-[11px] font-medium text-[var(--studio-ink)]">
+                {activeLevelInfo.description}
+              </p>
+              <p className="mt-0.5 text-[11px] leading-snug text-[var(--studio-muted)]">
+                Hesaplama süresi tasarıma ve cihazın performansına göre değişebilir.
+              </p>
+            </fieldset>
+          )}
+
           {!['natural-sparse', 'free-mix', 'radial-outward'].includes(mode) && <div>
             <div className="mb-1 flex items-center justify-between gap-2">
               <label htmlFor="input-density" className="text-sm font-medium text-[var(--studio-ink)]">Taş sıklığı / yoğunluğu</label>
               <span className="font-mono-num text-xs font-semibold">%{settings.density ?? 100}</span>
             </div>
             <input id="input-density" type="range" min={10} max={100} step={5} value={settings.density ?? 100} onChange={(e) => onUpdateSettings({ density: Number(e.target.value) })} className="w-full" />
-            <p className="mt-1 text-xs text-[var(--studio-muted)]">%100 üretilen tüm taşları kullanır; düşürdükçe taşlar seyrelir. Taş çapları ve en az aralık değişmez.</p>
+            <p className="mt-1 text-xs text-[var(--studio-muted)]">%100 hedef sıklık ayarıdır; düşürdükçe taşlar seyrelir. Gerçek alan doluluğu Yerleşim Analizi bölümünde gösterilir.</p>
           </div>}
           {showSingleStoneSelect && (
             <div>
@@ -862,6 +1202,44 @@ export function RightInspector({
                 </button>
               </div>
 
+              <fieldset className="mt-3 border-t border-[var(--studio-border)] pt-2.5">
+                <legend className="text-xs font-semibold text-[var(--studio-ink)]">
+                  Oran Hassasiyeti
+                </legend>
+                <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                  {RATIO_MODES.map((opt) => {
+                    const selected = ratioMode === opt.id;
+                    return (
+                      <label
+                        key={opt.id}
+                        className={`studio-transition flex cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium ${
+                          selected
+                            ? 'border-[var(--studio-accent)] bg-white text-[var(--studio-ink)] ring-1 ring-[var(--studio-accent)]/25'
+                            : 'border-[var(--studio-border)] bg-transparent text-[var(--studio-muted)]'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="ratioMode"
+                          value={opt.id}
+                          checked={selected}
+                          onChange={() => onUpdateSettings({ ratioMode: opt.id })}
+                        />
+                        <span>{opt.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <p className="mt-1.5 text-[11px] leading-snug text-[var(--studio-muted)]">
+                  {activeRatioModeInfo.description}
+                </p>
+                {hasZeroRatioStone && (
+                  <p className="mt-1 text-[11px] leading-snug text-[var(--studio-muted)]">
+                    %0 yapılan taşlar yerleşimde kullanılmaz.
+                  </p>
+                )}
+              </fieldset>
+
               {result?.ratioNotice && (
                 <p
                   role="status"
@@ -904,6 +1282,102 @@ export function RightInspector({
           </p>
         </section>
       )}
+
+      <hr className="border-[var(--studio-border)]" />
+
+      {/* Gerçek Doluluk ve Yerleşim Analizi */}
+      <section aria-labelledby="heading-analysis">
+        <h2
+          id="heading-analysis"
+          className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--studio-muted)]"
+        >
+          <Gauge className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Yerleşim Analizi</span>
+        </h2>
+
+        {metrics ? (
+          <dl className="grid grid-cols-1 gap-1.5 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] p-3 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-[var(--studio-muted)]">Toplam taş</dt>
+              <dd className="font-mono-num font-semibold text-[var(--studio-ink)]">{metrics.totalStones}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-[var(--studio-muted)]">Alan doluluğu</dt>
+              <dd className="font-mono-num font-semibold text-[var(--studio-ink)]">
+                %{fmtTr(metrics.stoneCoveragePercent)}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-[var(--studio-muted)]">Lazer delik doluluğu</dt>
+              <dd className="font-mono-num font-semibold text-[var(--studio-ink)]">
+                %{fmtTr(metrics.holeCoveragePercent)}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-[var(--studio-muted)]">Boş alan yüzdesi</dt>
+              <dd className="font-mono-num font-semibold text-[var(--studio-ink)]">
+                %{fmtTr(metrics.emptySpacePercent)}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-[var(--studio-muted)]">Minimum taş aralığı</dt>
+              <dd className="font-mono-num font-semibold text-[var(--studio-ink)]">
+                {fmtGapMm(metrics.minimumStoneGap)}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-[var(--studio-muted)]">Minimum delik aralığı</dt>
+              <dd className="font-mono-num font-semibold text-[var(--studio-ink)]">
+                {fmtGapMm(metrics.minimumHoleGap)}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-[var(--studio-muted)]">Çakışma</dt>
+              <dd
+                className={`font-mono-num font-semibold ${
+                  metrics.collisionCount === 0 ? 'text-emerald-700' : 'text-[var(--studio-danger)]'
+                }`}
+              >
+                {metrics.collisionCount}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-[var(--studio-muted)]">Sınır ihlali</dt>
+              <dd
+                className={`font-mono-num font-semibold ${
+                  metrics.boundaryViolationCount === 0 ? 'text-emerald-700' : 'text-[var(--studio-danger)]'
+                }`}
+              >
+                {metrics.boundaryViolationCount}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-[var(--studio-muted)]">Optimizasyon süresi</dt>
+              <dd className="font-mono-num font-semibold text-[var(--studio-ink)]">
+                {metrics.elapsedMs >= 1000 ? `${fmtTr(metrics.elapsedMs / 1000, 1)} sn` : `${metrics.elapsedMs} ms`}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-[var(--studio-muted)]">Eklenen taş</dt>
+              <dd
+                className={`font-mono-num font-semibold ${
+                  metrics.addedStones > 0 ? 'text-emerald-700' : 'text-[var(--studio-ink)]'
+                }`}
+              >
+                {metrics.addedStones > 0 ? `+${metrics.addedStones}` : metrics.addedStones}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-[var(--studio-muted)]">Tamamlanan varyasyon</dt>
+              <dd className="font-mono-num font-semibold text-[var(--studio-ink)]">
+                {metrics.completedVariants}
+              </dd>
+            </div>
+          </dl>
+        ) : (
+          <p className="text-xs text-[var(--studio-muted)]">Analiz için yerleşim sonucu bekleniyor.</p>
+        )}
+      </section>
 
       <hr className="border-[var(--studio-border)]" />
 
@@ -958,6 +1432,10 @@ export function RightInspector({
               const count = result?.countsBySize[size.id] ?? 0;
               const actualPct = result?.actualRatios?.[size.id];
               const targetPct = result?.targetRatios?.[size.id];
+              const withinTolerance =
+                targetPct !== undefined && actualPct !== undefined
+                  ? isRatioWithinTolerance(targetPct, actualPct, result?.ratioMode ?? ratioMode, result?.totalStones ?? 0)
+                  : true;
               return (
                 <tr key={size.id} className="border-b border-[var(--studio-border)]/60 last:border-b-0">
                   <td className="py-2 pr-1.5 font-semibold text-[var(--studio-ink)]">
@@ -977,12 +1455,20 @@ export function RightInspector({
                     {count}
                   </td>
                   <td className="font-mono-num py-2 pl-1.5 text-right">
-                    <div className="font-semibold text-[var(--studio-ink)]">
-                      {actualPct !== undefined ? `%${actualPct.toFixed(1)}` : '—'}
+                    <div
+                      className={`inline-block rounded px-1 py-0.5 text-[11px] font-semibold ${
+                        targetPct === undefined
+                          ? 'text-[var(--studio-ink)]'
+                          : withinTolerance
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-amber-50 text-amber-800'
+                      }`}
+                    >
+                      {actualPct !== undefined ? `Gerçekleşen: %${fmtTr(actualPct)}` : '—'}
                     </div>
                     {targetPct !== undefined && (
                       <div className="text-[10px] text-[var(--studio-muted)]">
-                        Hedef %{targetPct.toFixed(0)}
+                        Hedef: %{targetPct.toFixed(0)}
                       </div>
                     )}
                   </td>
@@ -995,6 +1481,7 @@ export function RightInspector({
     </aside>
   );
 }
+
 
 
 

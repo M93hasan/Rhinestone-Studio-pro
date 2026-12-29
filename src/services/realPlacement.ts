@@ -14,9 +14,18 @@ import { placeContourStones } from '../../engine/contour-placement.mjs';
 import { placeAlongLine } from '../../engine/line-placement.mjs';
 import { placeGridStones } from '../../engine/grid-placement.mjs';
 import { checkBoundaries } from './boundaryCheck';
+import { runNaturalMixedOptimization } from './optimizerBridge';
+import { computeActualRatios, computePlacementMetrics } from './placementMetrics';
 import { getNormalizedTargetRatios } from './ratioUtils';
 import type { PlacedStone as EngineStone } from '../../engine/placement.mjs';
-import type { PlacementResult, PlacementSettings, ShapePreset, StoneSizeSpec } from '../types/studio';
+import type {
+  OptimizationProgress,
+  OptimizationRunOptions,
+  PlacementResult,
+  PlacementSettings,
+  ShapePreset,
+  StoneSizeSpec,
+} from '../types/studio';
 
 function buildPathRings(shape: ShapePreset) {
   const components = [{ outer: shape.outer, holes: shape.holes }, ...(shape.extraComponents ?? [])];
@@ -379,12 +388,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
     };
   });
 
-  const actualRatios: Record<string, number> = Object.fromEntries(
-    sizes.map((size) => [
-      size.id,
-      stones.length > 0 ? Number(((countsBySize[size.id] / stones.length) * 100).toFixed(1)) : 0,
-    ]),
-  );
+  const actualRatios = computeActualRatios(countsBySize, sizes, stones.length);
 
   let ratioNotice: string | undefined;
   if (
@@ -402,17 +406,44 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
     }
   }
 
+  const elapsedMs = Math.round(performance.now() - start);
+  const clearance = checkClearances(placed, { stoneGap: settings.gap, holeGap: settings.gap, maxExamples: 0 });
+  const boundary = isLineMode ? undefined : checkBoundaries(shape, placed, settings.edgeGap);
+  const metrics = computePlacementMetrics({
+    shape,
+    stones,
+    sizes,
+    settings,
+    countsBySize,
+    targetRatios,
+    actualRatios,
+    clearance,
+    boundary,
+    elapsedMs,
+    initialStoneCount: stones.length,
+    completedVariants: 1,
+  });
+  const valid =
+    clearance.stone.violations === 0 &&
+    clearance.hole.violations === 0 &&
+    (!boundary || (boundary.stoneViolations === 0 && boundary.holeViolations === 0));
+
   return {
     stones,
     countsBySize,
     totalStones: stones.length,
-    elapsedMs: Math.round(performance.now() - start),
+    elapsedMs,
     isMockPreview: false,
     targetRatios,
     actualRatios,
     ratioNotice,
-    clearance: checkClearances(placed, { stoneGap: settings.gap, holeGap: settings.gap, maxExamples: 0 }),
-    boundary: isLineMode ? undefined : checkBoundaries(shape, placed, settings.edgeGap),
+    clearance,
+    boundary,
+    metrics,
+    valid,
+    warnings: layoutWarning ? [layoutWarning] : [],
+    optimizationLevel: settings.optimizationLevel ?? 'dense',
+    ratioMode: settings.ratioMode ?? 'balanced',
     warningMessage:
       settings.gapBasis === 'stone'
         ? 'Mesafe kontrolü taş çapına göredir; lazer delik çapları için çakışma güvencesi vermez.'
@@ -421,4 +452,47 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
   };
 }
 
+export async function runPlacementAsync(
+  shape: ShapePreset,
+  sizes: StoneSizeSpec[],
+  settings: PlacementSettings,
+  options?: OptimizationRunOptions & {
+    onProgress?: (progress: OptimizationProgress) => void;
+    shouldCancel?: () => boolean;
+  },
+): Promise<PlacementResult> {
+  if (!sizes.length) throw new Error('Önizleme için en az bir taş boyu seçin.');
+  if (shape.isOpen && settings.layoutMode !== 'line' && settings.layoutMode !== 'double-line') {
+    throw new Error('Açık çizgiler için çizgi takibini veya çift çizgi takibini seçin.');
+  }
 
+  const shouldUseOptimizer =
+    !shape.isOpen && (settings.layoutMode === 'natural-mixed' || options?.isExplicitOptimize === true);
+
+  if (shouldUseOptimizer) {
+    const optimizationLevel = options?.optimizationLevel ?? settings.optimizationLevel ?? 'dense';
+    const ratioMode = options?.ratioMode ?? settings.ratioMode ?? 'balanced';
+    return runNaturalMixedOptimization({
+      shape,
+      sizes,
+      settings,
+      optimizationLevel,
+      ratioMode,
+      timeBudgetMs: options?.timeBudgetMs,
+      maxVariants: options?.maxVariants,
+      initialStoneCount: options?.initialStoneCount,
+      onProgress: options?.onProgress,
+      shouldCancel: options?.shouldCancel,
+    });
+  }
+
+  const result = calculatePlacement(shape, sizes, settings);
+  if (options?.initialStoneCount !== undefined && result.metrics) {
+    result.metrics = {
+      ...result.metrics,
+      initialStoneCount: options.initialStoneCount,
+      addedStones: result.totalStones - options.initialStoneCount,
+    };
+  }
+  return result;
+}

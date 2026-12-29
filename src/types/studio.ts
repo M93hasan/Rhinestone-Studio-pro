@@ -108,10 +108,41 @@ export interface LayoutModeOption {
   badgeText: string;
 }
 
-/** PR #1 ile uyumlu geçici mesafe esası; nihai varsayılan kullanıcı kararına açıktır. */
 export type GapBasis = 'stone' | 'hole';
 
 export type PreviewDisplayMode = 'realistic' | 'technical' | 'holes' | 'both';
+
+export type OptimizationLevel = 'quick' | 'balanced' | 'dense' | 'maximum' | 'ultra';
+
+export type RatioMode = 'strict' | 'balanced' | 'density' | 'free-fill';
+
+export interface OptimizationMetrics {
+  totalStones: number;
+  initialStoneCount: number;
+  addedStones: number;
+  stoneCoveragePercent: number;
+  holeCoveragePercent: number;
+  emptySpacePercent: number;
+  minimumStoneGap: number | null;
+  minimumHoleGap: number | null;
+  collisionCount: number;
+  boundaryViolationCount: number;
+  targetRatios: Record<string, number>;
+  actualRatios: Record<string, number>;
+  elapsedMs: number;
+  completedVariants: number;
+}
+
+export interface OptimizationProgress {
+  progressPercent: number;
+  currentVariant: number;
+  totalVariants: number;
+  initialStoneCount: number;
+  bestStoneCount: number;
+  bestCoveragePercent: number;
+  elapsedMs: number;
+  bestStones?: PlacedStone[];
+}
 
 export interface PlacementSettings {
   shapeId: string;
@@ -130,6 +161,10 @@ export interface PlacementSettings {
   seed: number;
   /** Seçilen taş boyları için kullanıcı tanımlı adet yüzdeleri (%) */
   sizeRatios?: Record<string, number>;
+  /** Doğal Karışık — Sık modunda yerleşim kalitesi */
+  optimizationLevel?: OptimizationLevel;
+  /** Manuel taş oranları için sapma hassasiyeti */
+  ratioMode?: RatioMode;
   /** Çizgi yönüne göre sol/sağ normal ofseti (mm). */
   lineOffset?: number;
   /** Yoğunluk yüzdesi (10–100): seyrek doğal, serbest karışım ve merkezden dışa için */
@@ -187,7 +222,7 @@ export interface PlacementResult {
     stone: { requiredGap: number; violations: number };
     hole: { requiredGap: number; violations: number };
   };
-  boundary?: {stoneViolations:number;holeViolations:number};
+  boundary?: { stoneViolations: number; holeViolations: number };
   warningMessage?: string;
   /** Seçilen yerleşim türü ve şekil uyumu hakkında açıklayıcı not veya uyarı */
   layoutWarning?: string;
@@ -197,23 +232,63 @@ export interface PlacementResult {
   actualRatios?: Record<string, number>;
   /** Hedef oran ile gerçekleşen oran arasında belirgin fark varsa bilgilendirme notu */
   ratioNotice?: string;
+  /** Motor tarafından hesaplanan veya doğrulanan ayrıntılı yerleşim analizi */
+  metrics?: OptimizationMetrics;
+  /** Sonucun geçerlilik durumu */
+  valid?: boolean;
+  /** Motor uyarıları */
+  warnings?: string[];
+  /** Sonucun üretildiği optimizasyon seviyesi */
+  optimizationLevel?: OptimizationLevel;
+  /** Sonucun üretildiği oran hassasiyeti */
+  ratioMode?: RatioMode;
 }
 
 export type WorkerStatus = 'idle' | 'running' | 'ready' | 'error';
 
-export interface PlacementWorkerRequest {
-  requestId: number;
-  shape: ShapePreset;
-  sizes: StoneSizeSpec[];
-  settings: PlacementSettings;
+export interface OptimizationRunOptions {
+  optimizationLevel?: OptimizationLevel;
+  ratioMode?: RatioMode;
+  timeBudgetMs?: number;
+  maxVariants?: number;
+  initialStoneCount?: number;
+  initialStones?: PlacedStone[];
+  isExplicitOptimize?: boolean;
 }
 
-export interface PlacementWorkerResponse {
-  requestId: number;
-  ok: boolean;
-  result?: PlacementResult;
-  error?: string;
-}
+export type PlacementWorkerRequest =
+  | {
+      type: 'START_OPTIMIZATION';
+      requestId: number;
+      shape: ShapePreset;
+      sizes: StoneSizeSpec[];
+      settings: PlacementSettings;
+      options?: OptimizationRunOptions;
+    }
+  | {
+      type: 'CANCEL_OPTIMIZATION';
+      requestId: number;
+    };
+
+export type PlacementWorkerResponse =
+  | {
+      type: 'OPTIMIZATION_PROGRESS';
+      requestId: number;
+      progress: OptimizationProgress;
+    }
+  | {
+      type: 'OPTIMIZATION_RESULT';
+      requestId: number;
+      ok: true;
+      result: PlacementResult;
+    }
+  | {
+      type: 'OPTIMIZATION_ERROR';
+      requestId: number;
+      ok: false;
+      error: string;
+    };
+
 
 
 

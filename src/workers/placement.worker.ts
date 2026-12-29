@@ -1,13 +1,71 @@
-import { calculatePlacement } from '../services/realPlacement';
+import { runPlacementAsync } from '../services/realPlacement';
 import type { PlacementWorkerRequest, PlacementWorkerResponse } from '../types/studio';
 
-self.onmessage = (event: MessageEvent<PlacementWorkerRequest>) => {
-  const { requestId, shape, sizes, settings } = event.data;
-  let response: PlacementWorkerResponse;
-  try {
-    response = { requestId, ok: true, result: calculatePlacement(shape, sizes, settings) };
-  } catch (error) {
-    response = { requestId, ok: false, error: error instanceof Error ? error.message : 'Yerleşim hesaplanamadı.' };
+const cancelledRequests = new Set<number>();
+let activeRequestId: number | null = null;
+
+self.onmessage = async (event: MessageEvent<PlacementWorkerRequest>) => {
+  const payload = event.data;
+
+  if (payload.type === 'CANCEL_OPTIMIZATION') {
+    cancelledRequests.add(payload.requestId);
+    return;
   }
-  self.postMessage(response);
+
+  if (payload.type !== 'START_OPTIMIZATION') {
+    return;
+  }
+
+  const { requestId, shape, sizes, settings, options } = payload;
+
+  if (activeRequestId !== null && activeRequestId !== requestId) {
+    cancelledRequests.add(activeRequestId);
+  }
+  activeRequestId = requestId;
+
+  try {
+    const result = await runPlacementAsync(shape, sizes, settings, {
+      ...options,
+      onProgress: (progress) => {
+        if (cancelledRequests.has(requestId)) return;
+        const msg: PlacementWorkerResponse = {
+          type: 'OPTIMIZATION_PROGRESS',
+          requestId,
+          progress,
+        };
+        self.postMessage(msg);
+      },
+      shouldCancel: () => cancelledRequests.has(requestId),
+    });
+
+    if (cancelledRequests.has(requestId)) {
+      cancelledRequests.delete(requestId);
+      return;
+    }
+
+    const msg: PlacementWorkerResponse = {
+      type: 'OPTIMIZATION_RESULT',
+      requestId,
+      ok: true,
+      result,
+    };
+    self.postMessage(msg);
+  } catch (error) {
+    if (cancelledRequests.has(requestId)) {
+      cancelledRequests.delete(requestId);
+      return;
+    }
+    const msg: PlacementWorkerResponse = {
+      type: 'OPTIMIZATION_ERROR',
+      requestId,
+      ok: false,
+      error: error instanceof Error ? error.message : 'Yerleşim hesaplanamadı.',
+    };
+    self.postMessage(msg);
+  } finally {
+    if (activeRequestId === requestId) {
+      activeRequestId = null;
+    }
+    cancelledRequests.delete(requestId);
+  }
 };

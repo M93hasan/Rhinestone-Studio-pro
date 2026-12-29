@@ -356,7 +356,12 @@ export function renderStonesOnCanvas(
   const showHoles = displayMode === 'holes' || displayMode === 'both';
 
   // Cull stones strictly outside current zoomed/panned viewport (with margin for max stone radius)
-  const marginMm = 8;
+  let maxRadius = 6;
+  for (let i = 0; i < stones.length; i++) {
+    const r = Math.max(stones[i].stoneDiameter, stones[i].holeDiameter) / 2;
+    if (r > maxRadius) maxRadius = r;
+  }
+  const marginMm = Math.max(8, maxRadius + 2);
   const minVisX = vx - marginMm;
   const maxVisX = vx + vw + marginMm;
   const minVisY = vy - marginMm;
@@ -429,3 +434,26 @@ export function renderStonesOnCanvas(
 
   ctx.restore();
 }
+
+export function drawHoveredStoneRing(
+  ctx: CanvasRenderingContext2D,
+  stone: PlacedStone,
+  transform: ViewportTransform,
+  dpr: number,
+): void {
+  const { vx, vy, scale, offsetX, offsetY } = transform;
+  const px = offsetX + (stone.x - vx) * scale;
+  const py = offsetY + (stone.y - vy) * scale;
+  const stoneR = (stone.stoneDiameter / 2) * scale;
+  const holeR = (stone.holeDiameter / 2) * scale;
+  const highlightR = Math.max(stoneR, holeR) + 2.5;
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.beginPath();
+  ctx.arc(px, py, highlightR, 0, Math.PI * 2);
+  ctx.strokeStyle = '#c2410c';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+}
+

@@ -182,7 +182,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
         expect(screen.getByRole('img', { name: /kare-rozet şekli içinde [1-9]/i })).toBeInTheDocument();
         expect(screen.getByLabelText('Yüklenen şekil genişliği (mm)')).toBeInTheDocument();
         expect(exportBtn).toHaveAttribute('aria-disabled', 'false');
-      });
+      }, { timeout: 3000 });
 
       await user.click(exportBtn);
       await waitFor(() => {
@@ -195,7 +195,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
       URL.revokeObjectURL = origRevoke;
       anchorClickSpy.mockRestore();
     }
-  });
+  }, 15000);
 
   it('DXF yükler, detay/çizgi rozetlerini gösterir ve DXF İndir butonunu çalıştırır', async () => {
     const user = userEvent.setup();
@@ -304,6 +304,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('ratio-total-badge')).toHaveTextContent('Toplam: %100');
+      expect(screen.getByRole('img', { name: /Klasik Kalp şekli içinde [1-9]/i })).toBeInTheDocument();
     });
 
     const previewImgBefore = screen.getByRole('img', { name: /Klasik Kalp şekli içinde [1-9]/i });
@@ -335,7 +336,60 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
       expect(screen.getByTestId('ratio-total-badge')).toHaveTextContent('Toplam: %100');
     });
   }, 15000);
+
+  it('Yerleşim Kalitesi, Oran Hassasiyeti, Yerleşim Analizi ve Doluluğu Optimize Et akışını çalıştırır', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Yerleşim Kalitesi varsayılan olarak Sık seçili olmalı ve tüm seçenekler bulunmalı
+    expect(screen.getByText('Yerleşim Kalitesi')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Sık' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Hızlı' })).toBeInTheDocument();
+    expect(screen.getAllByRole('radio', { name: 'Dengeli' })).toHaveLength(2);
+    expect(screen.getByRole('radio', { name: 'Maksimum' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Ultra' })).toBeInTheDocument();
+    expect(screen.getByText(/Hesaplama süresi tasarıma ve cihazın performansına göre değişebilir/i)).toBeInTheDocument();
+
+    // Oran Hassasiyeti seçenekleri
+    expect(screen.getByText('Oran Hassasiyeti')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Kesin oran' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Doluluk öncelikli' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Serbest boşluk doldurma' })).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByText('Yerleşim Analizi')).toBeInTheDocument();
+      expect(screen.getByText('Alan doluluğu')).toBeInTheDocument();
+      expect(screen.getByText('Lazer delik doluluğu')).toBeInTheDocument();
+      expect(screen.getByText('Boş alan yüzdesi')).toBeInTheDocument();
+      expect(screen.getByText('Minimum taş aralığı')).toBeInTheDocument();
+      expect(screen.getByText('Minimum delik aralığı')).toBeInTheDocument();
+      expect(screen.getByText('Tamamlanan varyasyon')).toBeInTheDocument();
+    });
+
+    // %0 yapılan taş kullanılmamalı
+    fireEvent.change(screen.getByLabelText('SS16 oranı sayısal (%)'), { target: { value: '0' } });
+    await waitFor(() => {
+      expect(screen.getByText(/%0 yapılan taşlar yerleşimde kullanılmaz/i)).toBeInTheDocument();
+    });
+
+    // Doluluğu Optimize Et butonu çalıştırılır ve karşılaştırma / geri alma gösterilir
+    const optimizeBtn = screen.getByRole('button', { name: 'Doluluğu Optimize Et' });
+    await waitFor(() => expect(optimizeBtn).toHaveAttribute('aria-disabled', 'false'));
+    await user.click(optimizeBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText('Yerleşim Karşılaştırması')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Önceki Yerleşim' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Optimize Edilmiş Yerleşim' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Geri Al' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Optimize Edilmiş Sonucu Kullan' })).toBeInTheDocument();
+    }, { timeout: 5000 });
+
+    await user.click(screen.getByRole('button', { name: 'Geri Al' }));
+    expect(screen.queryByText('Yerleşim Karşılaştırması')).not.toBeInTheDocument();
+  }, 20000);
 });
+
 
 
 

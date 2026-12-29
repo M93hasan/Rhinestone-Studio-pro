@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { Download, KeyRound, Maximize2, RefreshCw, ZoomIn, ZoomOut } from 'lucide-react';
+import { memo, useEffect, useRef } from 'react';
+import { Download, KeyRound, Maximize2, RefreshCw, Sparkles, ZoomIn, ZoomOut } from 'lucide-react';
 import type { PreviewDisplayMode, WorkerStatus } from '../types/studio';
 import { BrandGemIcon, DisplayModeIcon } from './icons/StudioIcons';
 
@@ -12,6 +12,9 @@ interface HeaderBarProps {
   onZoomOut: () => void;
   onFitView: () => void;
   onRerun: () => void;
+  onOptimizeDensity: () => void;
+  canOptimizeDensity: boolean;
+  isOptimizing?: boolean;
   canExportSvg: boolean;
   exportReason: string | null;
   onExportSvg: () => void;
@@ -30,7 +33,7 @@ const DISPLAY_OPTIONS: { id: PreviewDisplayMode; label: string }[] = [
   { id: 'both', label: 'Taş ve delik' },
 ];
 
-export function HeaderBar({
+export const HeaderBar = memo(function HeaderBar({
   shapeName,
   displayMode,
   onChangeDisplayMode,
@@ -39,6 +42,9 @@ export function HeaderBar({
   onZoomOut,
   onFitView,
   onRerun,
+  onOptimizeDensity,
+  canOptimizeDensity,
+  isOptimizing = false,
   canExportSvg,
   exportReason,
   onExportSvg,
@@ -213,6 +219,19 @@ export function HeaderBar({
           <button
             type="button"
             onClick={() => {
+              if (canOptimizeDensity && !isOptimizing) onOptimizeDensity();
+            }}
+            aria-disabled={!canOptimizeDensity || isOptimizing}
+            title="Mevcut taşlar, oranlar ve aralıklar korunarak en yüksek doluluğu hesapla"
+            className="studio-transition inline-flex items-center gap-1.5 rounded-lg border border-[var(--studio-accent)] bg-[var(--studio-accent-soft)]/70 px-2.5 py-1.5 text-xs font-semibold text-[var(--studio-accent-strong)] hover:bg-[var(--studio-accent-soft)] aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          >
+            <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Doluluğu Optimize Et</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
               if (canExportSvg) onExportSvg();
             }}
             aria-disabled={!canExportSvg}
@@ -262,6 +281,7 @@ export function HeaderBar({
       </div>
     </header>
   );
-}
+});
+
 
 
