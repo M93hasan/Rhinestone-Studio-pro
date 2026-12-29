@@ -392,7 +392,7 @@ export function App() {
   const [manualSizeId, setManualSizeId] = useState('ss10');
   const [feedback, setFeedback] = useState('');
   const editSerial = useRef(0);
-  const [history, setHistory] = useState<{shape: ShapePreset; edits: Edit[]; cursor: number; floor: number}>({
+  const [history, setHistory] = useState<{shape: ShapePreset; edits: Edit[][]; cursor: number; floor: number}>({
     shape: activeShape, edits: [], cursor: 0, floor: 0,
   });
   const manualSize = stoneCatalog.find(s => s.id === manualSizeId) ?? selectedSizes[0] ?? stoneCatalog[0];
@@ -403,7 +403,7 @@ export function App() {
   }, [activeShape]);
   const activeResult = useMemo(() => {
     if (!automaticResult || history.shape !== activeShape) return automaticResult;
-    return composeEdits(automaticResult, history.edits.slice(0, history.cursor), stoneCatalog, activeShape, settings);
+    return composeEdits(automaticResult, history.edits.slice(0, history.cursor).flat(), stoneCatalog, activeShape, settings);
   }, [automaticResult, history, stoneCatalog, activeShape, settings]);
   const summarySizes = useMemo(() => stoneCatalog.filter(s =>
     settings.selectedSizeIds.includes(s.id) || (activeResult?.countsBySize[s.id] ?? 0) > 0
@@ -413,13 +413,18 @@ export function App() {
     setHistory(h => ({...h, cursor: Math.max(h.floor, Math.min(h.edits.length, h.cursor + delta))}));
     setFeedback('');
   };
+  const commitEdits = (batch:Edit[]) => {
+    if (!ready || !batch.length) return;
+    setHistory(h=>({...h,edits:[...h.edits.slice(0,h.cursor),batch],cursor:h.cursor+1}));
+  };
   const editPoint = (point: Point2D) => {
-    if (!activeResult || !ready || tool === 'gradient' || tool === 'pan') return;
+    if (!activeResult || !ready || tool === 'select' || tool === 'gradient' || tool === 'pan') return;
     const existing = activeResult.stones;
     let action: Edit;
     if (tool === 'erase') {
       const hit = stoneAt(existing, point);
       if (!hit) return setFeedback('Silmek için bir taşın üzerine dokun.');
+      if (hit.locked || hit.groupId) return setFeedback('Seç ve düzenle ile önce kilidi veya grubu kaldır.');
       action = {kind:'erase', stone:hit};
     } else {
       const stone = manualStone(point, manualSize, 'manual:' + (++editSerial.current));
@@ -427,7 +432,7 @@ export function App() {
       if (reason) return setFeedback(reason);
       action = {kind:'add', stone};
     }
-    setHistory(h => ({...h, edits:[...h.edits.slice(0,h.cursor), action], cursor:h.cursor+1}));
+    commitEdits([action]);
     setFeedback(action.stone.ssCode + (action.kind === 'add' ? ' eklendi.' : ' silindi.'));
   };
 
@@ -481,7 +486,7 @@ export function App() {
       const sizes = project.catalog.filter(s => project.settings.selectedSizeIds.includes(s.id));
       restoredProject.current = { key: JSON.stringify([project.shape, sizes, project.settings, runCounter]), result: project.result };
       const restored: Edit[] = project.result.stones.filter(s => s.manual).map(stone => ({kind:'add',stone}));
-      setHistory({shape:project.shape, edits:restored, cursor:restored.length, floor:restored.length});
+      setHistory({shape:project.shape, edits:restored.map(e=>[e]), cursor:restored.length, floor:restored.length});
       selectTool('pan');
       setStoneCatalog(project.catalog);
       setCustomShape(project.shape);
@@ -877,7 +882,7 @@ export function App() {
   }, [optimizedResult, requestKey]);
 
   const isLineMode = settings.layoutMode === 'line' || settings.layoutMode === 'double-line';
-  const canOptimizeDensity = !activeShape.isOpen && selectedSizes.length > 0 && !isOptimizing;
+  const canOptimizeDensity = settings.layoutMode !== 'density-gradient' && !activeShape.isOpen && selectedSizes.length > 0 && !isOptimizing;
   const exportReason =
     status !== 'ready' || isOptimizing || !activeResult || completedKey.current !== requestKey
       ? 'Güncel yerleşimin tamamlanmasını bekleyin.'
@@ -1066,7 +1071,7 @@ export function App() {
           pan={pan}
           onChangePan={setPan}
           tools={{
-            tool, select:selectTool, catalog:stoneCatalog, size:manualSize, choose:setManualSizeId,
+            tool, select:selectTool, commit:commitEdits, serial:()=>++editSerial.current, catalog:stoneCatalog, size:manualSize, choose:setManualSizeId,
             settings, update:handleUpdateSettings, ready, open:!!activeShape.isOpen, message:feedback,
             undo:history.cursor > history.floor ? () => stepHistory(-1) : undefined,
             redo:history.cursor < history.edits.length ? () => stepHistory(1) : undefined,

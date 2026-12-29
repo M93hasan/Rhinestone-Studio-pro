@@ -19,7 +19,7 @@ test('dense and sparse contact grids agree for negative coordinates and spread c
   const config={cell:2.40003,spread:0.6,largeRadius:1,gap:0.4,pad:0.00003,
     edgeGap:0,wall:boundary([square(5)]),stop:()=>false}
   function run(width) {
-    const points=[-4.3,-2,0,2].map(x=>({x,y:-3.1,r:1}))
+    const points=[-4.3,-2,0,2].map(x=>({x,y:-3.1,r:1,separation:0.6}))
     const bounds={minX:-5,minY:-5,width,height:10}
     assert.ok(relax(points,{...config,bounds},350))
     for (const [i,p] of points.entries()) {

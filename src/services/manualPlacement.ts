@@ -2,7 +2,7 @@ import { checkBoundaries } from './boundaryCheck';
 import { buildPlacementResultFromStones } from './placementMetrics';
 import type { PlacedStone, PlacementResult, PlacementSettings, Point2D, ShapePreset, StoneSizeSpec } from '../types/studio';
 
-export type EditTool = 'pan' | 'gradient' | 'add' | 'erase';
+export type EditTool = 'pan' | 'select' | 'gradient' | 'add' | 'erase';
 export type Edit = { kind: 'add' | 'erase'; stone: PlacedStone };
 
 export function stoneAt(stones: PlacedStone[], point: Point2D) {
@@ -53,7 +53,7 @@ export function composeEdits(base: PlacementResult, edits: Edit[], catalog: Ston
   for (const {kind, stone} of edits) {
     if (kind === 'add') {
       const size = sizes.get(stone.sizeId);
-      if (size) fixed.set(stone.id, manualStone(stone, size, stone.id));
+      if (size) fixed.set(stone.id, {...stone,...manualStone(stone, size, stone.id)});
     } else if (stone.manual) fixed.delete(stone.id);
     else removed.add(key(stone));
   }

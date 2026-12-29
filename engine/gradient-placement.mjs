@@ -80,9 +80,9 @@ export function placeDensityGradient({
     gap < 0 ||
     edgeGap < 0 ||
     step <= 0 ||
-    startDensity < 10 ||
+    startDensity < 0 ||
     startDensity > 100 ||
-    endDensity < 10 ||
+    endDensity < 0 ||
     endDensity > 100
   ) {
     throw new Error('Invalid settings');
@@ -96,7 +96,7 @@ export function placeDensityGradient({
 
   const extraGapAtT = (t) => {
     const localDensity = startDensity + (endDensity - startDensity) * t;
-    return ((100 - localDensity) / 90) * maxExtraGap;
+    return ((100 - localDensity) / 100) * maxExtraGap;
   };
 
   const cellSize = maxDiam + gap + maxExtraGap;
@@ -117,62 +117,58 @@ export function placeDensityGradient({
     progress = p => Math.max(0,Math.min(1,((p.x-start.x)*dx+(p.y-start.y)*dy)/length2));
   }
 
-  const rawCandidates = generateCandidates(ctx.bounds, step, rng).map((p) => {
-    const t = progress(p);
-    const localDensity = startDensity + (endDensity - startDensity) * t;
-    return { p, t, extra: extraGapAtT(t), localDensity };
-  });
+  // Variable-density Poisson disks. A random active sample proposes
+  // neighbours in an annulus. The symmetric spacing rule uses both local
+  // densities and both actual radii, even across a sharp transition.
+  if (!startDensity && !endDensity) return [];
+  const active = [];
+  const extraGapFn = (p,q) => (p.extra+q.extra)/2;
+  function tryPoint(p,first) {
+    const t=progress(p);
+    const density=startDensity+(endDensity-startDensity)*t;
+    if (density<=0 || (density<10 && rng()*10>density)) return false;
+    const extra=extraGapAtT(t);
+    const candidate={...p,extra};
+    for (let k=0;k<sorted.length;k++) {
+      const size=sorted[(first+k)%sorted.length];
+      const radius=diameterFor(size,gapBasis)/2;
+      if (ctx.overlapsAny(candidate,radius,extraGapFn) || !ctx.isInsideWithEdgeGap(p,radius)) continue;
+      active.push(ctx.commit(p,size,{extra}));
+      return true;
+    }
+    return false;
+  }
 
-  // Sort by highest local density first (bucketed to preserve natural jitter within bands).
-  rawCandidates.sort((a, b) => Math.round(b.localDensity / 8) - Math.round(a.localDensity / 8));
-
-  const extraGapFn = (cand, existing) => (cand.extra + (existing.extra ?? 0)) / 2;
-
-  for (let i = 0; i < rawCandidates.length; i++) {
-    const item = rawCandidates[i];
-    const candWithMeta = { x: item.p.x, y: item.p.y, extra: item.extra };
-    if (item.localDensity >= 75) {
-      // Dense zone: try largest-to-smallest for natural tight packing.
-      for (let sIdx = 0; sIdx < sorted.length; sIdx++) {
-        const size = sorted[sIdx];
-        const radius = diameterFor(size, gapBasis) / 2;
-        if (!ctx.isInsideWithEdgeGap(item.p, radius)) continue;
-        if (ctx.overlapsAny(candWithMeta, radius, extraGapFn)) continue;
-        ctx.commit(item.p, size, { extra: item.extra });
-        break;
+  // Restart in disconnected pockets and narrow strips. Limit restart
+  // candidates with the same adaptive grid used for size gradients.
+  const seeds=generateCandidates(ctx.bounds,Math.max(step,avgDiam*0.55),rng);
+  let attempts=0;
+  for (const seedPoint of seeds) {
+    if (!tryPoint(seedPoint,Math.floor(rng()*sorted.length))) continue;
+    while (active.length && attempts<400000) {
+      const i=Math.floor(rng()*active.length);
+      const p=active[i];
+      let placed=false;
+      for (let k=0;k<14;k++) {
+        attempts++;
+        const first=Math.floor(rng()*sorted.length);
+        const angle=rng()*2*Math.PI;
+        const near=(diameterFor(p,gapBasis)+diameterFor(sorted[first],gapBasis))/2+gap+p.extra;
+        const distance=near*Math.sqrt(1+1.6*rng());
+        if (tryPoint({x:p.x+distance*Math.cos(angle),y:p.y+distance*Math.sin(angle)},first)) {
+          placed=true;
+          break;
+        }
       }
-    } else {
-      // Transition / sparse zone: rotate across sizes so multiple sizes stay visible.
-      const startIdx = Math.floor(rng() * sorted.length);
-      for (let offset = 0; offset < sorted.length; offset++) {
-        const size = sorted[(startIdx + offset) % sorted.length];
-        const radius = diameterFor(size, gapBasis) / 2;
-        if (!ctx.isInsideWithEdgeGap(item.p, radius)) continue;
-        if (ctx.overlapsAny(candWithMeta, radius, extraGapFn)) continue;
-        ctx.commit(item.p, size, { extra: item.extra });
-        break;
+      if (!placed) {
+        active[i]=active[active.length-1];
+        active.pop();
       }
     }
   }
-
-  // Secondary pocket fill restricted to dense regions (localDensity >= 70).
-  if (sorted.length > 1) {
-    const fineCandidates = generateCandidates(ctx.bounds, Math.max(0.55, step * 0.65), rng);
-    for (let i = 0; i < fineCandidates.length; i++) {
-      const p = fineCandidates[i];
-      const t = progress(p);
-      const localDensity = startDensity + (endDensity - startDensity) * t;
-      if (localDensity < 70) continue;
-      const extra = extraGapAtT(t);
-      const candWithMeta = { x: p.x, y: p.y, extra };
-      for (let sIdx = 1; sIdx < sorted.length; sIdx++) {
-        const size = sorted[sIdx];
-        const radius = diameterFor(size, gapBasis) / 2;
-        if (!ctx.isInsideWithEdgeGap(p, radius)) continue;
-        if (ctx.overlapsAny(candWithMeta, radius, extraGapFn)) continue;
-        ctx.commit(p, size, { extra });
-        break;
-      }
+  if (sorted.length>1) {
+    for (const p of generateCandidates(ctx.bounds,Math.max(0.55,step*0.65),rng)) {
+      if (startDensity+(endDensity-startDensity)*progress(p)>=70) tryPoint(p,sorted.length-1);
     }
   }
 

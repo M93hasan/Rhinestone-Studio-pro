@@ -667,7 +667,7 @@ export function RightInspector({
                 <input
                   id="input-start-density"
                   type="range"
-                  min={10}
+                  min={0}
                   max={100}
                   step={5}
                   value={startDensity}
@@ -688,7 +688,7 @@ export function RightInspector({
                 <input
                   id="input-end-density"
                   type="range"
-                  min={10}
+                  min={0}
                   max={100}
                   step={5}
                   value={endDensity}

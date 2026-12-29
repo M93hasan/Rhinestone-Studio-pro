@@ -171,6 +171,7 @@ export interface PlacementSettings {
   gradientAxis?: { start:Point2D; end:Point2D };
   gradientDirection?: GradientDirection;
   spreadLarge?: boolean;
+  dispersion?: number;
   /** Başlangıç yoğunluğu yüzdesi (10–100) */
   startDensity?: number;
   /** Bitiş yoğunluğu yüzdesi (10–100) */
@@ -201,6 +202,8 @@ export interface PlacementSettings {
 
 export interface PlacedStone {
   manual?: boolean;
+  groupId?: string;
+  locked?: boolean;
   id: string;
   x: number;
   y: number;

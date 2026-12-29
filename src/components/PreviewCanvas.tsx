@@ -1,3 +1,4 @@
+import { SelectionTools } from './SelectionTools';
 import { GradientHandles } from './GradientHandles';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { CanvasTools, type CanvasToolProps } from './CanvasTools';
@@ -54,7 +55,7 @@ export const PreviewCanvas = memo(function PreviewCanvas({
   pan,
   onChangePan, tools, editPoint,
 }: PreviewCanvasProps) {
-  const editing = tools && tools.tool !== 'gradient' && tools.tool !== 'pan' && tools.ready;
+  const editing = tools && tools.tool !== 'select' && tools.tool !== 'gradient' && tools.tool !== 'pan' && tools.ready;
   const [cursor, setCursor] = useState<Point2D | null>(null);
   const candidate = cursor && editing && tools.tool === 'add' ? manualStone(cursor, tools.size, 'cursor') : null;
   const allowed = candidate && tools && !blockedReason(shape, tools.settings, result?.stones ?? [], candidate);
@@ -369,6 +370,9 @@ export const PreviewCanvas = memo(function PreviewCanvas({
       </div>
 
       {tools && <CanvasTools {...tools} />}
+      {tools?.tool==='select' && stageRef.current && result && stageSize.width>0 && stageSize.height>0 &&
+        <SelectionTools stage={stageRef.current} viewBox={viewBoxBox.str} shape={shape} tools={tools} stones={result.stones}
+          scale={computeViewportTransform(viewBoxBox,stageSize.width,stageSize.height).scale}/>}
       {/* Hata bannerı */}
       {errorMessage && (
         <div
