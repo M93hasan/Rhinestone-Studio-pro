@@ -93,3 +93,10 @@ iyileşen geçerli dizilimi bestStones kopyasında sunar. Motorun id alanı
 boyut anahtarıdır. Köprü bu anahtarı kullanarak benzersiz önizleme kimliklerini
 üretir. Sadece ilerleme bildiren olaylarda bestStones eksik olabilir.
 Son geçerli önizlemeyi bu olaylarda koruyun.
+
+## Büyük taşların dağılımı
+
+İsteğe bağlı input.spreadLarge seçeneği en büyük etkin çapın kendi
+aralarındaki mesafeyi artırır. Ek aralık, adet oranına göre sınırlanır.
+Tek boyda etkisizdir. Çaplar ve diğer çiftler için minimum aralık değişmez.
+Stüdyo kataloğu, gerçek taş çapını kesim çapı olarak da gönderir.

@@ -3,7 +3,7 @@ import { checkBoundaries } from './boundaryCheck';
 import { computeActualRatios, computePlacementMetrics } from './placementMetrics';
 import { getNormalizedTargetRatios } from './ratioUtils';
 import { LAYOUT_MODES } from '../data/presets';
-import { validStoneSize } from './stoneCatalog';
+import { laserSize, validStoneSize } from './stoneCatalog';
 import type { PlacementResult, PlacementSettings, PreviewDisplayMode, ShapePreset, StoneSizeSpec } from '../types/studio';
 
 export const MAX_PROJECT_BYTES = 10 * 1024 * 1024;
@@ -36,7 +36,7 @@ export function parseProject(text: string): Project {
   if (!object(data) || data.format !== 'rhinestone-studio-project' || data.version !== 1) return fail();
   const s = data.shape, p = data.settings, c = data.catalog, r = data.result, d = data.rawDxfSource;
   if (!object(s) || !object(p) || !Array.isArray(c) || !object(r) || c.length < 1 || c.length > 150 || !c.every(validStoneSize) || new Set(c.map(x => x.id)).size !== c.length) return fail();
-  const catalog = c as StoneSizeSpec[];
+  const catalog = (c as StoneSizeSpec[]).map(laserSize);
   let vertices = 0;
   const ring = (v: unknown) => { if (!Array.isArray(v) || v.length > 20000 || !v.every(point)) return false; vertices += v.length; return true; };
   const rings = (v: unknown) => Array.isArray(v) && v.length <= 1000 && v.every(ring);
@@ -51,18 +51,20 @@ export function parseProject(text: string): Project {
   if (!optionalNumber('startDensity',10,100) || !optionalNumber('endDensity',10,100) || !optionalNumber('diagonalAngle',-90,90) || !optionalNumber('rowGap',0,10) || !optionalNumber('ringGap',0,10) || !optionalNumber('centerOffsetX',-50,50) || !optionalNumber('centerOffsetY',-50,50) || !optionalNumber('doubleLineOffset',0,10) || !optionalChoice('gradientDirection',['right','left','up','down']) || !optionalChoice('radialDirection',['uniform','center-dense','edge-dense']) || !optionalChoice('doubleLineSide',['both','left','right']) || !optionalChoice('borderFillType',['natural-mixed','grid','honeycomb']) || !optionalChoice('optimizationLevel',['quick','balanced','dense','maximum','ultra']) || !optionalChoice('ratioMode',['strict','balanced','density','free-fill']) || (p.borderSizeId !== undefined && (typeof p.borderSizeId !== 'string' || !ids.has(p.borderSizeId))) || (p.fillSizeId !== undefined && (typeof p.fillSizeId !== 'string' || !ids.has(p.fillSizeId))) || (p.sizeRatios !== undefined && (!object(p.sizeRatios) || !Object.entries(p.sizeRatios).every(([k, v]) => ids.has(k) && number(v, 0, 100))))) return fail();
   if (data.displayMode !== undefined && !['realistic', 'technical', 'holes', 'both'].includes(String(data.displayMode))) return fail();
   if (!Array.isArray(r.stones) || r.stones.length > 20000 || r.stones.length * vertices > 20000000) return fail();
+  if (p.spreadLarge !== undefined && typeof p.spreadLarge !== 'boolean') return fail();
   const selected = new Set(p.selectedSizeIds as string[]);
   const map = new Map(catalog.map(x => [x.id,x]));
   const stones = r.stones.map((v, index) => {
-    if (!object(v) || !point(v) || typeof v.sizeId !== 'string' || !selected.has(v.sizeId)) return fail();
+    if (!object(v) || !point(v) || typeof v.sizeId !== 'string' || (!selected.has(v.sizeId) && v.manual !== true)) return fail();
     const size = map.get(v.sizeId); if (!size) return fail();
-    return { id: `${size.id}-${index + 1}`, x: v.x as number, y: v.y as number, sizeId: size.id, ssCode: size.ssCode, stoneDiameter: size.stoneDiameter, holeDiameter: size.holeDiameter, colorHex: size.colorHex };
+    return { ...(v.manual === true ? {manual:true} : {}), id: `${size.id}-${index + 1}`, x: v.x as number, y: v.y as number, sizeId: size.id, ssCode: size.ssCode, stoneDiameter: size.stoneDiameter, holeDiameter: size.holeDiameter, colorHex: size.colorHex };
   });
   if (d !== null && d !== undefined && (!object(d) || !string(d.text, MAX_PROJECT_BYTES) || !string(d.fileName) || !number(d.scale, 0.000001, 1e7) || !strings(d.selectedLayers))) return fail();
   const shape = { ...s, id: 'custom-svg' } as unknown as ShapePreset;
-  const settings = { ...p, shapeId: 'custom-svg', density: p.density ?? 100, lineOffset: p.lineOffset ?? 0 } as unknown as PlacementSettings;
-  const selectedSizes = (p.selectedSizeIds as string[]).map((id) => map.get(id)!).filter(Boolean);
-  const countsBySize: Record<string, number> = Object.fromEntries((p.selectedSizeIds as string[]).map(id => [id, 0]));
+  const settings = { ...p, gapBasis:'stone', shapeId: 'custom-svg', density: p.density ?? 100, lineOffset: p.lineOffset ?? 0 } as unknown as PlacementSettings;
+  for (const stone of stones) selected.add(stone.sizeId);
+  const selectedSizes = catalog.filter(s => selected.has(s.id));
+  const countsBySize: Record<string, number> = Object.fromEntries([...selected].map(id => [id, 0]));
   for (const stone of stones) countsBySize[stone.sizeId]++;
   const actualRatios = computeActualRatios(countsBySize, selectedSizes, stones.length);
   const targetRatios = settings.sizeRatios
@@ -98,7 +100,7 @@ export function parseProject(text: string): Project {
     valid: clearance.stone.violations === 0 && clearance.hole.violations === 0 && (!boundary || (boundary.stoneViolations === 0 && boundary.holeViolations === 0)),
     optimizationLevel: settings.optimizationLevel,
     ratioMode: settings.ratioMode,
-    warningMessage: settings.gapBasis === 'stone' ? 'Mesafe kontrolü taş çapına göredir; lazer delik çapları için çakışma güvencesi vermez.' : 'Mesafe kontrolü delik çapına göredir; gerçek taş çapları için çakışma güvencesi vermez.',
+    warningMessage: 'Yerleşim ve kesim için gerçek taş çapları kullanılır.',
   };
   return {
     shape,

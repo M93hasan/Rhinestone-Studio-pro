@@ -171,6 +171,7 @@ export interface PlacementSettings {
   density?: number;
   /** Geçiş yönü (yoğunluk ve boy geçişi modları için) */
   gradientDirection?: GradientDirection;
+  spreadLarge?: boolean;
   /** Başlangıç yoğunluğu yüzdesi (10–100) */
   startDensity?: number;
   /** Bitiş yoğunluğu yüzdesi (10–100) */
@@ -200,6 +201,7 @@ export interface PlacementSettings {
 }
 
 export interface PlacedStone {
+  manual?: boolean;
   id: string;
   x: number;
   y: number;

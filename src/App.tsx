@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { blockedReason, composeEdits, manualStone, stoneAt, type Edit, type EditTool } from './services/manualPlacement';
 import { AdminPanelDialog } from './components/AdminPanelDialog';
 import { HeaderBar } from './components/HeaderBar';
 import { LeftSidebar } from './components/LeftSidebar';
@@ -50,7 +51,7 @@ const INITIAL_SETTINGS: PlacementSettings = {
   lineSizeId: 'ss16',
   gap: 0.4,
   edgeGap: 0.8,
-  gapBasis: 'hole',
+  gapBasis: 'stone',
   step: 1.5,
   seed: 1,
   sizeRatios: { ss6: 50, ss10: 30, ss16: 20 },
@@ -377,12 +378,55 @@ export function App() {
     };
   }, [activeShape, selectedSizes, settings, runCounter, requestKey]);
 
-  const activeResult = useMemo(() => {
+  const automaticResult = useMemo(() => {
     if (comparisonView === 'previous' && previousResult && optimizedResult) {
       return previousResult;
     }
     return result;
   }, [comparisonView, previousResult, optimizedResult, result]);
+
+  const [tool, setTool] = useState<EditTool>('pan');
+  const [manualSizeId, setManualSizeId] = useState('ss10');
+  const [feedback, setFeedback] = useState('');
+  const editSerial = useRef(0);
+  const [history, setHistory] = useState<{shape: ShapePreset; edits: Edit[]; cursor: number; floor: number}>({
+    shape: activeShape, edits: [], cursor: 0, floor: 0,
+  });
+  const manualSize = stoneCatalog.find(s => s.id === manualSizeId) ?? selectedSizes[0] ?? stoneCatalog[0];
+  const ready = status === 'ready' && !isOptimizing && !!automaticResult && completedKey.current === requestKey;
+  useEffect(() => {
+    setHistory(h => h.shape === activeShape ? h : {shape:activeShape, edits:[], cursor:0, floor:0});
+    setFeedback('');
+  }, [activeShape]);
+  const activeResult = useMemo(() => {
+    if (!automaticResult || history.shape !== activeShape) return automaticResult;
+    return composeEdits(automaticResult, history.edits.slice(0, history.cursor), stoneCatalog, activeShape, settings);
+  }, [automaticResult, history, stoneCatalog, activeShape, settings]);
+  const summarySizes = useMemo(() => stoneCatalog.filter(s =>
+    settings.selectedSizeIds.includes(s.id) || (activeResult?.countsBySize[s.id] ?? 0) > 0
+  ), [stoneCatalog, settings.selectedSizeIds, activeResult]);
+  const selectTool = (mode: EditTool) => { setTool(mode); setFeedback(''); };
+  const stepHistory = (delta: number) => {
+    setHistory(h => ({...h, cursor: Math.max(h.floor, Math.min(h.edits.length, h.cursor + delta))}));
+    setFeedback('');
+  };
+  const editPoint = (point: Point2D) => {
+    if (!activeResult || !ready || tool === 'pan') return;
+    const existing = activeResult.stones;
+    let action: Edit;
+    if (tool === 'erase') {
+      const hit = stoneAt(existing, point);
+      if (!hit) return setFeedback('Silmek için bir taşın üzerine dokun.');
+      action = {kind:'erase', stone:hit};
+    } else {
+      const stone = manualStone(point, manualSize, 'manual:' + (++editSerial.current));
+      const reason = blockedReason(activeShape, settings, existing, stone);
+      if (reason) return setFeedback(reason);
+      action = {kind:'add', stone};
+    }
+    setHistory(h => ({...h, edits:[...h.edits.slice(0,h.cursor), action], cursor:h.cursor+1}));
+    setFeedback(action.stone.ssCode + (action.kind === 'add' ? ' eklendi.' : ' silindi.'));
+  };
 
   const handleSaveProject = useCallback(() => {
     if (!activeResult || status !== 'ready' || isOptimizing || completedKey.current !== requestKey) return;
@@ -413,10 +457,13 @@ export function App() {
         const reader = new FileReader(); reader.onload = () => resolve(String(reader.result ?? '')); reader.onerror = () => reject(new Error('Dosya okunamadı.')); reader.readAsText(file);
       });
       const project = parseProject(text);
-      if (!window.confirm('Açılan proje mevcut çalışmanın yerini alacak. Devam edilsin mi?')) return;
+      if (!window.confirm('Açılan proje mevcut çalışmanın yerini alacak. Lazer kesiminde projedeki gerçek taş ölçüleri kullanılacak. Eski ayrı kesim payları uygulanmayacak. Devam edilsin mi?')) return;
       adapterRef.current?.cancelCurrent(true);
       const sizes = project.catalog.filter(s => project.settings.selectedSizeIds.includes(s.id));
       restoredProject.current = { key: JSON.stringify([project.shape, sizes, project.settings, runCounter]), result: project.result };
+      const restored: Edit[] = project.result.stones.filter(s => s.manual).map(stone => ({kind:'add',stone}));
+      setHistory({shape:project.shape, edits:restored, cursor:restored.length, floor:restored.length});
+      selectTool('pan');
       setStoneCatalog(project.catalog);
       setCustomShape(project.shape);
       setRawDxfSource(project.rawDxfSource);
@@ -615,8 +662,8 @@ export function App() {
     const labelMap: Record<PreviewDisplayMode, string> = {
       realistic: 'Gerçekçi taş',
       technical: 'Teknik taş',
-      holes: 'Lazer delik',
-      both: 'Taş ve delik',
+      holes: 'Lazer kesim',
+      both: 'Taş ve kesim',
     };
     setAnnouncement(`Görünüm modu: ${labelMap[mode]}`);
   }, []);
@@ -821,13 +868,13 @@ export function App() {
             !activeResult.clearance ||
             activeResult.clearance.stone.violations > 0 ||
             activeResult.clearance.hole.violations > 0
-          ? 'İndirmek için taş ve delik aralığı ihlallerini giderin.'
+          ? 'İndirmek için taş aralığı ihlallerini giderin.'
           : !isLineMode &&
               ((activeResult.metrics?.boundaryViolationCount ?? 0) > 0 ||
                 !activeResult.boundary ||
                 activeResult.boundary.stoneViolations > 0 ||
                 activeResult.boundary.holeViolations > 0)
-            ? 'İndirmek için taş ve delik sınır ihlallerini giderin.'
+            ? 'İndirmek için taş sınırı ihlallerini giderin.'
             : null;
   const canExportSvg = exportReason === null;
 
@@ -999,6 +1046,14 @@ export function App() {
           onChangeZoom={setZoom}
           pan={pan}
           onChangePan={setPan}
+          tools={{
+            tool, select:selectTool, catalog:stoneCatalog, size:manualSize, choose:setManualSizeId,
+            settings, update:handleUpdateSettings, ready, open:!!activeShape.isOpen, message:feedback,
+            undo:history.cursor > history.floor ? () => stepHistory(-1) : undefined,
+            redo:history.cursor < history.edits.length ? () => stepHistory(1) : undefined,
+            next:handleRerunWithNewSeed,
+          }}
+          editPoint={editPoint}
         />
 
         <RightInspector
@@ -1009,6 +1064,7 @@ export function App() {
           onChangeRatio={handleChangeRatio}
           onNormalizeRatios={handleNormalizeRatios}
           selectedSizes={selectedSizes}
+          summarySizes={summarySizes}
           result={activeResult}
           isOptimizing={isOptimizing}
           optimizationProgress={optimizationProgress}

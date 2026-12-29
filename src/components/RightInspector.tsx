@@ -1,4 +1,4 @@
-import { AlertTriangle, BarChart3, CheckCircle2, Gauge, History, Percent, Ruler, Shuffle, Square } from 'lucide-react';
+import { BarChart3, CheckCircle2, Gauge, History, Percent, Ruler, Shuffle, Square } from 'lucide-react';
 import {
   computeMaxRatioDeviation,
   isRatioWithinTolerance,
@@ -7,7 +7,6 @@ import { clampRatioValue, getRatioTotal } from '../services/ratioUtils';
 import type {
   BorderFillType,
   DoubleLineSide,
-  GapBasis,
   GradientDirection,
   LayoutModeId,
   OptimizationLevel,
@@ -28,6 +27,7 @@ interface RightInspectorProps {
   onChangeRatio?: (sizeId: string, value: number) => void;
   onNormalizeRatios?: () => void;
   selectedSizes: StoneSizeSpec[];
+  summarySizes?: StoneSizeSpec[];
   result: PlacementResult | null;
   isOptimizing?: boolean;
   optimizationProgress?: OptimizationProgress | null;
@@ -139,6 +139,7 @@ export function RightInspector({
   onChangeRatio,
   onNormalizeRatios,
   selectedSizes,
+  summarySizes = selectedSizes,
   result,
   isOptimizing = false,
   optimizationProgress = null,
@@ -152,7 +153,6 @@ export function RightInspector({
   onRevertToPrevious,
   onCommitOptimizedResult,
 }: RightInspectorProps) {
-  const basisNoteId = 'gap-basis-safety-note';
   const mode = settings.layoutMode;
   const isLineMode = mode === 'line' || mode === 'double-line';
   const showSingleStoneSelect = SINGLE_STONE_MODES.includes(mode);
@@ -488,7 +488,7 @@ export function RightInspector({
                 {selectedSizes.length === 0 && <option value="">Önce taş boyu seçin</option>}
                 {selectedSizes.map((size) => (
                   <option key={size.id} value={size.id}>
-                    {size.ssCode} · {size.stoneDiameter.toFixed(1)} mm
+                    {size.ssCode} · {size.stoneDiameter} mm
                   </option>
                 ))}
               </select>
@@ -516,7 +516,7 @@ export function RightInspector({
                   {selectedSizes.length === 0 && <option value="">Önce taş boyu seçin</option>}
                   {selectedSizes.map((size) => (
                     <option key={size.id} value={size.id}>
-                      {size.ssCode} · Taş {size.stoneDiameter.toFixed(1)} mm
+                      {size.ssCode} · Taş {size.stoneDiameter} mm
                     </option>
                   ))}
                 </select>
@@ -577,7 +577,7 @@ export function RightInspector({
                     {selectedSizes.length === 0 && <option value="">Önce taş boyu seçin</option>}
                     {selectedSizes.map((size) => (
                       <option key={size.id} value={size.id}>
-                        {size.ssCode} · Taş {size.stoneDiameter.toFixed(1)} mm
+                        {size.ssCode} · Taş {size.stoneDiameter} mm
                       </option>
                     ))}
                   </select>
@@ -1004,52 +1004,12 @@ export function RightInspector({
                 className="font-mono-num w-16 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] px-2 py-1 text-right text-xs text-[var(--studio-ink)]"
               />
             </div>
-            <p className="mt-1 text-xs text-[var(--studio-muted)]">Şekil sınırı ile taşın veya deliğin kenarı arasındaki en az mesafe.</p>
+            <p className="mt-1 text-xs text-[var(--studio-muted)]">Şekil sınırı ile taşın kenarı arasındaki en az mesafe.</p>
           </div>}
 
-          {/* Mesafe esası seçimi */}
-          <fieldset className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] p-3">
-            <legend className="px-1 text-xs font-semibold text-[var(--studio-ink)]">
-              Mesafe esası (Geçici seçim)
-            </legend>
-            <div className="mt-1.5 grid grid-cols-2 gap-2">
-              {(
-                [
-                  { id: 'stone', label: 'Taş çapı' },
-                  { id: 'hole', label: 'Delik çapı' },
-                ] as { id: GapBasis; label: string }[]
-              ).map((basis) => (
-                <label
-                  key={basis.id}
-                  className={`studio-transition flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
-                    settings.gapBasis === basis.id
-                      ? 'border-[var(--studio-accent)] bg-white text-[var(--studio-ink)]'
-                      : 'border-[var(--studio-border)] bg-transparent text-[var(--studio-muted)]'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="gapBasis"
-                    value={basis.id}
-                    checked={settings.gapBasis === basis.id}
-                    aria-describedby={basisNoteId}
-                    onChange={() => onUpdateSettings({ gapBasis: basis.id })}
-                  />
-                  <span>{basis.label}</span>
-                </label>
-              ))}
-            </div>
-            <p
-              id={basisNoteId}
-              className="mt-2 flex items-start gap-1.5 text-[11px] leading-snug text-[var(--studio-muted)]"
-            >
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--studio-accent)]" aria-hidden="true" />
-              <span>
-                {result?.warningMessage ??
-                  'Seçilen esas, diğer çap için çakışma güvencesi sağlamaz; nihai varsayılan beklenmektedir.'}
-              </span>
-            </p>
-          </fieldset>
+          <p className="text-xs text-[var(--studio-muted)]">
+            Yerleşim ve lazer kesimi aynı taş ölçüsünü kullanır. Ölçüyü soldaki kalem simgesinden değiştirebilirsin.
+          </p>
 
           {/* Örnekleme adımı (Doğal Sık) ve varyasyon tohumu */}
           {showSeedControl && (
@@ -1150,7 +1110,7 @@ export function RightInspector({
                           />
                           <span>{size.ssCode}</span>
                           <span className="font-mono-num text-[11px] font-normal text-[var(--studio-muted)]">
-                            ({size.stoneDiameter.toFixed(1)} mm)
+                            ({size.stoneDiameter} mm)
                           </span>
                         </label>
                         <div className="flex items-center gap-1">
@@ -1258,21 +1218,18 @@ export function RightInspector({
       {result?.clearance && (
         <section aria-labelledby="heading-clearance">
           <h2 id="heading-clearance" className="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--studio-muted)]">
-            Taş ve Delik Aralığı
+            Taş aralığı kontrolü
           </h2>
           <p className="mb-2 text-xs text-[var(--studio-muted)]">
-            Her iki çap için {result.clearance.stone.requiredGap.toFixed(1)} mm aralık kontrol edildi.
+            Taşlar arasında {result.clearance.stone.requiredGap.toFixed(1)} mm aralık kontrol edildi.
           </p>
           <p className="text-xs text-[var(--studio-ink)]">
             Taş aralığı ihlali: <strong>{result.clearance.stone.violations}</strong> çift
           </p>
-          <p className="text-xs text-[var(--studio-ink)]">
-            Delik aralığı ihlali: <strong>{result.clearance.hole.violations}</strong> çift
-          </p>
+
           {result.boundary && (
             <p className="text-xs text-[var(--studio-ink)]">
-              Kenar ihlali: <strong>{result.boundary.stoneViolations}</strong> taş,{' '}
-              <strong>{result.boundary.holeViolations}</strong> delik
+              Kenar ihlali: <strong>{result.boundary.stoneViolations}</strong> taş
             </p>
           )}
           <p className="mt-2 text-[11px] text-[var(--studio-muted)]">
@@ -1307,12 +1264,7 @@ export function RightInspector({
                 %{fmtTr(metrics.stoneCoveragePercent)}
               </dd>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <dt className="text-[var(--studio-muted)]">Lazer delik doluluğu</dt>
-              <dd className="font-mono-num font-semibold text-[var(--studio-ink)]">
-                %{fmtTr(metrics.holeCoveragePercent)}
-              </dd>
-            </div>
+
             <div className="flex items-center justify-between gap-2">
               <dt className="text-[var(--studio-muted)]">Boş alan yüzdesi</dt>
               <dd className="font-mono-num font-semibold text-[var(--studio-ink)]">
@@ -1325,12 +1277,7 @@ export function RightInspector({
                 {fmtGapMm(metrics.minimumStoneGap)}
               </dd>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <dt className="text-[var(--studio-muted)]">Minimum delik aralığı</dt>
-              <dd className="font-mono-num font-semibold text-[var(--studio-ink)]">
-                {fmtGapMm(metrics.minimumHoleGap)}
-              </dd>
-            </div>
+
             <div className="flex items-center justify-between gap-2">
               <dt className="text-[var(--studio-muted)]">Çakışma</dt>
               <dd
@@ -1417,7 +1364,7 @@ export function RightInspector({
                 Boy
               </th>
               <th scope="col" className="py-1.5 px-1.5">
-                Taş / Delik
+                Ölçü
               </th>
               <th scope="col" className="py-1.5 px-1.5 text-right">
                 Adet
@@ -1428,7 +1375,7 @@ export function RightInspector({
             </tr>
           </thead>
           <tbody>
-            {selectedSizes.map((size) => {
+            {summarySizes.map((size) => {
               const count = result?.countsBySize[size.id] ?? 0;
               const actualPct = result?.actualRatios?.[size.id];
               const targetPct = result?.targetRatios?.[size.id];
@@ -1449,7 +1396,7 @@ export function RightInspector({
                     </span>
                   </td>
                   <td className="font-mono-num py-2 px-1.5 text-[11px] text-[var(--studio-muted)]">
-                    {size.stoneDiameter.toFixed(1)} / {size.holeDiameter.toFixed(1)} mm
+                    {size.stoneDiameter} mm
                   </td>
                   <td className="font-mono-num py-2 px-1.5 text-right font-semibold text-[var(--studio-ink)]">
                     {count}

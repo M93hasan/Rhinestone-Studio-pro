@@ -121,3 +121,14 @@ test('PR 28 preview receives detached best stones and empty area',async()=>{
   assert.ok(result.stones.every(p=>p.x>=0))
   assert.equal(result.metrics.emptySpacePercent,+(100-result.metrics.stoneCoveragePercent).toFixed(2))
 })
+
+test('spread the largest selected size while keeping the mixed quota and diameters',async()=>{
+  const input={...reference,spreadLarge:true,gapBasis:'stone'}
+  const result=await optimizePlacement(input,{maxVariants:2,timeBudgetMs:20000})
+  verify(input,result)
+  const large=result.stones.filter(p=>p.id==='SS20')
+  assert.ok(large.length>=18)
+  for(const [i,p] of large.entries()) for(const q of large.slice(i+1)) {
+    assert.ok(Math.hypot(p.x-q.x,p.y-q.y)>8)
+  }
+})

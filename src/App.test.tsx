@@ -30,18 +30,17 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     await waitFor(() => expect(screen.getByRole('img', { name: new RegExp(`Klasik Kalp şekli içinde ${result.totalStones} adet taş önizlemesi`, 'i') })).toBeInTheDocument());
     confirm.mockRestore();
   }, 15000);
-  it('düzenlenen taş ve delik ölçülerini yenileme sonrası korur', async () => {
+  it('düzenlenen taş ölçüsünü yenileme sonrası korur', async () => {
     const user = userEvent.setup();
     const view = render(<App />);
-    await user.click(screen.getByText('Taş ölçülerini düzenle / ekle'));
-    await user.selectOptions(screen.getByLabelText('Düzenlenecek taş boyu'), 'ss20');
-    const hole = screen.getByLabelText('Lazer delik çapı (mm)');
+    await user.click(screen.getByRole('button', {name:'SS20 ölçüsünü düzenle'}));
+    const hole = screen.getByLabelText('Gerçek taş çapı (mm)');
     await user.clear(hole); await user.type(hole, '5.2');
     await user.click(screen.getByRole('button', { name: 'Ölçüleri kaydet' }));
-    expect(JSON.parse(localStorage.getItem('rhinestone-stone-catalog-v1') ?? '[]')).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'ss20', stoneDiameter: 4.8, holeDiameter: 5.2 })]));
+    expect(JSON.parse(localStorage.getItem('rhinestone-stone-catalog-v1') ?? '[]')).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'ss20', stoneDiameter: 5.2, holeDiameter: 5.2 })]));
     view.unmount();
     render(<App />);
-    expect(screen.getByLabelText(/SS20/i).closest('label')).toHaveTextContent(/Delik:\s*5\.2\s*mm/i);
+    expect(screen.getByRole('checkbox', {name:/SS20/i}).closest('label')).toHaveTextContent(/Ø\s*5\.2\s*mm/i);
   }, 15000);
   it('Türkçe ana başlıkları, görünüm araç çubuğunu ve taş özeti tablosunu gösterir', async () => {
     render(<App />);
@@ -50,14 +49,13 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     expect(screen.getByRole('toolbar', { name: /Önizleme ve tuval araçları/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Gerçekçi taş' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Teknik taş' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Lazer delik' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Taş ve delik' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lazer kesim' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Taş ve kesim' })).toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getByRole('table')).toBeInTheDocument();
       expect(screen.getByText(/Boya göre taş adet ve oran dağılımı/i)).toBeInTheDocument();
       expect(screen.getByText(/Taş aralığı ihlali:/i)).toBeInTheDocument();
-      expect(screen.getByText(/Delik aralığı ihlali:/i)).toBeInTheDocument();
     });
   });
 
@@ -76,27 +74,17 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     });
   });
 
-  it('görünüm modu ve mesafe esası seçimlerini günceller', async () => {
+  it('lazer görünümünde tek taş ölçüsü kullanır', async () => {
     const user = userEvent.setup();
     render(<App />);
 
-    const holesBtn = screen.getByRole('button', { name: 'Lazer delik' });
+    const holesBtn = screen.getByRole('button', { name: 'Lazer kesim' });
     await user.click(holesBtn);
     expect(holesBtn).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Gerçekçi taş' })).toHaveAttribute('aria-pressed', 'false');
 
-    const holeBasisRadio = screen.getByRole('radio', { name: /Delik çapı/i });
-    expect(holeBasisRadio).toBeChecked();
-    await user.click(screen.getByRole('radio', { name: /Taş çapı/i }));
-    expect(holeBasisRadio).not.toBeChecked();
-    await user.click(holeBasisRadio);
-    expect(holeBasisRadio).toBeChecked();
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(/Mesafe kontrolü delik çapına göredir; gerçek taş çapları için çakışma güvencesi vermez/i),
-      ).toBeInTheDocument();
-    });
+    expect(screen.queryByRole('radio', {name:/Delik çapı|Taş çapı/i})).not.toBeInTheDocument();
+    expect(screen.getByText(/Yerleşim ve lazer kesimi aynı taş ölçüsünü/)).toBeInTheDocument();
   });
 
   it('hiç taş boyu seçilmediğinde uyarı gösterir', async () => {
@@ -165,14 +153,6 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
       render(<App />);
 
       const exportBtn = screen.getByRole('button', { name: 'SVG İndir' });
-      await user.click(screen.getByRole('radio', { name: /Taş çapı/i }));
-      await waitFor(() => {
-        expect(exportBtn).toHaveAttribute('aria-disabled', 'true');
-      });
-      await waitFor(() => expect(screen.getByText(/aralığı ihlallerini giderin/i)).toBeInTheDocument());
-      await user.click(exportBtn);
-      expect(createMock).not.toHaveBeenCalled();
-      await user.click(screen.getByRole('radio', { name: /Delik çapı/i }));
       await waitFor(() => expect(exportBtn).toHaveAttribute('aria-disabled', 'false'));
       fireEvent.change(screen.getByLabelText('Taşlar arası boşluk sayısal değer (mm)'), {target:{value:'0.9'}});
       expect(exportBtn).toHaveAttribute('aria-disabled','true');
@@ -215,7 +195,6 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
 
     try {
       render(<App />);
-      await user.click(screen.getByRole('radio', { name: /Delik çapı/i }));
 
       const dxfContent = [
         '0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '4', '0', 'ENDSEC',
@@ -286,7 +265,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     expect(screen.getByLabelText('İç dolgu taşı')).toBeInTheDocument();
 
     // Çalışma sırasında bir taş boyunu kaldırınca tasarım kalan boylarla yeniden hesaplanır
-    await user.click(screen.getByLabelText(/SS16/i));
+    await user.click(screen.getByRole('checkbox', { name: /SS16/i }));
     await waitFor(() => {
       expect(screen.getByRole('img', { name: /Klasik Kalp şekli içinde [1-9]/i })).toBeInTheDocument();
     });
@@ -321,7 +300,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     expect(document.querySelector('canvas[data-display-mode="technical"]')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Klasik Kalp şekli içinde/i }).getAttribute('aria-label')).toBe(ariaBefore);
 
-    await user.click(screen.getByRole('button', { name: 'Taş ve delik' }));
+    await user.click(screen.getByRole('button', { name: 'Taş ve kesim' }));
     expect(document.querySelector('canvas[data-display-mode="both"]')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Klasik Kalp şekli içinde/i }).getAttribute('aria-label')).toBe(ariaBefore);
 
@@ -366,10 +345,8 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     await waitFor(() => {
       expect(screen.getByText('Yerleşim Analizi')).toBeInTheDocument();
       expect(screen.getByText('Alan doluluğu')).toBeInTheDocument();
-      expect(screen.getByText('Lazer delik doluluğu')).toBeInTheDocument();
       expect(screen.getByText('Boş alan yüzdesi')).toBeInTheDocument();
       expect(screen.getByText('Minimum taş aralığı')).toBeInTheDocument();
-      expect(screen.getByText('Minimum delik aralığı')).toBeInTheDocument();
       expect(screen.getByText('Tamamlanan varyasyon')).toBeInTheDocument();
     });
 

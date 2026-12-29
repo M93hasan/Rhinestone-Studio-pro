@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { CircleDot, FileUp, Layers, Shapes, Sparkles } from 'lucide-react';
+import { Pencil, CircleDot, FileUp, Layers, Shapes, Sparkles } from 'lucide-react';
 import type { LayoutModeId, LayoutModeOption, ShapePreset, StoneSizeSpec } from '../types/studio';
 import { LayoutPatternIcon, ShapeThumbnail } from './icons/StudioIcons';
 import { StoneCatalogEditor } from './StoneCatalogEditor';
@@ -56,6 +56,7 @@ export function LeftSidebar({
   onSelectLayoutMode,
 }: LeftSidebarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const editor = useRef<{ edit: (id: string) => void }>(null);
   const projectInputRef = useRef<HTMLInputElement>(null);
 
   const detailCount = customShape?.detailContours?.length ?? 0;
@@ -317,10 +318,10 @@ export function LeftSidebar({
             const checked = selectedSizeIds.includes(stone.id);
             const checkboxId = `stone-size-${stone.id}`;
             return (
+              <div key={stone.id} className="relative">
               <label
-                key={stone.id}
                 htmlFor={checkboxId}
-                className={`studio-transition studio-interactive flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 ${
+                className={`studio-transition studio-interactive flex cursor-pointer items-center gap-2.5 rounded-xl border pl-3 pr-10 py-2 ${
                   checked
                     ? 'border-[var(--studio-accent)] bg-[var(--studio-accent-soft)]/35'
                     : 'border-[var(--studio-border)] bg-[var(--studio-surface)]'
@@ -346,17 +347,21 @@ export function LeftSidebar({
                     <span className="text-xs text-[var(--studio-muted)]">{stone.label}</span>
                   </div>
                   <div className="font-mono-num mt-0.5 flex items-center gap-2 text-[11px] text-[var(--studio-muted)]">
-                    <span>Taş: {stone.stoneDiameter.toFixed(1)} mm</span>
-                    <span aria-hidden="true">·</span>
-                    <span>Delik: {stone.holeDiameter.toFixed(1)} mm</span>
+                    <span>Ø {stone.stoneDiameter} mm</span>
                   </div>
                 </div>
               </label>
+              <button type="button" title="Ölçüyü düzenle" aria-label={stone.ssCode + ' ölçüsünü düzenle'}
+                className="absolute right-1 top-1/2 -translate-y-1/2 rounded-lg p-2 hover:bg-[var(--studio-accent-soft)]"
+                onClick={() => editor.current?.edit(stone.id)}>
+                <Pencil size={15} aria-hidden="true"/>
+              </button>
+              </div>
             );
           })}
         </div>
 
-        <StoneCatalogEditor catalog={stoneCatalog} onSave={onSaveStone} />
+        <StoneCatalogEditor ref={editor} catalog={stoneCatalog} onSave={onSaveStone} />
         {selectedSizeIds.length === 0 && (
           <p
             role="alert"

@@ -131,7 +131,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
   },
 ];
 
-// Approximate flatback SS diameters; actual stones vary by maker. Both values remain editable.
+// Approximate flatback SS diameters; actual stones vary by maker. The laser follows the physical diameter.
 // Reference: Swarovski Flat Backs SS26 size chart, "Sizes".
 export const STONE_SIZE_CATALOG: StoneSizeSpec[] = [
   { id: 'ss3', ssCode: 'SS3', label: 'Yaklaşık', stoneDiameter: 1.4, holeDiameter: 1.4, colorHex: '#2563eb' },
@@ -142,7 +142,7 @@ export const STONE_SIZE_CATALOG: StoneSizeSpec[] = [
     ssCode: 'SS6',
     label: 'Çok Küçük',
     stoneDiameter: 2.0,
-    holeDiameter: 2.2,
+    holeDiameter: 2.0,
     colorHex: '#0284c7',
   },
   { id: 'ss7', ssCode: 'SS7', label: 'Yaklaşık', stoneDiameter: 2.2, holeDiameter: 2.2, colorHex: '#0369a1' },
@@ -153,7 +153,7 @@ export const STONE_SIZE_CATALOG: StoneSizeSpec[] = [
     ssCode: 'SS10',
     label: 'Küçük',
     stoneDiameter: 2.8,
-    holeDiameter: 3.0,
+    holeDiameter: 2.8,
     colorHex: '#0f766e',
   },
   { id: 'ss12', ssCode: 'SS12', label: 'Yaklaşık', stoneDiameter: 3.2, holeDiameter: 3.2, colorHex: '#16a34a' },
@@ -163,7 +163,7 @@ export const STONE_SIZE_CATALOG: StoneSizeSpec[] = [
     ssCode: 'SS16',
     label: 'Orta',
     stoneDiameter: 4.0,
-    holeDiameter: 4.2,
+    holeDiameter: 4.0,
     colorHex: '#d97706',
   },
   {
@@ -171,7 +171,7 @@ export const STONE_SIZE_CATALOG: StoneSizeSpec[] = [
     ssCode: 'SS20',
     label: 'Büyük',
     stoneDiameter: 4.8,
-    holeDiameter: 5.0,
+    holeDiameter: 4.8,
     colorHex: '#c2410c',
   },
   { id: 'ss24', ssCode: 'SS24', label: 'Yaklaşık', stoneDiameter: 5.4, holeDiameter: 5.4, colorHex: '#b45309' },
@@ -180,7 +180,7 @@ export const STONE_SIZE_CATALOG: StoneSizeSpec[] = [
     ssCode: 'SS30',
     label: 'Ekstra Büyük',
     stoneDiameter: 6.4,
-    holeDiameter: 6.6,
+    holeDiameter: 6.4,
     colorHex: '#be123c',
   },
   { id: 'ss34', ssCode: 'SS34', label: 'Yaklaşık', stoneDiameter: 7.2, holeDiameter: 7.2, colorHex: '#be123c' },
