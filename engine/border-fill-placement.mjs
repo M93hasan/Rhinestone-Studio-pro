@@ -19,6 +19,7 @@ export function placeBorderAndFill({
   outer,
   holes = [],
   borderSize,
+  tagContour = false,
   fillType = 'natural-mixed',
   fillSizes,
   fillSize,
@@ -49,6 +50,7 @@ export function placeBorderAndFill({
     rings: 1,
   });
 
+  if (tagContour) for (const stone of borderStones) stone.contour = true;
   if (fillType === 'natural-mixed') {
     const activeFillSizes = fillSizes && fillSizes.length > 0 ? fillSizes : [borderSize];
     validateSizes(activeFillSizes);

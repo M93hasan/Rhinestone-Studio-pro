@@ -9,8 +9,8 @@ afterEach(() => { cleanup(); localStorage.clear(); });
 describe('Taş ölçüleri', () => {
   it('seçilen taşın tek çapını kaydeder', async () => {
     const user = userEvent.setup(), onSave = vi.fn(), catalog = loadStoneCatalog();
-    render(<StoneCatalogEditor catalog={catalog} onSave={onSave} />);
-    await user.click(screen.getByText('Taş ölçülerini düzenle / ekle'));
+    render(<StoneCatalogEditor form="round" catalog={catalog} onSave={onSave} />);
+    await user.click(screen.getByText('Yuvarlak taş düzenle / ekle'));
     await user.selectOptions(screen.getByLabelText('Düzenlenecek taş boyu'), 'ss20');
     const stone = screen.getByLabelText('Gerçek taş çapı (mm)');
     expect(screen.queryByLabelText('Lazer delik çapı (mm)')).not.toBeInTheDocument();
@@ -22,8 +22,8 @@ describe('Taş ölçüleri', () => {
 
   it('kullanıcıya özel boy ekler ve kaydedilmiş kataloğu geri yükler', async () => {
     const user = userEvent.setup(), onSave = vi.fn(), catalog = loadStoneCatalog();
-    render(<StoneCatalogEditor catalog={catalog} onSave={onSave} />);
-    await user.click(screen.getByText('Taş ölçülerini düzenle / ekle'));
+    render(<StoneCatalogEditor form="round" catalog={catalog} onSave={onSave} />);
+    await user.click(screen.getByText('Yuvarlak taş düzenle / ekle'));
     await user.type(screen.getByLabelText('Taş adı'), 'Özel 3.2');
     await user.type(screen.getByLabelText('Gerçek taş çapı (mm)'), '3.2');
     await user.click(screen.getByRole('button', { name: 'Kataloğa ekle' }));

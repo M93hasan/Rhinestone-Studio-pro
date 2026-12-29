@@ -1,3 +1,4 @@
+import {orientedProfile} from '../../engine/stone-profile.mjs';
 import type { PlacedStone, PreviewDisplayMode } from '../types/studio';
 
 interface RgbColor {
@@ -376,6 +377,24 @@ export function renderStonesOnCanvas(
     const stoneR = (s.stoneDiameter / 2) * scale;
     const holeR = (s.holeDiameter / 2) * scale;
 
+    if(s.form && s.form!=='round'){
+      const {points}=orientedProfile(s);
+      ctx.beginPath();
+      for(const p of points) ctx.lineTo(px+p.x*scale,py+p.y*scale);
+      ctx.closePath();
+      if(showCrystal){
+        ctx.save();
+        ctx.clip();
+        const sprite=cache.getCrystalSprite(s.colorHex,Math.max(8,stoneR*2*dpr));
+        const side=stoneR/sprite.logicalRadiusRatio;
+        ctx.drawImage(sprite.canvas,px-side/2,py-side/2,side,side);
+        ctx.restore();
+      }
+      ctx.strokeStyle=s.colorHex;
+      ctx.lineWidth=1;
+      ctx.stroke();
+      continue;
+    }
     if (showCrystal && stoneR > 0.25) {
       const sprite = cache.getCrystalSprite(s.colorHex, Math.max(8, stoneR * 2 * dpr));
       const drawSize = stoneR / sprite.logicalRadiusRatio;

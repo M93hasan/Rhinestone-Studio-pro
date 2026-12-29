@@ -252,3 +252,30 @@ progress.studio-progress:indeterminate {
   .canvas-row button, .canvas-row select { min-height: 37px; }
   .studio-canvas-frame { min-block-size: 35rem; }
 }
+
+.setup-choice {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  padding: .75rem;
+  border: 1px solid var(--studio-border);
+  border-radius: .75rem;
+  cursor: pointer;
+  text-align: left;
+  font-weight: 600;
+  font-size: .875rem;
+}
+.setup-choice:hover { background: var(--studio-surface-subtle); }
+.setup-choice:has(:checked), .setup-choice[aria-pressed=true] {
+  background: #fffbeb;
+  border-color: var(--studio-accent);
+}
+#heading-shapes, #heading-stones, #heading-layouts { scroll-margin-top: 4rem; }
+
+/* Keep the design in view when editing on compact displays. */
+.canvas-row select { max-inline-size: 100%; min-inline-size: 0; }
+.selection-tools { max-block-size: 24dvh; overflow: auto; }
+@media (max-width: 1023px) {
+  .studio-canvas-frame { order: -1; }
+  .studio-canvas-frame > .relative.flex-1 { min-block-size: 18rem; }
+}

@@ -66,7 +66,7 @@ export function buildCutDxfExport(
 ): CutDxfExportResult {
   const reference = options?.includeReference && options.shape ? shapeToDxfReference(options.shape) : undefined;
   const dxfText = exportCutDxf(
-    stones.map((s) => ({ x: s.x, y: s.y, holeDiameter: s.holeDiameter })),
+    stones.map((s) => ({ angle:s.angle,form:s.form,width:s.width,height:s.height,x: s.x, y: s.y, holeDiameter: s.holeDiameter })),
     {
       heightMm: options?.heightMm ?? options?.shape?.heightMm,
       includeReference: Boolean(reference),
@@ -83,8 +83,8 @@ export function buildCutDxfExport(
   if (parsed.header?.insUnits !== 4) {
     throw new Error('Üretilen DXF dosyası milimetre birimini ($INSUNITS=4) kaybetti.');
   }
-  const holeCircles = (parsed.entities ?? []).filter((e) => e.type === 'CIRCLE' && e.layer === 'HOLES');
-  if (holeCircles.length !== stones.length) {
+  const cuts = (parsed.entities ?? []).filter((e) => (e.type === 'CIRCLE'||e.type==='LWPOLYLINE') && e.layer === 'HOLES');
+  if (cuts.length !== stones.length) {
     throw new Error('Üretilen DXF dosyasındaki delik sayısı yerleşimle uyuşmuyor.');
   }
 

@@ -1,4 +1,7 @@
-import { useRef } from 'react';
+import {FormTabs} from './FormTabs';
+import type {Form} from '../../engine/stone-profile.mjs';
+import {measure} from '../services/forms';
+import { useState, useRef } from 'react';
 import { Pencil, CircleDot, FileUp, Layers, Shapes, Sparkles } from 'lucide-react';
 import type { LayoutModeId, LayoutModeOption, ShapePreset, StoneSizeSpec } from '../types/studio';
 import { LayoutPatternIcon, ShapeThumbnail } from './icons/StudioIcons';
@@ -55,6 +58,7 @@ export function LeftSidebar({
   selectedLayoutMode,
   onSelectLayoutMode,
 }: LeftSidebarProps) {
+  const [form,setForm]=useState<Form>('round');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const editor = useRef<{ edit: (id: string) => void }>(null);
   const templateRef = useRef<HTMLInputElement>(null);
@@ -69,6 +73,11 @@ export function LeftSidebar({
       aria-label="Şekil, taş boyu ve yerleşim seçimi"
       className="studio-panel studio-panel-scroll flex flex-col gap-5 p-4"
     >
+      <nav aria-label="Düzenleme bölümleri" className="sticky -top-4 z-10 -mx-1 -mb-2 flex gap-1 bg-white py-2 text-xs font-semibold">
+        {([['heading-shapes','Şekil'],['heading-stones','Taşlar'],['heading-layouts','Yerleşim']] as const).map(([id,label])=>
+          <button key={id} className="flex-1 rounded-lg border border-stone-200 bg-stone-50 hover:bg-amber-50"
+            onClick={()=>document.getElementById(id)?.scrollIntoView({block:'start'})}>{label}</button>)}
+      </nav>
       <section aria-label="Proje dosyası">
         <div className="flex gap-2">
           <button type="button" disabled={!projectSaveEnabled} onClick={onSaveProject} className="studio-interactive rounded-lg border border-[var(--studio-border)] px-3 py-2 text-xs font-semibold disabled:opacity-50">Projeyi kaydet</button>
@@ -317,8 +326,9 @@ export function LeftSidebar({
           </span>
         </div>
 
+        <FormTabs value={form} change={setForm} catalog={stoneCatalog} ids={selectedSizeIds}/>
         <div className="flex flex-col gap-1.5">
-          {stoneCatalog.map((stone) => {
+          {stoneCatalog.filter(s=>(s.form??'round')===form).map((stone) => {
             const checked = selectedSizeIds.includes(stone.id);
             const checkboxId = `stone-size-${stone.id}`;
             return (
@@ -351,7 +361,7 @@ export function LeftSidebar({
                     <span className="text-xs text-[var(--studio-muted)]">{stone.label}</span>
                   </div>
                   <div className="font-mono-num mt-0.5 flex items-center gap-2 text-[11px] text-[var(--studio-muted)]">
-                    <span>Ø {stone.stoneDiameter} mm</span>
+                    <span>{measure(stone)}</span>
                   </div>
                 </div>
               </label>
@@ -365,7 +375,7 @@ export function LeftSidebar({
           })}
         </div>
 
-        <StoneCatalogEditor ref={editor} catalog={stoneCatalog} onSave={onSaveStone} />
+        <StoneCatalogEditor key={form} form={form} ref={editor} catalog={stoneCatalog} onSave={onSaveStone} />
         {selectedSizeIds.length === 0 && (
           <p
             role="alert"

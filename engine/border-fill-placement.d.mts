@@ -4,6 +4,7 @@ export interface BorderFillOptions {
   outer: Point[];
   holes?: Point[][];
   borderSize: StoneSize;
+  tagContour?: boolean;
   fillType?: 'natural-mixed' | 'grid' | 'honeycomb';
   fillSizes?: StoneSize[];
   fillSize?: StoneSize;

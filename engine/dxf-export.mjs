@@ -1,3 +1,4 @@
+import {orientedProfile} from './stone-profile.mjs';
 import { cutColors } from './cut-colors.mjs';
 /**
  * R2000 (AC1015) milimetre tabanlı DXF kesim çıktısı.
@@ -98,9 +99,19 @@ export function exportCutDxf(stones, options = {}) {
   };
 
   let entities = '';
-  const colors = cutColors(stones);
+  // Same enclosing diameter may represent several distinct cut profiles.
+  const key=s=>JSON.stringify([s.holeDiameter,s.form??'round',s.width,s.height]);
+  const keys=[...new Set(stones.map(key))].sort((a,b)=>JSON.parse(a)[0]-JSON.parse(b)[0]||a.localeCompare(b));
+  const palette=cutColors(keys.map((_,i)=>({holeDiameter:i})));
+  const colors=new Map(keys.map((k,i)=>[k,palette.get(i)]));
   for (const s of stones) {
-    entities += circleEntity(s.x, s.y, s.holeDiameter / 2, 'HOLES', colors.get(s.holeDiameter)?.aci);
+    if(s.form!==undefined && s.form!=='round'){
+      const {points,diameter}=orientedProfile(s);
+      if(Math.abs(diameter-s.holeDiameter)>1e-7) throw new Error('Kesim ölçüsü uyuşmuyor.');
+      entities+=polylineEntity(points.map(p=>({x:p.x+s.x,y:p.y+s.y})),true,'HOLES',colors.get(key(s))?.aci);
+      continue;
+    }
+    entities += circleEntity(s.x, s.y, s.holeDiameter / 2, 'HOLES', colors.get(key(s))?.aci);
   }
 
   if (reference) {

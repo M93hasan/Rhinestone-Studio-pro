@@ -77,7 +77,7 @@ export function LicenseDialog({
       setFullName('');
       setEmail('');
       setCompany('');
-      setFeedback('Yeni kullanıcı kaydı oluşturuldu: 5 ücretsiz SVG indirme hakkı tanımlandı.');
+      setFeedback('Yeni kullanıcı kaydı oluşturuldu: 5 ücretsiz DXF indirme hakkı tanımlandı.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Kayıt oluşturulamadı.');
     } finally {

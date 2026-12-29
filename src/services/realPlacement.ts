@@ -1,3 +1,5 @@
+import {stoneArea} from './forms';
+import { combineContour } from './contourLayer';
 import { absoluteAxis } from './gradientAxis';
 import { placeStones } from '../../engine/placement.mjs';
 import { placeDensityGradient, placeSizeGradient } from '../../engine/gradient-placement.mjs';
@@ -15,7 +17,7 @@ import { placeAlongLine } from '../../engine/line-placement.mjs';
 import { placeGridStones } from '../../engine/grid-placement.mjs';
 import { checkBoundaries } from './boundaryCheck';
 import { runNaturalMixedOptimization } from './optimizerBridge';
-import { computeActualRatios, computePlacementMetrics } from './placementMetrics';
+import { computeShapeArea, buildPlacementResultFromStones, computeActualRatios, computePlacementMetrics } from './placementMetrics';
 import { getNormalizedTargetRatios } from './ratioUtils';
 import type { PlacedStone as EngineStone } from '../../engine/placement.mjs';
 import type {
@@ -208,6 +210,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
           outer: component.outer,
           holes: component.holes,
           borderSize,
+          tagContour:true,
           fillType,
           fillSizes: sizes,
           fillSize,
@@ -353,7 +356,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
       ...stone,
       id: `${size.id}-${index + 1}`,
       sizeId: size.id,
-      ssCode: size.ssCode,
+      form:size.form,width:size.width,height:size.height, ssCode: size.ssCode,
       colorHex: size.colorHex,
     };
   });
@@ -431,6 +434,50 @@ export async function runPlacementAsync(
   if (!sizes.length) throw new Error('Önizleme için en az bir taş boyu seçin.');
   if (shape.isOpen && settings.layoutMode !== 'line' && settings.layoutMode !== 'double-line') {
     throw new Error('Açık çizgiler için çizgi takibini veya çift çizgi takibini seçin.');
+  }
+
+  if (settings.contourSizeId) {
+    const fillSizes=sizes.filter(s=>settings.selectedSizeIds.includes(s.id));
+    const edgeSize=sizes.find(s=>s.id===settings.contourSizeId);
+    const base:PlacementSettings={...settings,contourSizeId:undefined};
+    if (settings.layoutMode==='border-fill') {
+      base.layoutMode=settings.borderFillType==='grid' || settings.borderFillType==='honeycomb'
+        ? settings.borderFillType : 'free-mix';
+      base.lineSizeId=settings.fillSizeId;
+    }
+    // These modes already provide their own border or have no closed area.
+    if (!edgeSize || shape.isOpen || settings.layoutMode==='contour')
+      return runPlacementAsync(shape,fillSizes,base,options);
+    const start=performance.now();
+    const line=settings.layoutMode==='line' || settings.layoutMode==='double-line';
+    const lineSize=fillSizes.find(s=>s.id===settings.lineSizeId) ?? fillSizes[0];
+    const lineBand=line ? (lineSize?.stoneDiameter ?? 0)/2+settings.gap+
+      (settings.layoutMode==='line'?Math.abs(settings.lineOffset ?? 0):settings.doubleLineOffset ?? 1) : 0;
+    const edge=calculatePlacement(shape,[edgeSize],{...base,layoutMode:'contour',density:100,
+      selectedSizeIds:[edgeSize.id],lineSizeId:edgeSize.id,edgeGap:settings.edgeGap+lineBand})
+      .stones.map(s=>({...s,contour:true,id:'contour:'+s.id}));
+    const area=computeShapeArea(shape);
+    const edgeCoverage=area>0 ? edge.length*stoneArea(edgeSize)*100/area : 0;
+    const join=(stones:PlacementResult["stones"])=>combineContour(edge,stones,sizes,settings.gap);
+    const inset=edge.length && !line ? edgeSize.stoneDiameter+settings.gap+0.0001 : 0;
+    const fill=await runPlacementAsync(shape,fillSizes,{...base,edgeGap:settings.edgeGap+inset},{
+      ...options,
+      onProgress:options?.onProgress ? progress=>{
+        const bestStones=progress.bestStones && join(progress.bestStones);
+        const bestCoveragePercent=bestStones && area>0
+          ? bestStones.reduce((sum,s)=>sum+stoneArea(s),0)*100/area
+          : progress.bestCoveragePercent+edgeCoverage;
+        options.onProgress?.({...progress,bestStones,bestCoveragePercent,
+          initialStoneCount:progress.initialStoneCount+edge.length,
+          bestStoneCount:bestStones?.length ?? progress.bestStoneCount+edge.length});
+      } : undefined,
+    });
+    const stones=join(fill.stones);
+    const layoutWarning=!edge.length ? 'Kontur taşı sığmadı. Daha küçük bir boy seçin.' :
+      stones.length===edge.length ? 'Yalnızca kontur sığdı. İç dolgu için daha küçük taş seçin.' : fill.layoutWarning;
+    return buildPlacementResultFromStones({shape,settings,sizes,stones,layoutWarning,
+      elapsedMs:performance.now()-start,initialStoneCount:options?.initialStoneCount ?? stones.length,
+      completedVariants:fill.metrics?.completedVariants,optimizationLevel:fill.optimizationLevel,ratioMode:fill.ratioMode});
   }
 
   const shouldUseOptimizer =

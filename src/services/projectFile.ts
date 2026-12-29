@@ -27,12 +27,13 @@ const fail = (): never => { throw new Error('Geçersiz veya desteklenmeyen proje
 export function serializeProject(project: Project): string {
   // Preserve chosen colours unless two used diameters have the same colour.
   const used=new Set(project.result.stones.map(s=>s.sizeId));
-  const colors=new Map<number,string>();
+  const key=(s:StoneSizeSpec|PlacementResult['stones'][number])=>JSON.stringify([s.form??'round',s.width,s.height,s.stoneDiameter]);
+  const colors=new Map<string,string>();
   const taken=new Set<string>();
   let index=0;
   const catalog=project.catalog.map(size=>{
     if (!used.has(size.id)) return size;
-    const diameter=size.stoneDiameter;
+    const diameter=key(size);
     let colorHex=colors.get(diameter) ?? size.colorHex;
     if (!colors.has(diameter)) {
       while (taken.has(colorHex.toLowerCase())) {
@@ -43,7 +44,7 @@ export function serializeProject(project: Project): string {
     }
     return {...size,colorHex};
   });
-  const stones=project.result.stones.map(s=>({...s,colorHex:colors.get(s.stoneDiameter) ?? s.colorHex}));
+  const stones=project.result.stones.map(s=>({...s,colorHex:colors.get(key(s)) ?? s.colorHex}));
   const json = JSON.stringify({ format: 'rhinestone-studio-project', version: 1, ...project,
     catalog, result:{...project.result,stones} });
   if (new Blob([json]).size > MAX_PROJECT_BYTES) throw new Error('Proje dosyası 10 MB sınırını aşıyor.');
@@ -78,13 +79,17 @@ export function parseProject(text: string): Project {
   if (data.displayMode !== undefined && !['realistic', 'technical', 'holes', 'both'].includes(String(data.displayMode))) return fail();
   if (!Array.isArray(r.stones) || r.stones.length > 20000 || r.stones.length * vertices > 20000000) return fail();
   if (p.spreadLarge !== undefined && typeof p.spreadLarge !== 'boolean') return fail();
+  if (p.contourSizeId !== undefined && (typeof p.contourSizeId !== 'string' || !ids.has(p.contourSizeId))) return fail();
   const selected = new Set(p.selectedSizeIds as string[]);
+  if (typeof p.contourSizeId === 'string') selected.add(p.contourSizeId);
   const map = new Map(catalog.map(x => [x.id,x]));
   const stones = r.stones.map((v, index) => {
     if (!object(v) || !point(v) || typeof v.sizeId !== 'string' || (!selected.has(v.sizeId) && v.manual !== true)) return fail();
     const size = map.get(v.sizeId); if (!size) return fail();
     const groupId = v.manual && typeof v.groupId==='string' && /^group:[0-9:]+$/.test(v.groupId) && v.groupId.length<80 ? v.groupId : undefined;
-    return { ...(groupId ? {groupId} : {}), ...(v.manual && v.locked===true ? {locked:true} : {}), ...(v.manual === true ? {manual:true} : {}), id: `${size.id}-${index + 1}`, x: v.x as number, y: v.y as number, sizeId: size.id, ssCode: size.ssCode, stoneDiameter: size.stoneDiameter, holeDiameter: size.holeDiameter, colorHex: size.colorHex };
+    if (v.angle!==undefined && !number(v.angle,0,360)) return fail();
+    const contour=v.contour===true && (v.sizeId===p.contourSizeId || p.layoutMode==='border-fill');
+    return { ...(typeof v.angle==="number"?{angle:v.angle}:{}), ...(contour?{contour:true}:{}), ...(groupId ? {groupId} : {}), ...(v.manual && v.locked===true ? {locked:true} : {}), ...(v.manual === true ? {manual:true} : {}), id: `${size.id}-${index + 1}`, x: v.x as number, y: v.y as number, sizeId: size.id, form:size.form,width:size.width,height:size.height, ssCode: size.ssCode, stoneDiameter: size.stoneDiameter, holeDiameter: size.holeDiameter, colorHex: size.colorHex };
   });
   if (d !== null && d !== undefined && (!object(d) || !string(d.text, MAX_PROJECT_BYTES) || !string(d.fileName) || !number(d.scale, 0.000001, 1e7) || !strings(d.selectedLayers))) return fail();
   const shape = { ...s, id: 'custom-svg' } as unknown as ShapePreset;

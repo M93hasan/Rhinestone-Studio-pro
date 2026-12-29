@@ -1,3 +1,4 @@
+import type {ProfileSpec} from '../../engine/stone-profile.mjs';
 /**
  * Yerleşim motoru ve arayüz arasındaki deneysel tipler.
  */
@@ -66,7 +67,7 @@ export interface ShapePreset {
   heightMm: number;
 }
 
-export interface StoneSizeSpec {
+export interface StoneSizeSpec extends ProfileSpec {
   id: string;
   ssCode: string;
   label: string;
@@ -194,14 +195,17 @@ export interface PlacementSettings {
   doubleLineSide?: DoubleLineSide;
   /** Kenar ve iç dolgu modunda kenar taş boyu ID */
   borderSizeId?: string;
+  contourSizeId?: string;
   /** Kenar ve iç dolgu modunda iç dolgu türü */
   borderFillType?: BorderFillType;
   /** Kenar ve iç dolgu modunda tek boy iç dolgu taş ID */
   fillSizeId?: string;
 }
 
-export interface PlacedStone {
+export interface PlacedStone extends ProfileSpec {
+  angle?: number;
   manual?: boolean;
+  contour?: boolean;
   groupId?: string;
   locked?: boolean;
   id: string;
