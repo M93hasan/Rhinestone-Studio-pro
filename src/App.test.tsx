@@ -1,12 +1,18 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { SHAPE_PRESETS, STONE_SIZE_CATALOG } from './data/presets';
 import { calculatePlacement } from './services/realPlacement';
 import { serializeProject } from './services/projectFile';
 import type { PlacementSettings } from './types/studio';
 
+// jsdom runs the real optimizer without a Web Worker. Use quick previews
+// for interaction tests, and exercise the full defaults in the quality test.
+configure({ asyncUtilTimeout: 8000 });
+beforeEach(() => {
+  localStorage.setItem('rhinestone-placement-preferences-v1', JSON.stringify({ optimizationLevel: 'quick' }));
+});
 afterEach(() => localStorage.clear());
 
 describe('Rhinestone Studio Pro Arayüzü', () => {
@@ -243,7 +249,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
       URL.revokeObjectURL = origRevoke;
       anchorClickSpy.mockRestore();
     }
-  });
+  }, 15000);
 
   it('yeni yerleşim türlerine geçildiğinde yalnızca o türe ait ayarları gösterir ve önizlemeyi günceller', async () => {
     const user = userEvent.setup();
@@ -339,6 +345,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
 
   it('Yerleşim Kalitesi, Oran Hassasiyeti, Yerleşim Analizi ve Doluluğu Optimize Et akışını çalıştırır', async () => {
     const user = userEvent.setup();
+    localStorage.removeItem('rhinestone-placement-preferences-v1');
     render(<App />);
 
     // Yerleşim Kalitesi varsayılan olarak Sık seçili olmalı ve tüm seçenekler bulunmalı
@@ -383,11 +390,11 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
       expect(screen.getByRole('button', { name: 'Optimize Edilmiş Yerleşim' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Geri Al' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Optimize Edilmiş Sonucu Kullan' })).toBeInTheDocument();
-    }, { timeout: 5000 });
+    }, { timeout: 18000 });
 
     await user.click(screen.getByRole('button', { name: 'Geri Al' }));
     expect(screen.queryByText('Yerleşim Karşılaştırması')).not.toBeInTheDocument();
-  }, 20000);
+  }, 40000);
 });
 
 

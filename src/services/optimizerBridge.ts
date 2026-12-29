@@ -1,4 +1,4 @@
-import { placeStones } from '../../engine/placement.mjs';
+import { optimizePlacement } from '../../engine/optimization/index.mjs';
 import { checkClearances } from '../../engine/clearance.mjs';
 import { checkBoundaries } from './boundaryCheck';
 import { computeActualRatios, computePlacementMetrics } from './placementMetrics';
@@ -58,8 +58,11 @@ export type ExternalOptimizePlacementFn = (
 let registeredExternalOptimizer: ExternalOptimizePlacementFn | null = null;
 
 export function registerExternalOptimizer(fn: ExternalOptimizePlacementFn | null): void {
-  registeredExternalOptimizer = fn;
+  registeredExternalOptimizer = fn ?? optimizePlacement;
 }
+
+// Both the module Worker and the main-thread adapter load this module.
+registerExternalOptimizer(optimizePlacement);
 
 export function hasExternalOptimizer(): boolean {
   return registeredExternalOptimizer !== null;
@@ -70,28 +73,28 @@ export function getDefaultVariantCount(level: OptimizationLevel): number {
     case 'quick':
       return 1;
     case 'balanced':
-      return 4;
+      return 3;
     case 'dense':
       return 8;
     case 'maximum':
-      return 16;
+      return 20;
     case 'ultra':
-      return 28;
+      return 50;
   }
 }
 
 export function getDefaultTimeBudgetMs(level: OptimizationLevel): number {
   switch (level) {
     case 'quick':
-      return 1500;
+      return 500;
     case 'balanced':
-      return 3500;
+      return 2000;
     case 'dense':
-      return 7000;
+      return 5000;
     case 'maximum':
-      return 14000;
+      return 15000;
     case 'ultra':
-      return 28000;
+      return 60000;
   }
 }
 
@@ -151,37 +154,6 @@ function deduplicateMultiComponentStones(
   });
 }
 
-function applyDensityThinning(
-  placed: EngineStone[],
-  densityValue: number,
-  seed: number,
-): EngineStone[] {
-  if (densityValue >= 100) return placed;
-  const density = Math.max(10, Math.min(100, densityValue));
-  const groups = new Map<string, Array<{ index: number; score: number }>>();
-  placed.forEach((stone, index) => {
-    let n = (index + 1) ^ Math.trunc(seed);
-    n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
-    n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
-    const score = (n ^ (n >>> 16)) >>> 0;
-    const group = groups.get(stone.id) ?? [];
-    group.push({ index, score });
-    groups.set(stone.id, group);
-  });
-  const keep = new Set<number>();
-  for (const group of groups.values()) {
-    group.sort((a, b) => a.score - b.score || a.index - b.index);
-    for (const item of group.slice(0, Math.round((group.length * density) / 100))) {
-      keep.add(item.index);
-    }
-  }
-  return placed.filter((_, index) => keep.has(index));
-}
-
-/**
- * Runs natural-mixed optimization via the external Agent 1 optimizer when available,
- * or via the baseline placeStones engine while Agent 1's PR is in progress.
- */
 export async function runNaturalMixedOptimization(params: {
   shape: ShapePreset;
   sizes: StoneSizeSpec[];
@@ -272,6 +244,7 @@ export async function runNaturalMixedOptimization(params: {
 
   if (registeredExternalOptimizer) {
     if (components.length === 1) {
+      let latestSnapshot: PlacedStone[] | undefined;
       const optimizerResult = await registeredExternalOptimizer(
         {
           outer: components[0].outer,
@@ -292,13 +265,11 @@ export async function runNaturalMixedOptimization(params: {
           maxVariants,
           onProgress: (p) => {
             if (!onProgress) return;
-            const mappedBest = p.bestStones
-              ? mapEngineStonesToPlaced(p.bestStones as unknown as EngineStone[], lookup).stones
-              : undefined;
+            if (p.bestStones) latestSnapshot = mapEngineStonesToPlaced(p.bestStones, lookup).stones;
             onProgress({
               ...p,
               initialStoneCount: initialStoneCount ?? p.initialStoneCount,
-              bestStones: mappedBest,
+              bestStones: latestSnapshot,
             });
           },
           shouldCancel: () => shouldCancel?.() ?? false,
@@ -336,6 +307,7 @@ export async function runNaturalMixedOptimization(params: {
             shouldCancel,
           },
         );
+        if (!compRes.valid) externalValid = false;
         parts.push(...(compRes.stones ?? []));
         totalCompleted += compRes.metrics?.completedVariants ?? 1;
         externalWarnings.push(...(compRes.warnings ?? []));
@@ -344,86 +316,7 @@ export async function runNaturalMixedOptimization(params: {
       completedVariants = totalCompleted;
     }
   } else {
-    // Pre-PR bridge: executes real placeStones engine across variants and streams real progress.
-    const variantLimit =
-      optimizationLevel === 'quick' || optimizationLevel === 'balanced'
-        ? 1
-        : optimizationLevel === 'dense'
-          ? onProgress
-            ? 2
-            : 1
-          : Math.min(maxVariants, 6);
-    let baselineCount = initialStoneCount ?? 0;
-
-    for (let v = 0; v < variantLimit; v++) {
-      if (shouldCancel?.()) break;
-      const variantSeed = settings.seed + v;
-      const variantStep =
-        optimizationLevel === 'quick' || v === 0
-          ? settings.step
-          : Math.max(0.75, Number((settings.step * (v % 2 === 1 ? 0.9 : 0.8)).toFixed(2)));
-
-      let candidate = components.flatMap((component) =>
-        placeStones({
-          outer: component.outer,
-          holes: component.holes,
-          sizes: nonZeroSizes,
-          gap: settings.gap,
-          edgeGap: settings.edgeGap,
-          gapBasis: settings.gapBasis,
-          step: variantStep,
-          seed: variantSeed,
-          refine: optimizationLevel !== 'quick' || v === 0,
-          ratios: activeEngineRatios,
-        }),
-      );
-      if (components.length > 1) {
-        candidate = deduplicateMultiComponentStones(candidate, nonZeroSizes, settings.gap, settings.gapBasis);
-      }
-      candidate = applyDensityThinning(candidate, settings.density ?? 100, variantSeed);
-
-      if (v === 0 && initialStoneCount === undefined) {
-        baselineCount = candidate.length;
-      }
-      if (candidate.length >= bestEngineStones.length) {
-        bestEngineStones = candidate;
-      }
-      completedVariants = v + 1;
-
-      if (onProgress && variantLimit > 1) {
-        const mapped = mapEngineStonesToPlaced(bestEngineStones, lookup);
-        const partialMetrics = computePlacementMetrics({
-          shape,
-          stones: mapped.stones,
-          sizes,
-          settings,
-          countsBySize: mapped.countsBySize,
-          targetRatios,
-          actualRatios: computeActualRatios(mapped.countsBySize, sizes, mapped.stones.length),
-          clearance: checkClearances(bestEngineStones, { stoneGap: settings.gap, holeGap: settings.gap, maxExamples: 0 }),
-          boundary: checkBoundaries(shape, bestEngineStones, settings.edgeGap),
-          elapsedMs: performance.now() - start,
-          initialStoneCount: baselineCount,
-          completedVariants,
-        });
-        onProgress({
-          progressPercent: Math.round(((v + 1) / variantLimit) * 100),
-          currentVariant: v + 1,
-          totalVariants: variantLimit,
-          initialStoneCount: baselineCount,
-          bestStoneCount: mapped.stones.length,
-          bestCoveragePercent: partialMetrics.stoneCoveragePercent,
-          elapsedMs: Math.round(performance.now() - start),
-          bestStones: mapped.stones,
-        });
-      }
-
-      if (performance.now() - start >= timeBudgetMs) break;
-      // Yield between variants so CANCEL_OPTIMIZATION can be processed in Worker.
-      if (v + 1 < variantLimit) {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      }
-    }
+    throw new Error('Yerleşim motoru yüklenemedi.');
   }
 
   const { stones, countsBySize } = mapEngineStonesToPlaced(bestEngineStones, lookup);

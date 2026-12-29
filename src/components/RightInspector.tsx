@@ -1354,7 +1354,7 @@ export function RightInspector({
             <div className="flex items-center justify-between gap-2">
               <dt className="text-[var(--studio-muted)]">Optimizasyon süresi</dt>
               <dd className="font-mono-num font-semibold text-[var(--studio-ink)]">
-                {metrics.elapsedMs >= 1000 ? `${fmtTr(metrics.elapsedMs / 1000, 1)} sn` : `${metrics.elapsedMs} ms`}
+                {metrics.elapsedMs >= 1000 ? `${fmtTr(metrics.elapsedMs / 1000, 1)} sn` : `${Math.round(metrics.elapsedMs)} ms`}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-2">
@@ -1404,7 +1404,7 @@ export function RightInspector({
               {shape.widthMm}×{shape.heightMm} mm
             </div>
             <div className="font-mono-num text-[11px] text-[var(--studio-muted)]">
-              {result ? `${result.elapsedMs} ms` : '—'}
+              {result ? `${Math.round(result.elapsedMs)} ms` : '—'}
             </div>
           </div>
         </div>

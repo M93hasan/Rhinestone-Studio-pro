@@ -153,3 +153,24 @@ describe('Harici optimizePlacement API köprüsü', () => {
     expect(receivedSizeIds).toEqual(['ss10']);
   });
 });
+
+it('gerçek motor ile kalpte en az 140 taş ve son geçerli önizlemeyi döndürür', async () => {
+  const selectedSizeIds = ['ss10', 'ss16', 'ss20'];
+  const snapshots: number[] = [];
+  const result = await runNaturalMixedOptimization({
+    shape: SHAPE_PRESETS.find(s => s.id === 'heart')!,
+    sizes: STONE_SIZE_CATALOG.filter(s => selectedSizeIds.includes(s.id)),
+    settings: {
+      shapeId: 'heart', layoutMode: 'natural-mixed', selectedSizeIds,
+      gapBasis: 'hole', gap: 0.4, edgeGap: 0, density: 100, step: 1.25, seed: 1,
+      sizeRatios: { ss10: 43, ss16: 43, ss20: 14 },
+    },
+    optimizationLevel: 'dense', ratioMode: 'balanced', maxVariants: 3, timeBudgetMs: 25000,
+    onProgress: p => snapshots.push(p.bestStones?.length ?? 0),
+  });
+  expect(result.valid).toBe(true);
+  expect(result.totalStones).toBeGreaterThanOrEqual(140);
+  expect(result.metrics?.minimumHoleGap).toBeGreaterThanOrEqual(0.4);
+  expect(result.metrics?.stoneCoveragePercent).toBeGreaterThanOrEqual(59.9);
+  expect(snapshots.at(-1)).toBe(result.totalStones);
+}, 30000);
