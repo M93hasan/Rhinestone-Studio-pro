@@ -366,7 +366,30 @@ export const SelectionTools = memo(function SelectionTools({
             setDrag({ ...drag, end, path: path ? [...path, end] : undefined });
           }}
         >
-          {selected.map((s) => (
+          {selected.length > 200 ? (() => {
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            for (let i = 0; i < selected.length; i++) {
+              const s = selected[i];
+              const r = s.stoneDiameter / 2;
+              if (s.x - r < minX) minX = s.x - r;
+              if (s.y - r < minY) minY = s.y - r;
+              if (s.x + r > maxX) maxX = s.x + r;
+              if (s.y + r > maxY) maxY = s.y + r;
+            }
+            return (
+              <rect
+                data-large-selection-bounds="true"
+                x={minX + dx}
+                y={minY + dy}
+                width={Math.max(1, maxX - minX)}
+                height={Math.max(1, maxY - minY)}
+                stroke={locked ? '#c2410c' : '#0369a1'}
+                strokeWidth={2 / scale}
+                strokeDasharray={`${4 / scale} ${3 / scale}`}
+                fill="#38bdf822"
+              />
+            );
+          })() : selected.map((s) => (
             <g
               key={s.id}
               transform={`translate(${s.x + dx} ${s.y + dy})`}

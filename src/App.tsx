@@ -30,6 +30,8 @@ import {
 import { PlacementAdapter } from './services/placementAdapter';
 import { MAX_CUT_EXPORT_STONES } from './services/exportLimits';
 import { clearAutosaveDraft, loadAutosaveDraft, saveAutosaveDraft, type AutosaveDraft } from './services/autosave';
+import { calculateRegionalLayersPlacement, type StudioRegionLayer } from './services/layersAndRegions';
+import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { buildCutDxfExport, cutDxfFilename, shapeToDxfReference } from './services/dxfExport';
 import { importDxfShape, isDxfContent } from './services/dxfImport';
 import { importSvgShape, scaleShapePreset } from './services/svgImport';
@@ -114,6 +116,8 @@ export function App() {
   const [backendMode, setBackendMode] = useState<BackendMode>(import.meta.env.DEV ? 'local' : 'cloudflare');
   const [activeLicense, setActiveLicense] = useState<EvaluatedLicense | null>(null);
   const [licenseDialogOpen, setLicenseDialogOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [regions, setRegions] = useState<StudioRegionLayer[]>([]);
   const [adminDialogOpen, setAdminDialogOpen] = useState(() => isAdminLocation());
 
   const adapterRef = useRef<PlacementAdapter | null>(null);
@@ -246,7 +250,7 @@ export function App() {
   );
   const placementSizes=useMemo(()=>stoneCatalog.filter(s=>settings.selectedSizeIds.includes(s.id) ||
     s.id===settings.contourSizeId),[stoneCatalog,settings.selectedSizeIds,settings.contourSizeId]);
-  const requestKey = JSON.stringify([activeShape, placementSizes, settings, runCounter]);
+  const requestKey = JSON.stringify([activeShape, placementSizes, settings, regions, runCounter]);
   const prevSettingsRef = useRef<PlacementSettings>(settings);
   const prevShapeWidthRef = useRef<number>(activeShape.widthMm);
   const explicitRunRef = useRef<boolean>(false);
@@ -389,11 +393,29 @@ export function App() {
       };
     }
 
+    if (regions.length > 0 && !activeShape.isOpen) {
+      try {
+        const layered = calculateRegionalLayersPlacement(activeShape, regions, stoneCatalog, settings);
+        completedKey.current = requestKey;
+        setResult(layered);
+        setIsOptimizing(false);
+        setStatus('ready');
+      } catch (err: unknown) {
+        setIsOptimizing(false);
+        setResult(null);
+        setStatus('error');
+        setErrorMessage(err instanceof Error ? err.message : 'Bölge yerleşimi hesaplanamadı.');
+      }
+      return () => {
+        cancelled = true;
+      };
+    }
+
     runPreviewRequest(undefined, isHeavyMode);
     return () => {
       cancelled = true;
     };
-  }, [started, activeShape, placementSizes, settings, runCounter, requestKey]);
+  }, [started, activeShape, placementSizes, settings, regions, stoneCatalog, runCounter, requestKey]);
 
   const automaticResult = useMemo(() => {
     if (comparisonView === 'previous' && previousResult && optimizedResult) {
@@ -516,12 +538,13 @@ export function App() {
     setStarted(true);
     setDraft(null);
     const sizes = project.catalog.filter(s => project.settings.selectedSizeIds.includes(s.id) || s.id===project.settings.contourSizeId);
-    restoredProject.current = { key: JSON.stringify([project.shape, sizes, project.settings, runCounter]), result: project.result };
+    restoredProject.current = { key: JSON.stringify([project.shape, sizes, project.settings, [], runCounter]), result: project.result };
     const restored: Edit[] = project.result.stones.filter(s => s.manual).map(stone => ({kind:'add',stone}));
     setHistory({shape:project.shape, edits:restored.map(e=>[e]), cursor:restored.length, floor:restored.length});
     setManualBase(project.manualEdits !== false && restored.length === 0);
     setUnsavedManual(false);
     selectTool('pan');
+    setRegions([]);
     setStoneCatalog(project.catalog);
     setManualSizeId(project.settings.selectedSizeIds[0]);
     setCustomShape(project.shape);
@@ -1183,6 +1206,7 @@ export function App() {
         licenseLabel={activeLicense ? formatLicenseBadge(activeLicense) : 'Hesap'}
         licenseActive={Boolean(activeLicense?.canDownload)}
         onOpenLicenseDialog={() => setLicenseDialogOpen(true)}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
         announcement={announcement}
       />
 
@@ -1239,6 +1263,11 @@ export function App() {
           layoutModes={activeShape.isOpen ? LAYOUT_MODES.filter(m=>m.id==='line'||m.id==='double-line'||m.id==='multi-line') : LAYOUT_MODES}
           selectedLayoutMode={settings.layoutMode}
           onSelectLayoutMode={handleSelectLayoutMode}
+          regions={regions}
+          onChangeRegions={(next) => {
+            if (!confirmRecalculation()) return;
+            setRegions(next);
+          }}
         />
 
         <PreviewCanvas
@@ -1302,6 +1331,8 @@ export function App() {
         onSignedIn={handleGoogleSignedIn}
         onSignedOut={handleGoogleSignedOut}
       />
+
+      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
       <AdminPanelDialog
         open={adminDialogOpen}
