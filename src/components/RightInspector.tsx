@@ -1,3 +1,4 @@
+import { MAX_CUT_EXPORT_STONES } from '../services/exportLimits';
 import {measure} from '../services/forms';
 import { ContourChoice } from './ContourChoice';
 import { BarChart3, CheckCircle2, Gauge, History, Percent, Ruler, Shuffle, Square } from 'lucide-react';
@@ -1509,6 +1510,12 @@ export function RightInspector({
             </div>
           </div>
         </div>
+
+        {result && result.totalStones > MAX_CUT_EXPORT_STONES && (
+          <p role="status" className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs text-amber-900">
+            Dışa aktarma kapasitesi: Tek DXF dosyası en fazla {MAX_CUT_EXPORT_STONES.toLocaleString('tr-TR')} taş destekler. Taş sayısını azaltın veya tasarımı bölgelere ayırın.
+          </p>
+        )}
 
         {contourCount>0 && result && <p className="my-2 text-xs text-stone-600">
           Kontur {contourCount} taş · Diğer {result.totalStones-contourCount} taş. Oranlar tüm taşları kapsar.

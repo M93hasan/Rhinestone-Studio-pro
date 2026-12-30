@@ -244,20 +244,29 @@ export async function detectCloudflareBackend(): Promise<boolean> {
   }
 }
 
+async function readApiJson<T>(res: Response, fallbackError: string): Promise<T & { error?: string }> {
+  const contentType = res.headers.get('content-type') ?? '';
+  if (!contentType.includes('application/json')) {
+    if (res.status === 401) throw new Error('Oturum süresi doldu. Lütfen tekrar giriş yapın.');
+    if (res.status === 403) throw new Error('Bu işlem için yönetici yetkisi gerekli.');
+    if (res.status === 429) throw new Error('Çok fazla deneme yapıldı. Lütfen biraz bekleyin.');
+    if (res.status === 503) throw new Error('Sunucu yapılandırması eksik veya servis geçici olarak kullanılamıyor.');
+    throw new Error(`${fallbackError} (HTTP ${res.status})`);
+  }
+  try {
+    return (await res.json()) as T & { error?: string };
+  } catch {
+    throw new Error(`${fallbackError} (Geçersiz sunucu yanıtı)`);
+  }
+}
+
 export async function verifyLicense(
   mode: BackendMode,
   licenseKey: string,
 ): Promise<{ license: EvaluatedLicense; reason: string | null }> {
   const normalized = licenseKey.trim().toUpperCase();
   if (mode === 'cloudflare') {
-    const res = await fetch('/api/license/verify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ licenseKey: normalized }),
-    });
-    const data = (await res.json()) as { license?: EvaluatedLicense; reason?: string | null; error?: string };
-    if (!res.ok || !data.license) throw new Error(data.error || 'Lisans doğrulanamadı.');
-    return { license: data.license, reason: data.reason ?? null };
+    throw new Error('Cloudflare modunda lisans doğrulama için Google veya e-posta oturumu kullanılır.');
   }
 
   const store = loadLocalStore();
@@ -272,14 +281,7 @@ export async function registerNewUserTrial(
   input: { fullName: string; email: string; company?: string },
 ): Promise<EvaluatedLicense> {
   if (mode === 'cloudflare') {
-    const res = await fetch('/api/license/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    });
-    const data = (await res.json()) as { license?: EvaluatedLicense; error?: string };
-    if (!res.ok || !data.license) throw new Error(data.error || 'Kullanıcı kaydı oluşturulamadı.');
-    return data.license;
+    throw new Error('Cloudflare modunda kayıt için Hesap penceresindeki e-posta doğrulama veya Google girişini kullanın.');
   }
 
   return createAdminUserLicense('local', '', {
@@ -296,16 +298,7 @@ export async function consumeOneDownload(
 ): Promise<EvaluatedLicense> {
   const normalized = licenseKey.trim().toUpperCase();
   if (mode === 'cloudflare') {
-    const res = await fetch('/api/license/consume-download', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ licenseKey: normalized }),
-    });
-    const data = (await res.json()) as { license?: EvaluatedLicense; error?: string };
-    if (!res.ok || !data.license) {
-      throw new Error(data.error || 'İndirme hakkı doğrulanamadı.');
-    }
-    return data.license;
+    throw new Error('Cloudflare modunda indirme kotası /api/export/dxf üzerinden otomatik düşülür.');
   }
 
   const store = loadLocalStore();
@@ -333,7 +326,7 @@ export async function fetchAdminLicenses(
     const res = await fetch('/api/admin/overview', {
       headers: {},
     });
-    const data = (await res.json()) as { licenses?: EvaluatedLicense[]; error?: string };
+    const data = await readApiJson<{ licenses?: EvaluatedLicense[] }>(res, 'Yönetici verileri alınamadı.');
     if (!res.ok || !data.licenses) throw new Error(data.error || 'Yönetici verileri alınamadı.');
     return data.licenses;
   }
@@ -345,23 +338,22 @@ export async function createAdminUserLicense(
   _adminToken: string,
   payload: CreateUserLicensePayload,
 ): Promise<EvaluatedLicense> {
+  const fullName = payload.fullName.trim();
+  const email = payload.email.trim().toLowerCase();
+  if (!fullName || !email || !email.includes('@')) {
+    throw new Error('Geçerli ad soyad ve e-posta adresi girin.');
+  }
   if (mode === 'cloudflare') {
     const res = await fetch('/api/admin/users', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, fullName, email }),
     });
-    const data = (await res.json()) as { license?: EvaluatedLicense; error?: string };
-    if (!res.ok || !data.license) throw new Error(data.error || 'Kullanıcı oluşturulamadı.');
+    const data = await readApiJson<{ license?: EvaluatedLicense }>(res, 'Kullanıcı ve lisans oluşturulamadı.');
+    if (!res.ok || !data.license) throw new Error(data.error || 'Kullanıcı ve lisans oluşturulamadı.');
     return data.license;
-  }
-
-  const fullName = payload.fullName.trim();
-  const email = payload.email.trim().toLowerCase();
-  if (!fullName || !email || !email.includes('@')) {
-    throw new Error('Geçerli ad soyad ve e-posta adresi girin.');
   }
   const now = new Date();
   const nowIso = now.toISOString();
@@ -420,7 +412,7 @@ export async function updateAdminLicense(
       },
       body: JSON.stringify(patch),
     });
-    const data = (await res.json()) as { license?: EvaluatedLicense; error?: string };
+    const data = await readApiJson<{ license?: EvaluatedLicense }>(res, 'Lisans güncellenemedi.');
     if (!res.ok || !data.license) throw new Error(data.error || 'Lisans güncellenemedi.');
     return data.license;
   }
@@ -493,7 +485,7 @@ export async function updateAdminUserStatus(
       body: JSON.stringify({ status }),
     });
     if (!res.ok) {
-      const data = (await res.json()) as { error?: string };
+      const data = await readApiJson<Record<string, unknown>>(res, 'Kullanıcı durumu güncellenemedi.');
       throw new Error(data.error || 'Kullanıcı durumu güncellenemedi.');
     }
     return;
@@ -528,7 +520,7 @@ export async function loginAdmin(
     if (!contentType.includes('application/json')) {
       throw new Error('Yönetici API servisine ulaşılamadı (Cloudflare Worker aktif değil).');
     }
-    const data = (await res.json()) as { ok?: boolean; account?: string; error?: string };
+    const data = await readApiJson<{ ok?: boolean; account?: string }>(res, 'Yönetici girişi başarısız.');
     if (!res.ok || !data.ok) {
       throw new Error(data.error || 'Yönetici hesabı veya şifresi hatalı.');
     }

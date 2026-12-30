@@ -28,6 +28,7 @@ import {
   verifyLicense,
 } from './services/licenseClient';
 import { PlacementAdapter } from './services/placementAdapter';
+import { MAX_CUT_EXPORT_STONES } from './services/exportLimits';
 import { buildCutDxfExport, cutDxfFilename, shapeToDxfReference } from './services/dxfExport';
 import { importDxfShape, isDxfContent } from './services/dxfImport';
 import { importSvgShape, scaleShapePreset } from './services/svgImport';
@@ -964,22 +965,28 @@ export function App() {
       ? 'Güncel yerleşimin tamamlanmasını bekleyin.'
       : activeResult.totalStones === 0
         ? 'Önce en az bir taş yerleştirin.'
-        : (activeResult.metrics?.collisionCount ?? 0) > 0 ||
-            !activeResult.clearance ||
-            activeResult.clearance.stone.violations > 0 ||
-            activeResult.clearance.hole.violations > 0
-          ? 'İndirmek için taş aralığı ihlallerini giderin.'
-          : !isLineMode &&
-              ((activeResult.metrics?.boundaryViolationCount ?? 0) > 0 ||
-                !activeResult.boundary ||
-                activeResult.boundary.stoneViolations > 0 ||
-                activeResult.boundary.holeViolations > 0)
-            ? 'İndirmek için taş sınırı ihlallerini giderin.'
-            : null;
+        : activeResult.totalStones > MAX_CUT_EXPORT_STONES
+          ? `DXF kesim dışa aktarma en fazla ${MAX_CUT_EXPORT_STONES.toLocaleString('tr-TR')} taş destekler (mevcut: ${activeResult.totalStones.toLocaleString('tr-TR')}).`
+          : (activeResult.metrics?.collisionCount ?? 0) > 0 ||
+              !activeResult.clearance ||
+              activeResult.clearance.stone.violations > 0 ||
+              activeResult.clearance.hole.violations > 0
+            ? 'İndirmek için taş aralığı ihlallerini giderin.'
+            : !isLineMode &&
+                ((activeResult.metrics?.boundaryViolationCount ?? 0) > 0 ||
+                  !activeResult.boundary ||
+                  activeResult.boundary.stoneViolations > 0 ||
+                  activeResult.boundary.holeViolations > 0)
+              ? 'İndirmek için taş sınırı ihlallerini giderin.'
+              : null;
   const canExportDxf = exportReason === null;
 
   const handleExportDxf = useCallback(async () => {
     if (!canExportDxf || !activeResult || exporting.current) return;
+    if (activeResult.totalStones > MAX_CUT_EXPORT_STONES) {
+      setErrorMessage(`DXF kesim dışa aktarma en fazla ${MAX_CUT_EXPORT_STONES.toLocaleString('tr-TR')} taş destekler.`);
+      return;
+    }
     if (!activeLicense) {
       setErrorMessage('DXF indirmek için giriş yap.');
       setLicenseDialogOpen(true);
