@@ -1,3 +1,4 @@
+import { checkClearances } from '../../engine/clearance.mjs';
 import parseString from 'dxf/lib/parseString';
 import { exportCutDxf, type DxfExportReference } from '../../engine/dxf-export.mjs';
 import type { PlacedStone, ShapePreset } from '../types/studio';
@@ -62,8 +63,12 @@ export function shapeToDxfReference(shape: ShapePreset): DxfExportReference {
 export function buildCutDxfExport(
   stones: PlacedStone[],
   shapeName: string,
-  options?: { heightMm?: number; includeReference?: boolean; shape?: ShapePreset },
+  options?: { heightMm?: number; includeReference?: boolean; shape?: ShapePreset; gap?: number },
 ): CutDxfExportResult {
+  if (stones.length === 0 || stones.length > 20000) throw new Error('Geçersiz taş sayısı.');
+  const gap = options?.gap ?? 0;
+  const clearance = checkClearances(stones, { stoneGap: gap, holeGap: gap, maxExamples: 0 });
+  if (clearance.stone.violations || clearance.hole.violations) throw new Error('Taş veya delik aralığı ihlali var.');
   const reference = options?.includeReference && options.shape ? shapeToDxfReference(options.shape) : undefined;
   const dxfText = exportCutDxf(
     stones.map((s) => ({ angle:s.angle,form:s.form,width:s.width,height:s.height,x: s.x, y: s.y, holeDiameter: s.holeDiameter })),
