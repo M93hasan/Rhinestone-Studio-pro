@@ -1,7 +1,12 @@
 import { ProductionPanel, type GradeExport } from './ProductionPanel';
+import { MAX_CUT_EXPORT_STONES } from '../services/exportLimits';
 import {measure} from '../services/forms';
 import { ContourChoice } from './ContourChoice';
-import { BarChart3, CheckCircle2, Gauge, History, Percent, Ruler, Shuffle, Square } from 'lucide-react';
+import { MockupPanel } from './MockupPanel';
+import { FootwearPanel } from './FootwearPanel';
+import type { ProductMockupConfig } from '../services/productMockup';
+import type { GradedShoeSizeResult } from '../services/footwearTools';
+import { BarChart3, CheckCircle2, Gauge, History, Percent, Redo2, Ruler, Shuffle, Square, Undo2 } from 'lucide-react';
 import {
   computeMaxRatioDeviation,
   isRatioWithinTolerance,
@@ -30,6 +35,10 @@ interface RightInspectorProps {
   onRerunWithNewSeed: () => void;
   onChangeRatio?: (sizeId: string, value: number) => void;
   onNormalizeRatios?: () => void;
+  canUndoSettings?: boolean;
+  canRedoSettings?: boolean;
+  onUndoSettings?: () => void;
+  onRedoSettings?: () => void;
   selectedSizes: StoneSizeSpec[];
   catalog: StoneSizeSpec[];
   summarySizes?: StoneSizeSpec[];
@@ -45,6 +54,11 @@ interface RightInspectorProps {
   onSelectComparisonView?: (view: 'previous' | 'optimized') => void;
   onRevertToPrevious?: () => void;
   onCommitOptimizedResult?: () => void;
+  mockup?: ProductMockupConfig | null;
+  onChangeMockup?: (next: ProductMockupConfig | null) => void;
+  pairMirrorActive?: boolean;
+  onTogglePairMirror?: () => void;
+  onExportBatchItem?: (item: GradedShoeSizeResult) => Promise<boolean>;
 }
 
 const OPTIMIZATION_LEVELS: Array<{
@@ -150,6 +164,10 @@ export function RightInspector({
   onRerunWithNewSeed,
   onChangeRatio,
   onNormalizeRatios,
+  canUndoSettings = false,
+  canRedoSettings = false,
+  onUndoSettings,
+  onRedoSettings,
   selectedSizes, catalog,
   summarySizes = selectedSizes,
   result,
@@ -164,6 +182,11 @@ export function RightInspector({
   onSelectComparisonView,
   onRevertToPrevious,
   onCommitOptimizedResult,
+  mockup,
+  onChangeMockup,
+  pairMirrorActive = false,
+  onTogglePairMirror,
+  onExportBatchItem,
 }: RightInspectorProps) {
   const mode = settings.layoutMode;
   const isLineMode = mode === 'line' || mode === 'double-line' || mode === 'multi-line';
@@ -426,13 +449,39 @@ export function RightInspector({
 
       {/* Ölçü ve aralık ayarları */}
       <section aria-labelledby="heading-settings">
-        <h2
-          id="heading-settings"
-          className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--studio-muted)]"
-        >
-          <Ruler className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Ölçü ve Yerleşim Ayarları</span>
-        </h2>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2
+            id="heading-settings"
+            className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--studio-muted)]"
+          >
+            <Ruler className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Ölçü ve Yerleşim Ayarları</span>
+          </h2>
+          {(onUndoSettings || onRedoSettings) && (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={!canUndoSettings}
+                onClick={onUndoSettings}
+                aria-label="Ayarları geri al"
+                title="Ayarları geri al"
+                className="rounded-md border border-[var(--studio-border)] bg-white p-1 text-[var(--studio-ink)] hover:bg-[var(--studio-surface-subtle)] disabled:opacity-40"
+              >
+                <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                disabled={!canRedoSettings}
+                onClick={onRedoSettings}
+                aria-label="Ayarları yinele"
+                title="Ayarları yinele"
+                className="rounded-md border border-[var(--studio-border)] bg-white p-1 text-[var(--studio-ink)] hover:bg-[var(--studio-surface-subtle)] disabled:opacity-40"
+              >
+                <Redo2 className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </div>
 
         <div className="flex flex-col gap-4">
           {!shape.isOpen && mode!=='contour' && mode!=='border-fill' &&
@@ -1541,6 +1590,12 @@ export function RightInspector({
           </div>
         </div>
 
+        {result && result.totalStones > MAX_CUT_EXPORT_STONES && (
+          <p role="status" className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs text-amber-900">
+            Dışa aktarma kapasitesi: Tek DXF veya SVG dosyası en fazla {MAX_CUT_EXPORT_STONES.toLocaleString('tr-TR')} taş destekler. Taş sayısını azaltın veya tasarımı bölgelere ayırın.
+          </p>
+        )}
+
         {contourCount>0 && result && <p className="my-2 text-xs text-stone-600">
           Kontur {contourCount} taş · Diğer {result.totalStones-contourCount} taş. Oranlar tüm taşları kapsar.
         </p>}
@@ -1613,6 +1668,28 @@ export function RightInspector({
           </tbody>
         </table>
       </section>
+
+      {onChangeMockup && (
+        <>
+          <hr className="border-[var(--studio-border)]" />
+          <MockupPanel mockup={mockup ?? null} onChangeMockup={onChangeMockup} />
+        </>
+      )}
+
+      {onTogglePairMirror && onExportBatchItem && (
+        <>
+          <hr className="border-[var(--studio-border)]" />
+          <FootwearPanel
+            source={result}
+            shape={shape}
+            selectedSizes={summarySizes}
+            settings={settings}
+            pairMirrorActive={pairMirrorActive}
+            onTogglePairMirror={onTogglePairMirror}
+            onExportBatchItem={onExportBatchItem}
+          />
+        </>
+      )}
     </aside>
   );
 }

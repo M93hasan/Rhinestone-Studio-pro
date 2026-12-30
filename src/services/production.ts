@@ -38,7 +38,5 @@ export function gradeShoe(shape: ShapePreset, stones: PlacedStone[], grade: Shoe
   };
   const placed=stones.map(s=>({...s,...point(s)}));
   if (!grade.mirror) return {shape:template,stones:placed};
-  const mirrored=mirrorShapeAndStones(template,placed);
-  mirrored.shape.auxMarks=mirrored.shape.auxMarks?.map(m=>m.kind==='point'?m:{...m,rotationDeg:180-m.rotationDeg});
-  return mirrored;
+  return mirrorShapeAndStones(template,placed);
 }

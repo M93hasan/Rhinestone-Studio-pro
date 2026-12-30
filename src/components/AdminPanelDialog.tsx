@@ -75,6 +75,7 @@ export function AdminPanelDialog({
   const [newLicenseType, setNewLicenseType] = useState<LicenseType>('quota');
   const [durationDays, setDurationDays] = useState(30);
   const [downloadLimit, setDownloadLimit] = useState(STARTER_DOWNLOAD_LIMIT);
+  const [creatingUser, setCreatingUser] = useState(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -112,7 +113,7 @@ export function AdminPanelDialog({
       const items = await fetchAdminLicenses(backendMode, adminToken);
       setLicenses(items);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Kullanıcı listesi alınamadı.');
+      setError(err instanceof Error ? err.message : 'Kullanıcı listesi alınamadı. Oturumunuzu kontrol edip yeniden deneyin.');
     } finally {
       setLoading(false);
     }
@@ -134,7 +135,7 @@ export function AdminPanelDialog({
       setAuthenticatedAccount(session.account);
       setError(null);
     } catch (err) {
-      setLoginError(err instanceof Error ? err.message : 'Giriş yapılamadı.');
+      setLoginError(err instanceof Error ? err.message : 'Yönetici girişi yapılamadı. Bilgilerinizi kontrol edin.');
     } finally {
       setLoginLoading(false);
     }
@@ -157,11 +158,18 @@ export function AdminPanelDialog({
     e.preventDefault();
     setError(null);
     setStatusMessage(null);
+    const cleanName = fullName.trim();
+    const cleanEmail = email.trim();
+    if (!cleanName || !cleanEmail.includes('@')) {
+      setError('Lütfen geçerli bir ad soyad ve e-posta adresi girin.');
+      return;
+    }
+    setCreatingUser(true);
     try {
       const created = await createAdminUserLicense(backendMode, adminToken, {
-        fullName,
-        email,
-        company,
+        fullName: cleanName,
+        email: cleanEmail,
+        company: company.trim(),
         licenseType: newLicenseType,
         durationDays: newLicenseType === 'timed' ? durationDays : undefined,
         downloadLimit: newLicenseType === 'quota' ? downloadLimit : null,
@@ -172,7 +180,9 @@ export function AdminPanelDialog({
       setStatusMessage(`${created.fullName} için lisans oluşturuldu: ${created.licenseKey}`);
       await loadList();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Kullanıcı eklenemedi.');
+      setError(err instanceof Error ? err.message : 'Kullanıcı ve lisans oluşturulamadı.');
+    } finally {
+      setCreatingUser(false);
     }
   };
 
@@ -506,7 +516,7 @@ export function AdminPanelDialog({
         )}
 
         {/* Yeni Kullanıcı & Lisans Formu */}
-        {backendMode === 'local' && <form
+        <form
           onSubmit={handleCreateUser}
           className="rounded-xl border border-[var(--studio-border)] bg-white p-3.5"
         >
@@ -619,13 +629,14 @@ export function AdminPanelDialog({
             <div className="flex items-end">
               <button
                 type="submit"
-                className="w-full rounded-lg bg-[var(--studio-accent)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--studio-accent-strong)]"
+                disabled={creatingUser}
+                className="w-full rounded-lg bg-[var(--studio-accent)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--studio-accent-strong)] disabled:opacity-60"
               >
-                Kullanıcı Ekle
+                {creatingUser ? 'Ekleniyor...' : 'Kullanıcı Ekle'}
               </button>
             </div>
           </div>
-        </form>}
+        </form>
 
         {/* Arama ve Liste */}
         <div className="flex flex-wrap items-center justify-between gap-2">

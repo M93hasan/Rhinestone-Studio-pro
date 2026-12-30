@@ -1,5 +1,5 @@
 import { memo, useState, useEffect, useRef } from 'react';
-import { Download, KeyRound, Maximize2, Sparkles, ZoomIn, ZoomOut } from 'lucide-react';
+import { Download, Keyboard, KeyRound, Maximize2, Sparkles, ZoomIn, ZoomOut } from 'lucide-react';
 import type { PreviewDisplayMode } from '../types/studio';
 import { BrandGemIcon, DisplayModeIcon } from './icons/StudioIcons';
 
@@ -20,6 +20,7 @@ interface HeaderBarProps {
   licenseLabel: string;
   licenseActive: boolean;
   onOpenLicenseDialog: () => void;
+  onOpenShortcuts?: () => void;
   announcement: string;
 }
 
@@ -45,6 +46,7 @@ export const HeaderBar = memo(function HeaderBar({
   licenseLabel,
   licenseActive,
   onOpenLicenseDialog,
+  onOpenShortcuts,
   announcement,
 }: HeaderBarProps) {
   const [format, setFormat] = useState<'dxf' | 'svg'>('dxf');
@@ -228,6 +230,19 @@ export const HeaderBar = memo(function HeaderBar({
             <span>{format.toUpperCase()} İndir</span>
           </button>
         </div>
+
+          {onOpenShortcuts && (
+            <button
+              type="button"
+              onClick={onOpenShortcuts}
+              title="Klavye kısayolları rehberi"
+              aria-label="Klavye kısayolları"
+              className="studio-transition inline-flex items-center gap-1 rounded-xl border border-[var(--studio-border)] bg-white px-2.5 py-1.5 text-xs font-semibold text-[var(--studio-ink)] hover:bg-[var(--studio-surface-subtle)]"
+            >
+              <Keyboard className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Kısayollar</span>
+            </button>
+          )}
 
           <button
             type="button"

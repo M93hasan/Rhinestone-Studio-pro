@@ -1,4 +1,3 @@
-import { MAX_CUT_EXPORT_STONES } from './services/exportLimits';
 import { gradeShoe, type ShoeGrade } from './services/production';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { blockedReason, composeEdits, manualStone, stoneAt, type Edit, type EditTool } from './services/manualPlacement';
@@ -30,6 +29,12 @@ import {
 } from './services/licenseClient';
 import { PlacementAdapter } from './services/placementAdapter';
 import { createDownloader, prepareFile, type CutFormat } from './services/localDownload';
+import { MAX_CUT_EXPORT_STONES } from './services/exportLimits';
+import { clearAutosaveDraft, loadAutosaveDraft, saveAutosaveDraft, type AutosaveDraft } from './services/autosave';
+import { calculateRegionalLayersPlacement, type StudioRegionLayer } from './services/layersAndRegions';
+import { ShortcutsDialog } from './components/ShortcutsDialog';
+import { loadLocalMockup, saveLocalMockup, type ProductMockupConfig } from './services/productMockup';
+import { mirrorShapeAndStones, type GradedShoeSizeResult } from './services/footwearTools';
 import { importDxfShape, isDxfContent } from './services/dxfImport';
 import { importSvgShape, scaleShapePreset } from './services/svgImport';
 import type { BackendMode, EvaluatedLicense } from './types/license';
@@ -73,8 +78,13 @@ function isAdminLocation(): boolean {
 export function App() {
   const [stoneCatalog, setStoneCatalog] = useState<StoneSizeSpec[]>(loadStoneCatalog);
   const [settings, setSettings] = useState<PlacementSettings>(() => loadPlacementPreferences(INITIAL_SETTINGS, stoneCatalog));
-  const [started,setStarted]=useState(false);
-  const [draft,setDraft]=useState<{shape?:ShapePreset; source?:DxfSource} | null>({});
+  const [settingsHistory, setSettingsHistory] = useState<{ past: PlacementSettings[]; future: PlacementSettings[] }>({
+    past: [],
+    future: [],
+  });
+  const [started,setStarted]=useState(true);
+  const [draft,setDraft]=useState<{shape?:ShapePreset; source?:DxfSource} | null>(null);
+  const [recoveryDraft, setRecoveryDraft] = useState<AutosaveDraft | null>(() => loadAutosaveDraft());
   const [customShape, setCustomShape] = useState<ShapePreset | null>(null);
   const [rawDxfSource, setRawDxfSource] = useState<{
     text: string;
@@ -108,6 +118,10 @@ export function App() {
   const [backendMode, setBackendMode] = useState<BackendMode>(import.meta.env.DEV ? 'local' : 'cloudflare');
   const [activeLicense, setActiveLicense] = useState<EvaluatedLicense | null>(null);
   const [licenseDialogOpen, setLicenseDialogOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [regions, setRegions] = useState<StudioRegionLayer[]>([]);
+  const [mockup, setMockup] = useState<ProductMockupConfig | null>(() => loadLocalMockup());
+  const [pairMirrorActive, setPairMirrorActive] = useState(false);
   const [adminDialogOpen, setAdminDialogOpen] = useState(() => isAdminLocation());
 
   const adapterRef = useRef<PlacementAdapter | null>(null);
@@ -240,7 +254,7 @@ export function App() {
   );
   const placementSizes=useMemo(()=>stoneCatalog.filter(s=>settings.selectedSizeIds.includes(s.id) ||
     s.id===settings.contourSizeId),[stoneCatalog,settings.selectedSizeIds,settings.contourSizeId]);
-  const requestKey = JSON.stringify([activeShape, placementSizes, settings, runCounter]);
+  const requestKey = JSON.stringify([activeShape, placementSizes, settings, regions, runCounter]);
   const prevSettingsRef = useRef<PlacementSettings>(settings);
   const prevShapeWidthRef = useRef<number>(activeShape.widthMm);
   const explicitRunRef = useRef<boolean>(false);
@@ -358,7 +372,7 @@ export function App() {
         });
     };
 
-    if (isHeavyMode && isContinuousUpdate) {
+    if (!regions.length && isHeavyMode && isContinuousUpdate) {
       // Maksimum/Ultra modlarında kaydırıcı sürüklenirken hızlı önizleme göster, ayar durunca tam optimizasyonu çalıştır.
       const quickTimer = window.setTimeout(() => {
         if (!cancelled) runPreviewRequest('quick', false);
@@ -373,7 +387,7 @@ export function App() {
       };
     }
 
-    if (isRatioSliderUpdate) {
+    if (isRatioSliderUpdate && !regions.length) {
       const timer = window.setTimeout(() => {
         if (!cancelled) runPreviewRequest(undefined, isHeavyMode);
       }, 110);
@@ -383,11 +397,30 @@ export function App() {
       };
     }
 
+    if (regions.length > 0 && !activeShape.isOpen) {
+      try {
+        adapterRef.current?.cancelCurrent(true);
+        const layered = calculateRegionalLayersPlacement(activeShape, regions, stoneCatalog, settings);
+        completedKey.current = requestKey;
+        setResult(layered);
+        setIsOptimizing(false);
+        setStatus('ready');
+      } catch (err: unknown) {
+        setIsOptimizing(false);
+        setResult(null);
+        setStatus('error');
+        setErrorMessage(err instanceof Error ? err.message : 'Bölge yerleşimi hesaplanamadı.');
+      }
+      return () => {
+        cancelled = true;
+      };
+    }
+
     runPreviewRequest(undefined, isHeavyMode);
     return () => {
       cancelled = true;
     };
-  }, [started, activeShape, placementSizes, settings, runCounter, requestKey]);
+  }, [started, activeShape, placementSizes, settings, regions, stoneCatalog, runCounter, requestKey]);
 
   const automaticResult = useMemo(() => {
     if (comparisonView === 'previous' && previousResult && optimizedResult) {
@@ -489,6 +522,7 @@ export function App() {
         result: activeResult,
         rawDxfSource: activeShape.id === 'custom-svg' ? rawDxfSource : null,
         displayMode,
+        regions,
         manualEdits: hasManualEdits,
       });
       const url = URL.createObjectURL(new Blob([text], { type: 'application/json;charset=utf-8' }));
@@ -499,9 +533,48 @@ export function App() {
       const revoke = URL.revokeObjectURL.bind(URL);
       window.setTimeout(() => revoke(url), 1000);
       setUnsavedManual(false);
+      clearAutosaveDraft();
+      setRecoveryDraft(null);
       setAnnouncement('Proje bilgisayarınıza indirildi.');
     } catch (err) { setErrorMessage(err instanceof Error ? err.message : 'Proje kaydedilemedi.'); }
-  }, [activeShape, settings, stoneCatalog, activeResult, rawDxfSource, displayMode, status, isOptimizing, requestKey, hasManualEdits]);
+  }, [activeShape, settings, stoneCatalog, activeResult, rawDxfSource, displayMode, status, isOptimizing, requestKey, regions, hasManualEdits]);
+
+  const restoreProjectData = useCallback((project: AutosaveDraft | ReturnType<typeof parseProject>) => {
+    adapterRef.current?.cancelCurrent(true);
+    setStarted(true);
+    setDraft(null);
+    const sizes = project.catalog.filter(s => project.settings.selectedSizeIds.includes(s.id) || s.id===project.settings.contourSizeId);
+    restoredProject.current = { key: JSON.stringify([project.shape, sizes, project.settings, project.regions ?? [], runCounter]), result: project.result };
+    const restored: Edit[] = project.result.stones.filter(s => s.manual).map(stone => ({kind:'add',stone}));
+    setHistory({shape:project.shape, edits:restored.map(e=>[e]), cursor:restored.length, floor:restored.length});
+    setManualBase(project.manualEdits !== false && restored.length === 0);
+    setUnsavedManual(false);
+    selectTool('pan');
+    setRegions(project.regions ?? []);
+    setPairMirrorActive(false);
+    setStoneCatalog(project.catalog);
+    setManualSizeId(project.settings.selectedSizeIds[0]);
+    setCustomShape(project.shape);
+    setRawDxfSource(project.rawDxfSource);
+    setSettings(project.settings);
+    setSettingsHistory({ past: [], future: [] });
+    if (project.displayMode) {
+      setDisplayMode(project.displayMode==='holes'?'holes':'realistic');
+    }
+    setZoom(1); setPan({ x: 0, y: 0 }); setSvgImportError(null);
+  }, [runCounter]);
+
+  const handleRestoreAutosave = useCallback(() => {
+    if (!recoveryDraft) return;
+    restoreProjectData(recoveryDraft);
+    setRecoveryDraft(null);
+    setAnnouncement('Otomatik kayıtlı çalışma kurtarıldı.');
+  }, [recoveryDraft, restoreProjectData]);
+
+  const handleDismissAutosave = useCallback(() => {
+    clearAutosaveDraft();
+    setRecoveryDraft(null);
+  }, []);
 
   const handleOpenProject = useCallback(async (file: File, settingsOnly=false) => {
     try {
@@ -529,42 +602,29 @@ export function App() {
         setAnnouncement('Ayarlar mevcut şekle uygulandı.');
         return;
       }
-      if (started && !window.confirm('Açılan proje mevcut çalışmanın yerini alacak. Lazer kesiminde projedeki gerçek taş ölçüleri kullanılacak. Eski ayrı kesim payları uygulanmayacak. Devam edilsin mi?')) return;
-      adapterRef.current?.cancelCurrent(true);
-      setStarted(true);
-      setDraft(null);
-      const sizes = project.catalog.filter(s => project.settings.selectedSizeIds.includes(s.id) || s.id===project.settings.contourSizeId);
-      restoredProject.current = { key: JSON.stringify([project.shape, sizes, project.settings, runCounter]), result: project.result };
-      const restored: Edit[] = project.result.stones.filter(s => s.manual).map(stone => ({kind:'add',stone}));
-      setHistory({shape:project.shape, edits:restored.map(e=>[e]), cursor:restored.length, floor:restored.length});
-      setManualBase(project.manualEdits !== false && restored.length === 0);
-      setUnsavedManual(false);
-      selectTool('pan');
-      setStoneCatalog(project.catalog);
-      setManualSizeId(project.settings.selectedSizeIds[0]);
-      setCustomShape(project.shape);
-      setRawDxfSource(project.rawDxfSource);
-      setSettings(project.settings);
-      if (project.displayMode) {
-        setDisplayMode(project.displayMode==='holes'?'holes':'realistic');
-      }
-      setZoom(1); setPan({ x: 0, y: 0 }); setSvgImportError(null);
+      if (started && hasManualEdits && !window.confirm('Açılan proje mevcut çalışmanın yerini alacak. Projedeki taş ve delik ölçüleri kullanılacak. Devam edilsin mi?')) return;
+      restoreProjectData(project);
+      setRecoveryDraft(null);
       setAnnouncement('Proje açıldı.');
     } catch (err) { setErrorMessage(err instanceof Error ? err.message : 'Proje açılamadı.'); }
-  }, [started,runCounter,activeShape,stoneCatalog]);
+  }, [started, hasManualEdits, activeShape, stoneCatalog, restoreProjectData]);
 
   const handleSelectShape = useCallback(
     (shapeId: string) => {
       if (shapeId === settings.shapeId || !confirmDiscardManualEdits()) return;
+      setRegions([]); setPairMirrorActive(false);
       const found = allShapes.find((s) => s.id === shapeId);
-      setSettings((prev) => ({
-        ...prev,
-        shapeId,
-        layoutMode:
-          found?.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line' && prev.layoutMode !== 'multi-line'
-            ? 'line'
-            : prev.layoutMode,
-      }));
+      setSettings((prev) => {
+        setSettingsHistory((h) => ({ past: [...h.past.slice(-49), prev], future: [] }));
+        return {
+          ...prev,
+          shapeId,
+          layoutMode:
+            found?.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line' && prev.layoutMode !== 'multi-line'
+              ? 'line'
+              : prev.layoutMode,
+        };
+      });
       setManualBase(false);
       setUnsavedManual(false);
       setZoom(1);
@@ -589,11 +649,37 @@ export function App() {
       const imported = isDxf ? importDxfShape(text, file.name, { scale: 1 }) : importSvgShape(text, file.name);
       setSvgImportError(null);
       setErrorMessage(null);
-      setDraft({shape:imported,source:isDxf ? {text,fileName:file.name,scale:1,selectedLayers:imported.layers ?? []} : undefined});
+      const dxfSource = isDxf ? { text, fileName: file.name, scale: 1, selectedLayers: imported.layers ?? [] } : null;
+      if (draft !== null) {
+        setDraft({ shape: imported, source: dxfSource ?? undefined });
+        return;
+      }
+      if (!confirmDiscardManualEdits()) return;
+      adapterRef.current?.cancelCurrent(true);
+      setRegions([]); setPairMirrorActive(false);
+      setCustomShape(imported);
+      setRawDxfSource(dxfSource);
+      setHistory({ shape: imported, edits: [], cursor: 0, floor: 0 });
+      setManualBase(false);
+      setUnsavedManual(false);
+      setZoom(1);
+      setPan({ x: 0, y: 0 });
+      setSettings((prev) => {
+        setSettingsHistory((h) => ({ past: [...h.past.slice(-49), prev], future: [] }));
+        return {
+          ...prev,
+          shapeId: imported.id,
+          layoutMode:
+            imported.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line' && prev.layoutMode !== 'multi-line'
+              ? 'line'
+              : prev.layoutMode,
+        };
+      });
+      setAnnouncement(`${imported.name} çalışma alanına yüklendi.`);
     } catch (err) {
       setSvgImportError(err instanceof Error ? err.message : 'Dosya okunamadı.');
     }
-  }, []);
+  }, [draft, confirmDiscardManualEdits]);
 
   function startPlacement(ids:string[],layoutMode:LayoutModeId,catalog:StoneSizeSpec[],contourSizeId?:string) {
     const shape=draft?.shape;
@@ -683,9 +769,32 @@ export function App() {
     setCustomShape((prev) => (prev ? scaleShapePreset(prev, widthMm) : prev));
   }, [customShape, confirmDiscardManualEdits]);
 
+  const handleUndoSettings = useCallback(() => {
+    if (!confirmRecalculation()) return;
+    setSettingsHistory((h) => {
+      if (h.past.length === 0) return h;
+      const previous = h.past[h.past.length - 1];
+      setSettings(previous);
+      setAnnouncement('Son parametre değişikliği geri alındı.');
+      return { past: h.past.slice(0, -1), future: [settings, ...h.future.slice(0, 49)] };
+    });
+  }, [confirmRecalculation, settings]);
+
+  const handleRedoSettings = useCallback(() => {
+    if (!confirmRecalculation()) return;
+    setSettingsHistory((h) => {
+      if (h.future.length === 0) return h;
+      const next = h.future[0];
+      setSettings(next);
+      setAnnouncement('Parametre değişikliği yinelendi.');
+      return { past: [...h.past.slice(-49), settings], future: h.future.slice(1) };
+    });
+  }, [confirmRecalculation, settings]);
+
   const handleToggleSize = useCallback((sizeId: string) => {
     if (!confirmRecalculation()) return;
     setSettings((prev) => {
+      setSettingsHistory((h) => ({ past: [...h.past.slice(-49), prev], future: [] }));
       const exists = prev.selectedSizeIds.includes(sizeId);
       const nextIds = exists
         ? prev.selectedSizeIds.filter((id) => id !== sizeId)
@@ -706,6 +815,7 @@ export function App() {
     setStoneCatalog(next);
     if (!exists) {
       setSettings((prev) => {
+        setSettingsHistory((h) => ({ past: [...h.past.slice(-49), prev], future: [] }));
         const nextIds = [...prev.selectedSizeIds, stone.id];
         return {
           ...prev,
@@ -723,40 +833,52 @@ export function App() {
     (layoutMode: LayoutModeId) => {
       if (layoutMode === settings.layoutMode || !confirmRecalculation()) return;
       const supportsOpenShape = layoutMode === 'line' || layoutMode === 'double-line' || layoutMode === 'multi-line';
-      setSettings((prev) => ({
-        ...prev,
-        layoutMode,
-        shapeId: !supportsOpenShape && activeShape.isOpen ? 'heart' : prev.shapeId,
-      }));
+      setSettings((prev) => {
+        setSettingsHistory((h) => ({ past: [...h.past.slice(-49), prev], future: [] }));
+        return {
+          ...prev,
+          layoutMode,
+          shapeId: !supportsOpenShape && activeShape.isOpen ? 'heart' : prev.shapeId,
+        };
+      });
     },
     [activeShape.isOpen, settings.layoutMode, confirmRecalculation],
   );
 
   const handleUpdateSettings = useCallback((patch: Partial<PlacementSettings>) => {
     if (!confirmRecalculation()) return;
-    setSettings((prev) => ({ ...prev, ...patch }));
+    setSettings((prev) => {
+      setSettingsHistory((h) => ({ past: [...h.past.slice(-49), prev], future: [] }));
+      return { ...prev, ...patch };
+    });
   }, [confirmRecalculation]);
 
   const handleChangeRatio = useCallback((sizeId: string, value: number) => {
     if (!confirmRecalculation()) return;
-    setSettings((prev) => ({
-      ...prev,
-      sizeRatios: {
-        ...syncRatiosForSelection(prev.selectedSizeIds, prev.sizeRatios),
-        [sizeId]: clampRatioValue(value),
-      },
-    }));
+    setSettings((prev) => {
+      setSettingsHistory((h) => ({ past: [...h.past.slice(-49), prev], future: [] }));
+      return {
+        ...prev,
+        sizeRatios: {
+          ...syncRatiosForSelection(prev.selectedSizeIds, prev.sizeRatios),
+          [sizeId]: clampRatioValue(value),
+        },
+      };
+    });
   }, [confirmRecalculation]);
 
   const handleNormalizeRatios = useCallback(() => {
     if (!confirmRecalculation()) return;
-    setSettings((prev) => ({
-      ...prev,
-      sizeRatios: normalizeRatiosTo100(
-        syncRatiosForSelection(prev.selectedSizeIds, prev.sizeRatios),
-        prev.selectedSizeIds,
-      ),
-    }));
+    setSettings((prev) => {
+      setSettingsHistory((h) => ({ past: [...h.past.slice(-49), prev], future: [] }));
+      return {
+        ...prev,
+        sizeRatios: normalizeRatiosTo100(
+          syncRatiosForSelection(prev.selectedSizeIds, prev.sizeRatios),
+          prev.selectedSizeIds,
+        ),
+      };
+    });
     setAnnouncement('Taş dağılım oranları %100 toplamına orantılandı.');
   }, [confirmRecalculation]);
 
@@ -787,7 +909,10 @@ export function App() {
 
   const handleRerunWithNewSeed = useCallback(() => {
     if (!confirmRecalculation()) return;
-    setSettings((prev) => ({ ...prev, seed: prev.seed + 1 }));
+    setSettings((prev) => {
+      setSettingsHistory((h) => ({ past: [...h.past.slice(-49), prev], future: [] }));
+      return { ...prev, seed: prev.seed + 1 };
+    });
     setAnnouncement('Yeni yerleşim varyasyonu üretildi.');
   }, [confirmRecalculation]);
 
@@ -960,51 +1085,87 @@ export function App() {
     settings.layoutMode === 'line' ||
     settings.layoutMode === 'double-line' ||
     settings.layoutMode === 'multi-line';
-  const canOptimizeDensity = settings.layoutMode !== 'density-gradient' && (!settings.contourSizeId || settings.layoutMode==='free-mix') && !activeShape.isOpen && selectedSizes.length > 0 && !isOptimizing;
-  const exportReason =
-    status !== 'ready' || isOptimizing || !activeResult || completedKey.current !== requestKey
-      ? 'Güncel yerleşimin tamamlanmasını bekleyin.'
-      : activeResult.stones.length > MAX_CUT_EXPORT_STONES
-        ? 'Kesim için en fazla 20.000 taş seçin.'
-      : activeResult.totalStones === 0
-        ? 'Önce en az bir taş yerleştirin.'
-        : (activeResult.metrics?.collisionCount ?? 0) > 0 ||
-            !activeResult.clearance ||
-            activeResult.clearance.stone.violations > 0 ||
-            activeResult.clearance.hole.violations > 0
-          ? 'İndirmek için taş aralığı ihlallerini giderin.'
-          : !isLineMode &&
-              ((activeResult.metrics?.boundaryViolationCount ?? 0) > 0 ||
-                !activeResult.boundary ||
-                activeResult.boundary.stoneViolations > 0 ||
-                activeResult.boundary.holeViolations > 0)
-            ? 'İndirmek için taş sınırı ihlallerini giderin.'
-            : null;
+  const canOptimizeDensity = !regions.length && settings.layoutMode !== 'density-gradient' && (!settings.contourSizeId || settings.layoutMode==='free-mix') && !activeShape.isOpen && selectedSizes.length > 0 && !isOptimizing;
+  function exportBlocker() {
+    if (status !== 'ready' || isOptimizing || !activeResult || completedKey.current !== requestKey)
+      return 'Güncel yerleşimin tamamlanmasını bekleyin.';
+    const {stones,metrics,clearance,boundary} = activeResult;
+    if (!stones.length) return 'Önce en az bir taş yerleştirin.';
+    if (stones.length > MAX_CUT_EXPORT_STONES)
+      return `Kesim için en fazla ${MAX_CUT_EXPORT_STONES.toLocaleString('tr-TR')} taş seçin.`;
+    if (metrics?.collisionCount || !clearance || clearance.stone.violations || clearance.hole.violations)
+      return 'İndirmek için taş aralığı ihlallerini giderin.';
+    if ((!isLineMode || regions.length) &&
+        (metrics?.boundaryViolationCount || !boundary || boundary.stoneViolations || boundary.holeViolations))
+      return 'İndirmek için taş sınırı ihlallerini giderin.';
+    return null;
+  }
+  const exportReason=exportBlocker();
   const canExportDxf = exportReason === null;
 
-  async function handleExport(format: CutFormat, grade?: ShoeGrade) {
-    if (!canExportDxf || !activeResult) return;
+  async function handleExport(format: CutFormat, grade?: ShoeGrade, item?: GradedShoeSizeResult) {
+    if (!canExportDxf || !activeResult || (item && !item.exportable)) return false;
     if (!activeLicense) {
       setErrorMessage('İndirmek için giriş yap.');
       setLicenseDialogOpen(true);
-      return;
+      return false;
     }
     try {
       const result = await download(() => {
-        const job = grade ? gradeShoe(activeShape,activeResult.stones,grade)
-          : {shape:activeShape,stones:activeResult.stones};
-        return prepareFile(format,job.stones,job.shape,settings.gap,isLineMode ? null : settings.edgeGap);
+        const job = item
+          ? { shape: {...item.shape, name: [activeShape.name, item.euSize, item.side === 'left' ? 'sol' : 'sag'].join('-')},
+              stones:item.result.stones }
+          : grade ? gradeShoe(activeShape,activeResult.stones,grade)
+          : {shape:mirroredView.shape,stones:mirroredView.result!.stones};
+        return prepareFile(format,job.stones,job.shape,settings.gap,isLineMode && !regions.length ? null : settings.edgeGap);
       }, backendMode, activeLicense);
-      if (!result) return;
+      if (!result) return false;
       setActiveLicense(result.updated);
       setErrorMessage(null);
-      setAnnouncement(`İndirme başlatıldı: ${result.filename} (${activeResult.stones.length} delik). ${formatLicenseBadge(result.updated)}`);
+      setAnnouncement(`İndirme başlatıldı: ${result.filename} (${item?.result.totalStones ?? activeResult.stones.length} delik). ${formatLicenseBadge(result.updated)}`);
+      return true;
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Dosya oluşturulamadı.');
       await refreshActiveLicense();
       if (!activeLicense.canDownload) setLicenseDialogOpen(true);
+      return false;
     }
   }
+
+  const handleChangeMockup = useCallback((next: ProductMockupConfig | null) => {
+    setMockup(next);
+    saveLocalMockup(next);
+  }, []);
+
+  const mirroredView = useMemo(() => {
+    if (!pairMirrorActive || !activeResult) {
+      return { shape: activeShape, result: activeResult };
+    }
+    const mirrored = mirrorShapeAndStones(activeShape, activeResult.stones);
+    return {
+      shape: mirrored.shape,
+      result: { ...activeResult, stones: mirrored.stones },
+    };
+  }, [pairMirrorActive, activeShape, activeResult]);
+
+  useEffect(() => {
+    if (recoveryDraft || !started || draft !== null || status !== 'ready' || isOptimizing || !activeResult || completedKey.current !== requestKey) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      saveAutosaveDraft({
+        shape: activeShape,
+        settings,
+        catalog: stoneCatalog,
+        result: activeResult,
+        rawDxfSource: activeShape.id === 'custom-svg' ? rawDxfSource : null,
+        displayMode,
+        regions,
+        manualEdits: hasManualEdits,
+      });
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [recoveryDraft, regions, started, draft, status, isOptimizing, activeResult, requestKey, activeShape, settings, stoneCatalog, rawDxfSource, displayMode, hasManualEdits]);
 
   const setup=draft!==null;
   return (
@@ -1035,15 +1196,44 @@ export function App() {
         licenseLabel={activeLicense ? formatLicenseBadge(activeLicense) : 'Hesap'}
         licenseActive={Boolean(activeLicense?.canDownload)}
         onOpenLicenseDialog={() => setLicenseDialogOpen(true)}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
         announcement={announcement}
       />
+
+      {recoveryDraft && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-300 bg-amber-50 px-4 py-2 text-xs text-amber-950"
+        >
+          <span>
+            Önceki oturumdan otomatik kaydedilmiş çalışma bulundu ({recoveryDraft.shape.name} ·{' '}
+            {recoveryDraft.result.totalStones} taş).
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleRestoreAutosave}
+              className="rounded-lg bg-amber-700 px-3 py-1 font-semibold text-white hover:bg-amber-800"
+            >
+              Çalışmayı Kurtar
+            </button>
+            <button
+              type="button"
+              onClick={handleDismissAutosave}
+              className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-100"
+            >
+              Yoksay
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="studio-workspace">
         <LeftSidebar
           onSaveProject={handleSaveProject}
           onOpenProject={handleOpenProject}
           projectSaveEnabled={status === 'ready' && !isOptimizing && !!activeResult && completedKey.current === requestKey}
-          shapes={[activeShape]}
+          shapes={allShapes}
           selectedShapeId={settings.shapeId}
           onSelectShape={handleSelectShape}
           onUploadSvgFile={handleUploadSvgFile}
@@ -1063,12 +1253,17 @@ export function App() {
           layoutModes={activeShape.isOpen ? LAYOUT_MODES.filter(m=>m.id==='line'||m.id==='double-line'||m.id==='multi-line') : LAYOUT_MODES}
           selectedLayoutMode={settings.layoutMode}
           onSelectLayoutMode={handleSelectLayoutMode}
+          regions={regions}
+          onChangeRegions={(next) => {
+            if (!confirmRecalculation()) return;
+            setRegions(next);
+          }}
         />
 
         <PreviewCanvas
-          shape={activeShape}
+          shape={mirroredView.shape}
           layoutModeName={LAYOUT_MODES.find((m) => m.id === settings.layoutMode)?.name}
-          result={activeResult}
+          result={mirroredView.result}
           status={status}
           optimizationProgress={isOptimizing ? optimizationProgress : null}
           errorMessage={errorMessage}
@@ -1077,13 +1272,14 @@ export function App() {
           onChangeZoom={setZoom}
           pan={pan}
           onChangePan={setPan}
-          tools={{
+          mockup={mockup}
+          tools={pairMirrorActive ? undefined : {
             tool, select:selectTool, commit:commitEdits, serial:()=>++editSerial.current, catalog:stoneCatalog, size:manualSize, choose:setManualSizeId,
             settings, update:handleUpdateSettings, ready, open:!!activeShape.isOpen, message:feedback,
-            undo:history.cursor > history.floor ? () => stepHistory(-1) : undefined,
-            redo:history.cursor < history.edits.length ? () => stepHistory(1) : undefined,
+            undo:history.cursor > history.floor ? () => stepHistory(-1) : (settingsHistory.past.length > 0 ? handleUndoSettings : undefined),
+            redo:history.cursor < history.edits.length ? () => stepHistory(1) : (settingsHistory.future.length > 0 ? handleRedoSettings : undefined),
           }}
-          editPoint={editPoint}
+          editPoint={pairMirrorActive ? undefined : editPoint}
         />
 
         <RightInspector
@@ -1094,6 +1290,10 @@ export function App() {
           onRerunWithNewSeed={handleRerunWithNewSeed}
           onChangeRatio={handleChangeRatio}
           onNormalizeRatios={handleNormalizeRatios}
+          canUndoSettings={settingsHistory.past.length > 0}
+          canRedoSettings={settingsHistory.future.length > 0}
+          onUndoSettings={handleUndoSettings}
+          onRedoSettings={handleRedoSettings}
           selectedSizes={selectedSizes}
           catalog={stoneCatalog}
           summarySizes={summarySizes}
@@ -1109,6 +1309,11 @@ export function App() {
           onSelectComparisonView={setComparisonView}
           onRevertToPrevious={handleRevertToPrevious}
           onCommitOptimizedResult={handleCommitOptimizedResult}
+          mockup={mockup}
+          onChangeMockup={handleChangeMockup}
+          pairMirrorActive={pairMirrorActive}
+          onTogglePairMirror={() => setPairMirrorActive((prev) => !prev)}
+          onExportBatchItem={(item:GradedShoeSizeResult)=>handleExport('dxf',undefined,item)}
         />
       </div>
 
@@ -1123,6 +1328,8 @@ export function App() {
         onSignedIn={handleGoogleSignedIn}
         onSignedOut={handleGoogleSignedOut}
       />
+
+      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
       <AdminPanelDialog
         open={adminDialogOpen}

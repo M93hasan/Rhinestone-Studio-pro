@@ -1,3 +1,4 @@
+import type { StudioRegionLayer } from './layersAndRegions';
 import { MAX_CUT_EXPORT_STONES } from './exportLimits';
 import { validAxis } from './gradientAxis';
 import { checkClearances } from '../../engine/clearance.mjs';
@@ -11,6 +12,7 @@ import type { PlacementResult, PlacementSettings, PreviewDisplayMode, ShapePrese
 export const MAX_PROJECT_BYTES = 10 * 1024 * 1024;
 export type DxfSource = { text: string; fileName: string; scale: number; selectedLayers: string[] };
 export type Project = {
+  regions?: StudioRegionLayer[];
   shape: ShapePreset;
   settings: PlacementSettings;
   catalog: StoneSizeSpec[];
@@ -96,6 +98,26 @@ export function parseProject(text: string): Project {
   if (p.contourSizeId !== undefined && (typeof p.contourSizeId !== 'string' || !ids.has(p.contourSizeId))) return fail();
   const selected = new Set(p.selectedSizeIds as string[]);
   if (typeof p.contourSizeId === 'string') selected.add(p.contourSizeId);
+  const regions:StudioRegionLayer[]=[];
+  if (data.regions !== undefined) {
+    if (!Array.isArray(data.regions) || data.regions.length>1000) return fail();
+    const regionIds=new Set<string>();
+    for (const layer of data.regions) {
+      if (!object(layer) || !string(layer.id) || regionIds.has(layer.id) || !string(layer.name) ||
+          typeof layer.visible!=='boolean' || typeof layer.locked!=='boolean' ||
+          !LAYOUT_MODES.some(m=>m.id===layer.layoutMode && m.available) ||
+          !Array.isArray(layer.selectedSizeIds) || !layer.selectedSizeIds.length ||
+          layer.selectedSizeIds.length>catalog.length ||
+          !layer.selectedSizeIds.every(id=>typeof id==='string' && ids.has(id))) return fail();
+      const bounds=layer.boundsPct;
+      if (!object(bounds) || !['x0','x1','y0','y1'].every(k=>number(bounds[k],0,100))) return fail();
+      if (layer.sizeRatios!==undefined && (!object(layer.sizeRatios) ||
+          !Object.entries(layer.sizeRatios).every(([id,n])=>ids.has(id) && number(n,0,100)))) return fail();
+      regionIds.add(layer.id);
+      regions.push(layer as unknown as StudioRegionLayer);
+      for (const id of layer.selectedSizeIds) selected.add(id);
+    }
+  }
   const map = new Map(catalog.map(x => [x.id,x]));
   const stones = r.stones.map((v, index) => {
     if (!object(v) || !point(v) || typeof v.sizeId !== 'string' || (!selected.has(v.sizeId) && v.manual !== true)) return fail();
@@ -103,7 +125,7 @@ export function parseProject(text: string): Project {
     const groupId = v.manual && typeof v.groupId==='string' && /^group:[0-9:]+$/.test(v.groupId) && v.groupId.length<80 ? v.groupId : undefined;
     if (v.angle!==undefined && !number(v.angle,0,360)) return fail();
     const contour=v.contour===true && (v.sizeId===p.contourSizeId || p.layoutMode==='border-fill');
-    return { ...(typeof v.angle==="number"?{angle:v.angle}:{}), ...(contour?{contour:true}:{}), ...(groupId ? {groupId} : {}), ...(v.manual && v.locked===true ? {locked:true} : {}), ...(v.manual === true ? {manual:true} : {}), id: `${size.id}-${index + 1}`, x: v.x as number, y: v.y as number, sizeId: size.id, form:size.form,width:size.width,height:size.height, ssCode: size.ssCode, stoneDiameter: size.stoneDiameter, holeDiameter: size.holeDiameter, colorHex: size.colorHex };
+    return { ...(typeof v.angle==="number"?{angle:v.angle}:{}), ...(contour?{contour:true}:{}), ...(groupId ? {groupId} : {}), ...((v.manual || regions.length) && v.locked===true ? {locked:true} : {}), ...(v.manual === true ? {manual:true} : {}), id: `${size.id}-${index + 1}`, x: v.x as number, y: v.y as number, sizeId: size.id, form:size.form,width:size.width,height:size.height, ssCode: size.ssCode, stoneDiameter: size.stoneDiameter, holeDiameter: size.holeDiameter, colorHex: size.colorHex };
   });
   if (d !== null && d !== undefined && (!object(d) || !string(d.text, MAX_PROJECT_BYTES) || !string(d.fileName) || !number(d.scale, 0.000001, 1e7) || !strings(d.selectedLayers))) return fail();
   const shape = { ...s, id: 'custom-svg' } as unknown as ShapePreset;
@@ -113,8 +135,9 @@ export function parseProject(text: string): Project {
   const countsBySize: Record<string, number> = Object.fromEntries([...selected].map(id => [id, 0]));
   for (const stone of stones) countsBySize[stone.sizeId]++;
   const actualRatios = computeActualRatios(countsBySize, selectedSizes, stones.length);
-  const targetRatios = settings.sizeRatios
-    ? getNormalizedTargetRatios(settings.sizeRatios, p.selectedSizeIds as string[])
+  const targets = settings.layoutMode === "free-mix" ? settings.sizeCounts ?? settings.sizeRatios : settings.sizeRatios;
+  const targetRatios = targets
+    ? getNormalizedTargetRatios(targets, p.selectedSizeIds as string[])
     : undefined;
   const clearance = checkClearances(stones, { stoneGap: settings.gap, holeGap: settings.gap, maxExamples: 0 });
   const boundary = settings.layoutMode === 'line' || settings.layoutMode === 'double-line' || settings.layoutMode === 'multi-line' ? undefined : checkBoundaries(shape, stones, settings.edgeGap);
@@ -149,6 +172,7 @@ export function parseProject(text: string): Project {
     warningMessage: 'Yerleşim ve kesim için gerçek taş çapları kullanılır.',
   };
   return {
+    ...(regions.length ? {regions} : {}),
     shape,
     settings,
     catalog,

@@ -1,14 +1,23 @@
 # Motor ve çalışma alanı entegrasyonu
 
-Bu dalın başlangıcı 440c37b. Denetim kaynakları #35 ve #36. Çalışma alanı karşılaştırması #37 (95a76d1) üzerinden yapıldı. Canlıya geçiş uygulanmadı.
+#37 dalının 95a76d1 sürümü, #38 üzerinde 370e038 sürümüyle birleştirildi. Kaynak denetimler #35 ve #36. Bu işlem ana dalı, üretim ayarlarını veya canlı veritabanını değiştirmez.
 
-## Yayın öncesi engeller
+## Entegrasyon sonucu
 
-1. Entegrasyon ortamında önce D1 geçişi `0006_export_receipts.sql` gerekir. Normal indirme ve seri çıktısı için yalnızca `src/services/localDownload.ts` kullanılmalı. Eski uygulama sürümü geometri gönderdiğinden dağıtım sırasında istemci önbelleğinin yenilenmesi gerekir.
-2. #37 ile yapılan `git merge-tree` denemesinde altı çakışma görüldü. Ajan 1 için `src/services/exportLimits.ts` (20.000), `src/services/cutExport.ts` (yerel doğrulama) ve `src/services/licenseClient.ts` (eski genel lisans çağrıları kaldırıldı) korunmalı. Ajan 2'nin yönetici hatası açıklamaları yeni istemciye taşınmalı.
-3. Ortak `src/App.tsx`, `src/components/HeaderBar.tsx` ve `src/components/RightInspector.tsx` için Ajan 2'nin çalışma alanı ve geçmiş kontrolleri ile bu dalın dosya biçimi, kesin adet, üç bölge ve üretim denetimleri birlikte test edilmeli. #37 içindeki iki eski `/api/export/dxf` çağrısının geri gelmesi yayın engelidir. Toplu indirmede her dosya ayrı doğrulanmalı, ilk reddedilen istekte işlem durmalı.
-4. Ajan 2'nin `CostPanel.tsx`, `costCalculator.ts` ve `footwearTools.ts` dosyaları 95a76d1 ile ortaktır. Panel tek yerde gösterilmeli. `pairOrder` bir deseni tek ayakkabı kabul edip tüketimi ikiyle çarpar ve sipariş miktarını çift olarak alır. Çiftin iki teki zaten tek çizimdeyse bu hesap kullanılmamalı. Eksik fiyatlar sıfır görünür ve uyarı verilir.
-5. `ShoeGrade` ölçüsü gerçek kalıp enidir. Ölçekleme her defasında özgün çizime uygulanır, merkezler değişir, taşlar ve delikler büyütülmez. Aynalı çıktı ayrı dosyadır. #37'deki EU tahminini ölçülmüş kalıp yerine otomatik kullanmayın. Makine ve gerçek kalıp denemesi bekliyor.
+- Altı çakışma giderildi. `App.tsx`, `HeaderBar.tsx` ve `RightInspector.tsx` çalışma alanı ile motoru birleştirir. `exportLimits.ts` 20.000 taş sınırının kaynağıdır. `cutExport.ts` istemcidedir. `licenseClient.ts` yönetici hata mesajlarını korur. Eski dosya üretim yolları kaldırılmıştır.
+- Normal, aynalı, ölçülü ve toplu indirmeler `src/services/localDownload.ts` kullanır. Aynalı önizlemede normal indirme aynalı çıktıyı verir. Bu önizleme salt okunurdur. Seri satırının yönü kendi sol/sağ seçimine bağlıdır.
+- EU serisindeki 6,67 mm adım tahminidir. Yeni numaralar özgün yerleşim merkezlerinden türetilir. Delik ve taş çapları sabit kalır. Geçersiz sonuçlar indirmeye kapalıdır. Ölçülü tekli üretimde gerçek kalıp eni kullanılmalıdır.
+- Toplu DXF işlemi ilk reddedilen istekte durur. Aynı seri açıkken kalan dosyalardan devam edilir. Seri yeniden oluşturulursa ilerleme sıfırlanır. Tarayıcı birden fazla dosya indirmek için izin isteyebilir.
+- `CostPanel` bir kez gösterilir. `pairOrder` tek deseni bir ayakkabı kabul eder. Çiftin iki teki aynı çizimdeyse bu hesabı kullanmayın. Eksik fiyatlar sıfır olarak hesaba girer ve uyarı gösterilir.
+- Proje ve yerel kurtarma kaydı `regions` alanını içerir. Bölge taşları, görünürlük ve kilitler korunur. Önceki oturumdan kalan kurtarma kaydı karar verilmeden değişmez.
+
+## Yayın öncesi
+
+Entegrasyon onayından sonra önce D1 geçişi `0006_export_receipts.sql` uygulanmalı. Eski istemciler geometri gönderdiği için istemci önbelleği yenilenmeli. #37 ayrı olarak yeniden uygulanmamalı. Canlı Google, Resend, D1 ve lazer denemeleri yapılmadı.
+
+## Yerel uçtan uca test
+
+Üretim derlemesi Chromium üzerinde çalıştırıldı. Test oturumu yerel Miniflare içinde oluşturuldu. Normal DXF, aynalı SVG, 37 sol ve sağ DXF dosyaları indi. 38 sol için 403 alındığında 38 sağ isteği yapılmadı. Beş yetki isteğinde sıfır bayt gövde ve beş farklı işlem kimliği gözlendi. D1 toplam dört kullanım kaydetti. `FootwearPanel.test.tsx` devam edildiğinde ilk başarıyla indirilen satırın atlandığını doğrular.
 
 ## Yetkilendirme
 

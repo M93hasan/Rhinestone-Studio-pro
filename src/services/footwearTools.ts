@@ -1,3 +1,4 @@
+import { buildPlacementResultFromStones } from './placementMetrics';
 import { calculatePlacement } from './realPlacement';
 import { MAX_CUT_EXPORT_STONES } from './exportLimits';
 import type {
@@ -37,7 +38,7 @@ export function mirrorShapeAndStones(
   shape: ShapePreset,
   stones: PlacedStone[],
 ): { shape: ShapePreset; stones: PlacedStone[] } {
-  const b = getBounds(shape.outer);
+  const b = getBounds([...shape.outer,...(shape.extraComponents??[]).flatMap(c=>c.outer)]);
   const cx = (b.minX + b.maxX) / 2;
   const flipPt = (p: Point2D): Point2D => ({ x: Number((2 * cx - p.x).toFixed(6)), y: p.y });
 
@@ -53,7 +54,8 @@ export function mirrorShapeAndStones(
     })),
     detailContours: shape.detailContours?.map((d) => ({ ...d, points: d.points.map(flipPt) })),
     openPaths: shape.openPaths?.map((p) => ({ ...p, points: p.points.map(flipPt) })),
-    auxMarks: shape.auxMarks?.map((m) => ({ ...m, point: flipPt(m.point) })),
+    auxMarks: shape.auxMarks?.map(m=>m.kind==='point'?{...m,point:flipPt(m.point)}
+      :{...m,point:flipPt(m.point),rotationDeg:180-m.rotationDeg}),
   };
 
   const mirroredStones: PlacedStone[] = stones.map((s) => ({
@@ -74,16 +76,14 @@ export function scaleShapeForEuSize(
   targetEuSize: number,
 ): ShapePreset {
   if (baseEuSize === targetEuSize) return shape;
-  const b = getBounds(shape.outer);
+  const b = getBounds([...shape.outer,...(shape.extraComponents??[]).flatMap(c=>c.outer)]);
   const majorDim = Math.max(b.width, b.height);
   const deltaSizes = targetEuSize - baseEuSize;
   const targetMajor = Math.max(10, majorDim + deltaSizes * EU_SIZE_LENGTH_STEP_MM);
   const factor = targetMajor / majorDim;
-  const cx = (b.minX + b.maxX) / 2;
-  const cy = (b.minY + b.maxY) / 2;
   const scalePt = (p: Point2D): Point2D => ({
-    x: Number((cx + (p.x - cx) * factor).toFixed(4)),
-    y: Number((cy + (p.y - cy) * factor).toFixed(4)),
+    x: p.x * factor,
+    y: p.y * factor,
   });
 
   return {
@@ -98,9 +98,10 @@ export function scaleShapeForEuSize(
     })),
     detailContours: shape.detailContours?.map((d) => ({ ...d, points: d.points.map(scalePt) })),
     openPaths: shape.openPaths?.map((p) => ({ ...p, points: p.points.map(scalePt) })),
-    auxMarks: shape.auxMarks?.map((m) => ({ ...m, point: scalePt(m.point) })),
-    widthMm: Number((shape.widthMm * factor).toFixed(1)),
-    heightMm: Number((shape.heightMm * factor).toFixed(1)),
+    auxMarks: shape.auxMarks?.map(m=>m.kind==='point'?{...m,point:scalePt(m.point)}
+      :{...m,point:scalePt(m.point),heightMm:m.heightMm*factor}),
+    widthMm: shape.widthMm * factor,
+    heightMm: shape.heightMm * factor,
   };
 }
 
@@ -115,6 +116,7 @@ export function generateShoeGradingBatch(args: {
   minEuSize: number;
   maxEuSize: number;
   includePairMirror: boolean;
+  source?: PlacementResult;
 }): GradedShoeSizeResult[] {
   const { shape, sizes, settings, baseEuSize, minEuSize, maxEuSize, includePairMirror } = args;
   const start = Math.max(20, Math.min(50, Math.min(minEuSize, maxEuSize)));
@@ -123,13 +125,18 @@ export function generateShoeGradingBatch(args: {
 
   for (let eu = start; eu <= end; eu++) {
     const gradedShape = scaleShapeForEuSize(shape, baseEuSize, eu);
-    const leftResult = calculatePlacement(gradedShape, sizes, settings);
+    // Keep manual edits, regional selections and exact quantities when grading a finished design.
+    const factor=gradedShape.widthMm/shape.widthMm;
+    const leftResult=args.source ? buildPlacementResultFromStones({
+      shape:gradedShape,settings,sizes,elapsedMs:0,
+      stones:args.source.stones.map(s=>({...s,x:s.x*factor,y:s.y*factor})),
+    }) : calculatePlacement(gradedShape, sizes, settings);
     batch.push({
       euSize: eu,
       side: 'left',
       shape: gradedShape,
       result: leftResult,
-      exportable: leftResult.totalStones > 0 && leftResult.totalStones <= MAX_CUT_EXPORT_STONES,
+      exportable: leftResult.valid !== false && leftResult.totalStones > 0 && leftResult.totalStones <= MAX_CUT_EXPORT_STONES,
     });
 
     if (includePairMirror) {
@@ -139,7 +146,7 @@ export function generateShoeGradingBatch(args: {
         side: 'right',
         shape: mirrored.shape,
         result: { ...leftResult, stones: mirrored.stones },
-        exportable: leftResult.totalStones > 0 && leftResult.totalStones <= MAX_CUT_EXPORT_STONES,
+        exportable: leftResult.valid !== false && leftResult.totalStones > 0 && leftResult.totalStones <= MAX_CUT_EXPORT_STONES,
       });
     }
   }
