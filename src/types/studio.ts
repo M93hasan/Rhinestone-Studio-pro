@@ -84,11 +84,17 @@ export type LayoutModeId =
   | 'density-gradient'
   | 'size-gradient'
   | 'diagonal-rows'
+  | 'wave-rows'
+  | 'zigzag-rows'
+  | 'mosaic'
   | 'border-fill'
   | 'circular'
+  | 'stepped-rings'
   | 'spiral'
   | 'radial-outward'
+  | 'regional'
   | 'double-line'
+  | 'multi-line'
   | 'line'
   | 'grid'
   | 'honeycomb'
@@ -168,6 +174,20 @@ export interface PlacementSettings {
   lineOffset?: number;
   /** Yoğunluk yüzdesi (10–100): seyrek doğal, serbest karışım ve merkezden dışa için */
   density?: number;
+  /** Dalga/zikzak genliği (mm) */
+  waveAmplitude?: number;
+  /** Dalga/zikzak dalga boyu (mm) */
+  waveLength?: number;
+  /** Çok sıralı çizgi takibinde her taraftaki sıra sayısı (1–5) */
+  multiLineRows?: number;
+  /** Bölgesel dizimde bölme yönü */
+  regionAxis?: 'vertical' | 'horizontal';
+  /** Bölgesel dizimde bölme yüzdesi (10–90) */
+  regionSplit?: number;
+  /** Bölgesel dizimde ilk bölge deseni */
+  regionFirst?: BorderFillType;
+  /** Bölgesel dizimde ikinci bölge deseni */
+  regionSecond?: BorderFillType;
   /** Geçiş yönü (yoğunluk ve boy geçişi modları için) */
   gradientAxis?: { start:Point2D; end:Point2D };
   gradientDirection?: GradientDirection;

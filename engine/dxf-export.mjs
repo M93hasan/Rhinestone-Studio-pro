@@ -134,7 +134,7 @@ export function exportCutDxf(stones, options = {}) {
     }
   }
 
-  // QCAD / AutoCAD / CorelDRAW uyumu için *Model_Space ve *Paper_Space blok tanımları
+  // Standart CAD (QCAD / AutoCAD) DXF uyumu için *Model_Space ve *Paper_Space blok tanımları
   const spaces = [
     ['*Model_Space', '21', '23', '24'],
     ['*Paper_Space', '22', '25', '26'],

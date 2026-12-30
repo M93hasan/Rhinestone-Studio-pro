@@ -16,6 +16,7 @@ export type Project = {
   result: PlacementResult;
   rawDxfSource: DxfSource | null;
   displayMode?: PreviewDisplayMode;
+  manualEdits?: boolean;
 };
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const number = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
@@ -25,28 +26,36 @@ const strings = (v: unknown) => Array.isArray(v) && v.length <= 1000 && v.every(
 const fail = (): never => { throw new Error('Geçersiz veya desteklenmeyen proje dosyası.'); };
 
 export function serializeProject(project: Project): string {
-  // Preserve chosen colours unless two used diameters have the same colour.
-  const used=new Set(project.result.stones.map(s=>s.sizeId));
-  const key=(s:StoneSizeSpec|PlacementResult['stones'][number])=>JSON.stringify([s.form??'round',s.width,s.height,s.stoneDiameter]);
-  const colors=new Map<string,string>();
-  const taken=new Set<string>();
-  let index=0;
-  const catalog=project.catalog.map(size=>{
+  // Preserve chosen colours (including distinct mosaic colours at the same diameter),
+  // while disambiguating when two different diameters share the exact same colour.
+  const used = new Set(project.result.stones.map(s => s.sizeId));
+  const key = (s: StoneSizeSpec | PlacementResult['stones'][number]) =>
+    JSON.stringify([s.form ?? 'round', s.width, s.height, s.stoneDiameter]);
+  const colorById = new Map<string, string>();
+  const ownerByColor = new Map<string, string>();
+  let index = 0;
+  const catalog = project.catalog.map(size => {
     if (!used.has(size.id)) return size;
-    const diameter=key(size);
-    let colorHex=colors.get(diameter) ?? size.colorHex;
-    if (!colors.has(diameter)) {
-      while (taken.has(colorHex.toLowerCase())) {
-        colorHex='#'+((0x2563eb+index++*0x9e3779)&0xffffff).toString(16).padStart(6,'0');
+    const diameter = key(size);
+    let colorHex = size.colorHex;
+    const existingOwner = ownerByColor.get(colorHex.toLowerCase());
+    if (existingOwner && existingOwner !== diameter) {
+      while (ownerByColor.has(colorHex.toLowerCase())) {
+        colorHex = '#' + ((0x2563eb + index++ * 0x9e3779) & 0xffffff).toString(16).padStart(6, '0');
       }
-      taken.add(colorHex.toLowerCase());
-      colors.set(diameter,colorHex);
     }
-    return {...size,colorHex};
+    ownerByColor.set(colorHex.toLowerCase(), diameter);
+    colorById.set(size.id, colorHex);
+    return { ...size, colorHex };
   });
-  const stones=project.result.stones.map(s=>({...s,colorHex:colors.get(key(s)) ?? s.colorHex}));
-  const json = JSON.stringify({ format: 'rhinestone-studio-project', version: 1, ...project,
-    catalog, result:{...project.result,stones} });
+  const stones = project.result.stones.map(s => ({ ...s, colorHex: colorById.get(s.sizeId) ?? s.colorHex }));
+  const json = JSON.stringify({
+    format: 'rhinestone-studio-project',
+    version: 1,
+    ...project,
+    catalog,
+    result: { ...project.result, stones },
+  });
   if (new Blob([json]).size > MAX_PROJECT_BYTES) throw new Error('Proje dosyası 10 MB sınırını aşıyor.');
   return json;
 }
@@ -55,7 +64,7 @@ export function parseProject(text: string): Project {
   if (new Blob([text]).size > MAX_PROJECT_BYTES) throw new Error('Proje dosyası 10 MB sınırını aşıyor.');
   let data: unknown;
   try { data = JSON.parse(text); } catch { return fail(); }
-  if (!object(data) || data.format !== 'rhinestone-studio-project' || data.version !== 1) return fail();
+  if (!object(data) || data.format !== 'rhinestone-studio-project' || data.version !== 1 || (data.manualEdits !== undefined && typeof data.manualEdits !== 'boolean')) return fail();
   const s = data.shape, p = data.settings, c = data.catalog, r = data.result, d = data.rawDxfSource;
   if (!object(s) || !object(p) || !Array.isArray(c) || !object(r) || c.length < 1 || c.length > 150 || !c.every(validStoneSize) || new Set(c.map(x => x.id)).size !== c.length) return fail();
   const catalog = (c as StoneSizeSpec[]).map(laserSize);
@@ -71,11 +80,11 @@ export function parseProject(text: string): Project {
     p.layoutMode = 'free-mix';
   }
   const ids = new Set(catalog.map(x => x.id));
-  if (!Array.isArray(p.selectedSizeIds) || p.selectedSizeIds.length < 1 || p.selectedSizeIds.length > 150 || !p.selectedSizeIds.every(x => typeof x === 'string' && ids.has(x)) || new Set(p.selectedSizeIds).size !== p.selectedSizeIds.length || !LAYOUT_MODES.some(m => m.available && m.id === p.layoutMode) || (s.isOpen === true && p.layoutMode !== 'line' && p.layoutMode !== 'double-line') || (p.lineSizeId !== undefined && (typeof p.lineSizeId !== 'string' || !ids.has(p.lineSizeId))) || !number(p.gap,0,10) || !number(p.edgeGap,0,15) || !number(p.step,0.5,4) || !number(p.seed,1,2147483647) || !Number.isInteger(p.seed) || !number(p.density ?? 100,10,100) || !number(p.lineOffset ?? 0,-15,15) || !['stone','hole'].includes(String(p.gapBasis))) return fail();
+  if (!Array.isArray(p.selectedSizeIds) || p.selectedSizeIds.length < 1 || p.selectedSizeIds.length > 150 || !p.selectedSizeIds.every(x => typeof x === 'string' && ids.has(x)) || new Set(p.selectedSizeIds).size !== p.selectedSizeIds.length || !LAYOUT_MODES.some(m => m.available && m.id === p.layoutMode) || (s.isOpen === true && p.layoutMode !== 'line' && p.layoutMode !== 'double-line' && p.layoutMode !== 'multi-line') || (p.lineSizeId !== undefined && (typeof p.lineSizeId !== 'string' || !ids.has(p.lineSizeId))) || !number(p.gap,0,10) || !number(p.edgeGap,0,15) || !number(p.step,0.5,4) || !number(p.seed,1,2147483647) || !Number.isInteger(p.seed) || !number(p.density ?? 100,10,100) || !number(p.lineOffset ?? 0,-15,15) || !['stone','hole'].includes(String(p.gapBasis))) return fail();
   if (p.gradientAxis !== undefined && !validAxis(p.gradientAxis)) return fail();
   const optionalNumber = (key: string, min: number, max: number) => p[key] === undefined || number(p[key], min, max);
   const optionalChoice = (key: string, values: string[]) => p[key] === undefined || (typeof p[key] === 'string' && values.includes(p[key] as string));
-  if (!optionalNumber('dispersion',0,100) || !optionalNumber('startDensity',0,100) || !optionalNumber('endDensity',0,100) || !optionalNumber('diagonalAngle',-90,90) || !optionalNumber('rowGap',0,10) || !optionalNumber('ringGap',0,10) || !optionalNumber('centerOffsetX',-50,50) || !optionalNumber('centerOffsetY',-50,50) || !optionalNumber('doubleLineOffset',0,10) || !optionalChoice('gradientDirection',['right','left','up','down']) || !optionalChoice('radialDirection',['uniform','center-dense','edge-dense']) || !optionalChoice('doubleLineSide',['both','left','right']) || !optionalChoice('borderFillType',['natural-mixed','grid','honeycomb']) || !optionalChoice('optimizationLevel',['quick','balanced','dense','maximum','ultra']) || !optionalChoice('ratioMode',['strict','balanced','density','free-fill']) || (p.borderSizeId !== undefined && (typeof p.borderSizeId !== 'string' || !ids.has(p.borderSizeId))) || (p.fillSizeId !== undefined && (typeof p.fillSizeId !== 'string' || !ids.has(p.fillSizeId))) || (p.sizeRatios !== undefined && (!object(p.sizeRatios) || !Object.entries(p.sizeRatios).every(([k, v]) => ids.has(k) && number(v, 0, 100))))) return fail();
+  if (!optionalNumber('waveAmplitude',0,20) || !optionalNumber('waveLength',2,100) || !optionalNumber('multiLineRows',1,5) || (p.multiLineRows !== undefined && !Number.isInteger(p.multiLineRows)) || !optionalNumber('regionSplit',10,90) || !optionalChoice('regionAxis',['vertical','horizontal']) || !optionalChoice('regionFirst',['natural-mixed','grid','honeycomb']) || !optionalChoice('regionSecond',['natural-mixed','grid','honeycomb']) || !optionalNumber('dispersion',0,100) || !optionalNumber('startDensity',0,100) || !optionalNumber('endDensity',0,100) || !optionalNumber('diagonalAngle',-90,90) || !optionalNumber('rowGap',0,10) || !optionalNumber('ringGap',0,10) || !optionalNumber('centerOffsetX',-50,50) || !optionalNumber('centerOffsetY',-50,50) || !optionalNumber('doubleLineOffset',0,10) || !optionalChoice('gradientDirection',['right','left','up','down']) || !optionalChoice('radialDirection',['uniform','center-dense','edge-dense']) || !optionalChoice('doubleLineSide',['both','left','right']) || !optionalChoice('borderFillType',['natural-mixed','grid','honeycomb']) || !optionalChoice('optimizationLevel',['quick','balanced','dense','maximum','ultra']) || !optionalChoice('ratioMode',['strict','balanced','density','free-fill']) || (p.borderSizeId !== undefined && (typeof p.borderSizeId !== 'string' || !ids.has(p.borderSizeId))) || (p.fillSizeId !== undefined && (typeof p.fillSizeId !== 'string' || !ids.has(p.fillSizeId))) || (p.sizeRatios !== undefined && (!object(p.sizeRatios) || !Object.entries(p.sizeRatios).every(([k, v]) => ids.has(k) && number(v, 0, 100))))) return fail();
   if (data.displayMode !== undefined && !['realistic', 'technical', 'holes', 'both'].includes(String(data.displayMode))) return fail();
   if (!Array.isArray(r.stones) || r.stones.length > 20000 || r.stones.length * vertices > 20000000) return fail();
   if (p.spreadLarge !== undefined && typeof p.spreadLarge !== 'boolean') return fail();
@@ -103,7 +112,7 @@ export function parseProject(text: string): Project {
     ? getNormalizedTargetRatios(settings.sizeRatios, p.selectedSizeIds as string[])
     : undefined;
   const clearance = checkClearances(stones, { stoneGap: settings.gap, holeGap: settings.gap, maxExamples: 0 });
-  const boundary = settings.layoutMode === 'line' || settings.layoutMode === 'double-line' ? undefined : checkBoundaries(shape, stones, settings.edgeGap);
+  const boundary = settings.layoutMode === 'line' || settings.layoutMode === 'double-line' || settings.layoutMode === 'multi-line' ? undefined : checkBoundaries(shape, stones, settings.edgeGap);
   const metrics = computePlacementMetrics({
     shape,
     stones,
@@ -141,6 +150,7 @@ export function parseProject(text: string): Project {
     result,
     rawDxfSource: (d ?? null) as DxfSource | null,
     displayMode: data.displayMode as PreviewDisplayMode | undefined,
+    manualEdits: data.manualEdits !== false,
   };
 }
 

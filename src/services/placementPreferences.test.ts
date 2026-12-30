@@ -49,5 +49,38 @@ describe('Yerleşim tercihleri', () => {
     saveDisplayModePreference('both');
     expect(loadDisplayModePreference('realistic')).toBe('both');
   });
+  it('dalga, bölgesel ve çok sıralı çizgi ayarlarını saklar ve geçersiz değerleri eler', () => {
+    const saved: PlacementSettings = {
+      ...initial,
+      layoutMode: 'regional',
+      waveAmplitude: 3.5,
+      waveLength: 24,
+      multiLineRows: 4,
+      regionAxis: 'horizontal',
+      regionSplit: 45,
+      regionFirst: 'honeycomb',
+      regionSecond: 'natural-mixed',
+    };
+    savePlacementPreferences(saved);
+    expect(loadPlacementPreferences(initial, STONE_SIZE_CATALOG)).toMatchObject({
+      layoutMode: 'regional',
+      waveAmplitude: 3.5,
+      waveLength: 24,
+      multiLineRows: 4,
+      regionAxis: 'horizontal',
+      regionSplit: 45,
+      regionFirst: 'honeycomb',
+      regionSecond: 'natural-mixed',
+    });
+
+    localStorage.setItem(
+      'rhinestone-placement-preferences-v1',
+      JSON.stringify({ ...saved, multiLineRows: 2.5, regionSplit: 99, waveAmplitude: 40 }),
+    );
+    const cleaned = loadPlacementPreferences(initial, STONE_SIZE_CATALOG);
+    expect(cleaned.multiLineRows).toBeUndefined();
+    expect(cleaned.regionSplit).toBeUndefined();
+    expect(cleaned.waveAmplitude).toBeUndefined();
+  });
 });
 

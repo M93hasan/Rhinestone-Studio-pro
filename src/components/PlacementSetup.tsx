@@ -36,9 +36,9 @@ export function PlacementSetup({shape,catalog,settings,error,onAccount,onFile,on
   const title=useRef<HTMLHeadingElement>(null);
   const step=!shape?0:choosingMode?2:1;
   const steps=['Dosya','Taşlar','Yerleşim'];
-  const choices=LAYOUT_MODES.filter(m=>m.available && (!shape?.isOpen || m.id==='line' || m.id==='double-line'));
+  const choices=LAYOUT_MODES.filter(m=>m.available && (!shape?.isOpen || m.id==='line' || m.id==='double-line' || m.id==='multi-line'));
   const mainId=primary && ids.includes(primary) ? primary : ids[0];
-  const single=mode && ['grid','honeycomb','line','double-line','contour','diagonal-rows','circular','spiral'].includes(mode);
+  const single=mode && ['grid','honeycomb','line','double-line','multi-line','wave-rows','zigzag-rows','contour','diagonal-rows','circular','spiral'].includes(mode);
   const canContour=!shape?.isOpen && mode!=='contour';
   useEffect(()=>{title.current?.focus();},[step]);
   async function read(file?:File, saved=false) {

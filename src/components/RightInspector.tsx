@@ -96,6 +96,9 @@ function fmtGapMm(value: number | null | undefined): string {
 const SINGLE_STONE_MODES: LayoutModeId[] = [
   'line',
   'double-line',
+  'multi-line',
+  'wave-rows',
+  'zigzag-rows',
   'contour',
   'grid',
   'honeycomb',
@@ -113,6 +116,11 @@ const SEEDED_MODES: LayoutModeId[] = [
 
 function singleStoneDescription(mode: LayoutModeId): string {
   switch (mode) {
+    case 'wave-rows':
+    case 'zigzag-rows':
+      return 'Tek boy kullanılır; dalga yüksekliği ve uzunluğu ayarlanabilir.';
+    case 'multi-line':
+      return 'Tek boy kullanılır; çizginin seçilen yanında ayarlanabilir sayıda paralel sıra oluşturur.';
     case 'line':
       return 'Tek boy kullanılır; taş merkezleri çizgiyi izler. Kenar payı çizgi modunda uygulanmaz.';
     case 'double-line':
@@ -155,11 +163,14 @@ export function RightInspector({
   onCommitOptimizedResult,
 }: RightInspectorProps) {
   const mode = settings.layoutMode;
-  const isLineMode = mode === 'line' || mode === 'double-line';
+  const isLineMode = mode === 'line' || mode === 'double-line' || mode === 'multi-line';
   const showSingleStoneSelect = SINGLE_STONE_MODES.includes(mode);
   const showSeedControl =
     SEEDED_MODES.includes(mode) ||
-    (mode === 'border-fill' && (settings.borderFillType ?? 'natural-mixed') === 'natural-mixed');
+    (mode === 'border-fill' && (settings.borderFillType ?? 'natural-mixed') === 'natural-mixed') ||
+    (mode === 'regional' &&
+      ((settings.regionFirst ?? 'grid') === 'natural-mixed' ||
+        (settings.regionSecond ?? 'natural-mixed') === 'natural-mixed'));
   const supportsRatios =
     mode === 'free-mix' ||
     (mode === 'border-fill' && (settings.borderFillType ?? 'natural-mixed') === 'natural-mixed');
@@ -474,7 +485,7 @@ export function RightInspector({
           {showSingleStoneSelect && (
             <div>
               <label htmlFor="line-stone" className="mb-1 block text-sm font-medium text-[var(--studio-ink)]">
-                {mode === 'line' || mode === 'double-line'
+                {mode === 'line' || mode === 'double-line' || mode === 'multi-line'
                   ? 'Çizgide kullanılacak taş'
                   : 'Yerleşimde kullanılacak taş'}
               </label>
@@ -755,8 +766,8 @@ export function RightInspector({
             </div>
           )}
 
-          {/* Dairesel ve Spiral sıra aralığı */}
-          {(mode === 'circular' || mode === 'spiral') && (
+          {/* Dairesel, Spiral ve Kademeli Halka sıra aralığı */}
+          {(mode === 'circular' || mode === 'spiral' || mode === 'stepped-rings') && (
             <div>
               <div className="mb-1 flex items-center justify-between gap-2">
                 <label htmlFor="input-ring-gap" className="text-sm font-medium text-[var(--studio-ink)]">
@@ -865,8 +876,8 @@ export function RightInspector({
             </div>
           )}
 
-          {/* Çift Çizgi Takibi ayarları */}
-          {mode === 'double-line' && (
+          {/* Çift / Çok Sıralı Çizgi Takibi ayarları */}
+          {(mode === 'double-line' || mode === 'multi-line') && (
             <div className="flex flex-col gap-3">
               <div>
                 <div className="mb-1 flex items-center justify-between gap-2">
@@ -889,6 +900,30 @@ export function RightInspector({
                   className="w-full"
                 />
               </div>
+
+              {mode === 'multi-line' && (
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="input-multi-line-rows" className="text-sm font-medium text-[var(--studio-ink)]">
+                    Her taraftaki sıra sayısı
+                  </label>
+                  <input
+                    id="input-multi-line-rows"
+                    aria-label="Her taraftaki sıra sayısı"
+                    type="number"
+                    min={1}
+                    max={5}
+                    step={1}
+                    value={settings.multiLineRows ?? 2}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (Number.isFinite(val)) {
+                        onUpdateSettings({ multiLineRows: Math.round(Math.max(1, Math.min(5, val))) });
+                      }
+                    }}
+                    className="font-mono-num w-16 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] px-2 py-1 text-right text-xs text-[var(--studio-ink)]"
+                  />
+                </div>
+              )}
 
               <fieldset className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] p-3">
                 <legend className="px-1 text-xs font-semibold text-[var(--studio-ink)]">
@@ -922,6 +957,122 @@ export function RightInspector({
                   ))}
                 </div>
               </fieldset>
+            </div>
+          )}
+
+          {/* Dalga ve Zikzak ayarları */}
+          {(mode === 'wave-rows' || mode === 'zigzag-rows') && (
+            <div className="flex flex-col gap-2.5 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="input-wave-amplitude" className="text-xs font-medium text-[var(--studio-ink)]">
+                  Dalga yüksekliği (mm)
+                </label>
+                <input
+                  id="input-wave-amplitude"
+                  aria-label="Dalga yüksekliği (mm)"
+                  type="number"
+                  min={0}
+                  max={20}
+                  step={0.5}
+                  value={settings.waveAmplitude ?? 2}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    if (Number.isFinite(val)) {
+                      onUpdateSettings({ waveAmplitude: Math.max(0, Math.min(20, val)) });
+                    }
+                  }}
+                  className="font-mono-num w-20 rounded-lg border border-[var(--studio-border)] bg-white px-2 py-1 text-right text-xs text-[var(--studio-ink)]"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="input-wave-length" className="text-xs font-medium text-[var(--studio-ink)]">
+                  Dalga uzunluğu (mm)
+                </label>
+                <input
+                  id="input-wave-length"
+                  aria-label="Dalga uzunluğu (mm)"
+                  type="number"
+                  min={2}
+                  max={100}
+                  step={1}
+                  value={settings.waveLength ?? 16}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    if (Number.isFinite(val)) {
+                      onUpdateSettings({ waveLength: Math.max(2, Math.min(100, val)) });
+                    }
+                  }}
+                  className="font-mono-num w-20 rounded-lg border border-[var(--studio-border)] bg-white px-2 py-1 text-right text-xs text-[var(--studio-ink)]"
+                />
+              </div>
+            </div>
+          )}
+
+          {mode === 'mosaic' && (
+            <p className="text-xs text-[var(--studio-muted)]">
+              Seçili taşlar sırayla kullanılır. Aynı çapta farklı renkler için katalogdan farklı renkli taşlar ekleyin.
+            </p>
+          )}
+
+          {/* Bölgesel Dizim ayarları */}
+          {mode === 'regional' && (
+            <div className="flex flex-col gap-2.5 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="select-region-axis" className="text-xs font-medium text-[var(--studio-ink)]">
+                  Bölme yönü
+                </label>
+                <select
+                  id="select-region-axis"
+                  aria-label="Bölme yönü"
+                  value={settings.regionAxis ?? 'vertical'}
+                  onChange={(e) => onUpdateSettings({ regionAxis: e.target.value as 'vertical' | 'horizontal' })}
+                  className="rounded-lg border border-[var(--studio-border)] bg-white px-2 py-1 text-xs text-[var(--studio-ink)]"
+                >
+                  <option value="vertical">Sol / sağ</option>
+                  <option value="horizontal">Üst / alt</option>
+                </select>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="input-region-split" className="text-xs font-medium text-[var(--studio-ink)]">
+                  Bölme noktası (%)
+                </label>
+                <input
+                  id="input-region-split"
+                  aria-label="Bölme noktası (%)"
+                  type="number"
+                  min={10}
+                  max={90}
+                  value={settings.regionSplit ?? 50}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    if (Number.isFinite(val)) {
+                      onUpdateSettings({ regionSplit: Math.max(10, Math.min(90, val)) });
+                    }
+                  }}
+                  className="font-mono-num w-16 rounded-lg border border-[var(--studio-border)] bg-white px-2 py-1 text-right text-xs text-[var(--studio-ink)]"
+                />
+              </div>
+              {(['regionFirst', 'regionSecond'] as const).map((key, index) => (
+                <div key={key} className="flex items-center justify-between gap-2">
+                  <label htmlFor={`select-${key}`} className="text-xs font-medium text-[var(--studio-ink)]">
+                    {index === 0 ? 'İlk bölge' : 'İkinci bölge'}
+                  </label>
+                  <select
+                    id={`select-${key}`}
+                    aria-label={index === 0 ? 'İlk bölge' : 'İkinci bölge'}
+                    value={settings[key] ?? (index === 0 ? 'grid' : 'natural-mixed')}
+                    onChange={(e) => onUpdateSettings({ [key]: e.target.value as BorderFillType })}
+                    className="rounded-lg border border-[var(--studio-border)] bg-white px-2 py-1 text-xs text-[var(--studio-ink)]"
+                  >
+                    <option value="natural-mixed">Doğal karışık</option>
+                    <option value="grid">Izgara</option>
+                    <option value="honeycomb">Bal peteği</option>
+                  </select>
+                </div>
+              ))}
+              <p className="text-[11px] text-[var(--studio-muted)]">
+                Bölge sınırında taşlar arası mesafe korunur.
+              </p>
             </div>
           )}
 

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StoneCatalogEditor } from './StoneCatalogEditor';
@@ -31,6 +31,18 @@ describe('Taş ölçüleri', () => {
     expect(added).toMatchObject({ ssCode: 'Özel 3.2', stoneDiameter: 3.2, holeDiameter: 3.2 });
     expect(saveStoneCatalog([...catalog, added])).toBe(true);
     expect(loadStoneCatalog()).toContainEqual(added);
+  });
+
+  it('renk seçimini kaydeder ve işlem iptal edilirse girilenleri korur', async () => {
+    const user = userEvent.setup(), onSave = vi.fn().mockReturnValue(false);
+    render(<StoneCatalogEditor form="round" catalog={loadStoneCatalog()} onSave={onSave} />);
+    await user.click(screen.getByText('Yuvarlak taş düzenle / ekle'));
+    await user.type(screen.getByLabelText('Taş adı'), 'Kırmızı');
+    await user.type(screen.getByLabelText('Gerçek taş çapı (mm)'), '3.2');
+    fireEvent.change(screen.getByLabelText('Taş rengi'), { target: { value: '#ff0000' } });
+    await user.click(screen.getByRole('button', { name: 'Kataloğa ekle' }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ ssCode: 'Kırmızı', colorHex: '#ff0000', stoneDiameter: 3.2 }));
+    expect(screen.getByLabelText('Taş adı')).toHaveValue('Kırmızı');
   });
 
   it('bozuk kayıtla güvenli varsayılan kataloğu kullanır', () => {

@@ -273,6 +273,7 @@ export function App() {
       return;
     }
     restoredProject.current = null;
+    setManualBase(false);
 
     const prev = prevSettingsRef.current;
     const isDiscreteSame =
@@ -288,6 +289,10 @@ export function App() {
       prev.gradientDirection === settings.gradientDirection &&
       prev.radialDirection === settings.radialDirection &&
       prev.doubleLineSide === settings.doubleLineSide &&
+      prev.multiLineRows === settings.multiLineRows &&
+      prev.regionAxis === settings.regionAxis &&
+      prev.regionFirst === settings.regionFirst &&
+      prev.regionSecond === settings.regionSecond &&
       prev.borderSizeId === settings.borderSizeId &&
       prev.borderFillType === settings.borderFillType &&
       prev.fillSizeId === settings.fillSizeId &&
@@ -400,6 +405,36 @@ export function App() {
   const [history, setHistory] = useState<{shape: ShapePreset; edits: Edit[][]; cursor: number; floor: number}>({
     shape: activeShape, edits: [], cursor: 0, floor: 0,
   });
+  const [manualBase, setManualBase] = useState(false);
+  const [unsavedManual, setUnsavedManual] = useState(false);
+  const hasManualEdits = manualBase || history.cursor > 0;
+  const confirmDiscardManualEdits = useCallback(
+    () =>
+      !hasManualEdits ||
+      window.confirm(
+        'Bu işlem elle yaptığınız taş düzenlemelerini kaldıracak. Önce projeyi bilgisayarınıza kaydedebilirsiniz. Devam edilsin mi?',
+      ),
+    [hasManualEdits],
+  );
+  const confirmRecalculation = useCallback(
+    () =>
+      !manualBase ||
+      window.confirm(
+        'Bu işlem yerleşimi yeniden hesaplayacak ve kaydedilmiş elle taş düzenlemelerini kaldıracak. Önce projeyi bilgisayarınıza kaydedebilirsiniz. Devam edilsin mi?',
+      ),
+    [manualBase],
+  );
+
+  useEffect(() => {
+    if (!unsavedManual) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [unsavedManual]);
+
   const manualSize = stoneCatalog.find(s => s.id === manualSizeId) ?? selectedSizes[0] ?? stoneCatalog[0];
   const ready = status === 'ready' && !isOptimizing && !!automaticResult && completedKey.current === requestKey;
   useEffect(() => {
@@ -416,11 +451,13 @@ export function App() {
   const selectTool = (mode: EditTool) => { setTool(mode); setFeedback(''); };
   const stepHistory = (delta: number) => {
     setHistory(h => ({...h, cursor: Math.max(h.floor, Math.min(h.edits.length, h.cursor + delta))}));
+    setUnsavedManual(true);
     setFeedback('');
   };
   const commitEdits = (batch:Edit[]) => {
     if (!ready || !batch.length) return;
     setHistory(h=>({...h,edits:[...h.edits.slice(0,h.cursor),batch],cursor:h.cursor+1}));
+    setUnsavedManual(true);
   };
   const editPoint = (point: Point2D) => {
     if (!activeResult || !ready || (tool !== 'add' && tool !== 'erase')) return;
@@ -451,6 +488,7 @@ export function App() {
         result: activeResult,
         rawDxfSource: activeShape.id === 'custom-svg' ? rawDxfSource : null,
         displayMode,
+        manualEdits: hasManualEdits,
       });
       const url = URL.createObjectURL(new Blob([text], { type: 'application/json;charset=utf-8' }));
       const link = document.createElement('a');
@@ -459,9 +497,10 @@ export function App() {
       document.body.appendChild(link); link.click(); link.remove();
       const revoke = URL.revokeObjectURL.bind(URL);
       window.setTimeout(() => revoke(url), 1000);
+      setUnsavedManual(false);
       setAnnouncement('Proje bilgisayarınıza indirildi.');
     } catch (err) { setErrorMessage(err instanceof Error ? err.message : 'Proje kaydedilemedi.'); }
-  }, [activeShape, settings, stoneCatalog, activeResult, rawDxfSource, displayMode, status, isOptimizing, requestKey]);
+  }, [activeShape, settings, stoneCatalog, activeResult, rawDxfSource, displayMode, status, isOptimizing, requestKey, hasManualEdits]);
 
   const handleOpenProject = useCallback(async (file: File, settingsOnly=false) => {
     try {
@@ -471,7 +510,7 @@ export function App() {
       });
       const project = parseProject(text);
       if (settingsOnly) {
-        if (activeShape.isOpen && !['line','double-line'].includes(project.settings.layoutMode)) {
+        if (activeShape.isOpen && !['line','double-line','multi-line'].includes(project.settings.layoutMode)) {
           throw new Error('Bu ayarlar için kapalı bir şekil seçin.');
         }
         if (!window.confirm('Mevcut şekil korunacak. Taş ölçüleri ve yerleşim ayarları dosyadan alınacak, elle yapılan düzenlemeler temizlenecek. Devam edilsin mi?')) return;
@@ -483,6 +522,8 @@ export function App() {
         setStoneCatalog(catalog);
         setSettings({...project.settings,shapeId:activeShape.id});
         setHistory({shape:activeShape,edits:[],cursor:0,floor:0});
+        setManualBase(false);
+        setUnsavedManual(false);
         setRunCounter(n=>n+1);
         setAnnouncement('Ayarlar mevcut şekle uygulandı.');
         return;
@@ -495,6 +536,8 @@ export function App() {
       restoredProject.current = { key: JSON.stringify([project.shape, sizes, project.settings, runCounter]), result: project.result };
       const restored: Edit[] = project.result.stones.filter(s => s.manual).map(stone => ({kind:'add',stone}));
       setHistory({shape:project.shape, edits:restored.map(e=>[e]), cursor:restored.length, floor:restored.length});
+      setManualBase(project.manualEdits !== false && restored.length === 0);
+      setUnsavedManual(false);
       selectTool('pan');
       setStoneCatalog(project.catalog);
       setManualSizeId(project.settings.selectedSizeIds[0]);
@@ -511,20 +554,23 @@ export function App() {
 
   const handleSelectShape = useCallback(
     (shapeId: string) => {
+      if (shapeId === settings.shapeId || !confirmDiscardManualEdits()) return;
       const found = allShapes.find((s) => s.id === shapeId);
       setSettings((prev) => ({
         ...prev,
         shapeId,
         layoutMode:
-          found?.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line'
+          found?.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line' && prev.layoutMode !== 'multi-line'
             ? 'line'
             : prev.layoutMode,
       }));
+      setManualBase(false);
+      setUnsavedManual(false);
       setZoom(1);
       setPan({ x: 0, y: 0 });
       if (found) setAnnouncement(`Şekil seçildi: ${found.name}`);
     },
-    [allShapes],
+    [allShapes, settings.shapeId, confirmDiscardManualEdits],
   );
 
   const handleUploadSvgFile = useCallback(async (file: File) => {
@@ -551,6 +597,7 @@ export function App() {
   function startPlacement(ids:string[],layoutMode:LayoutModeId,catalog:StoneSizeSpec[],contourSizeId?:string) {
     const shape=draft?.shape;
     if (!shape || !ids.length) return;
+    if (started && !confirmDiscardManualEdits()) return;
     adapterRef.current?.cancelCurrent(true);
     explicitRunRef.current=false;
     setCustomShape(shape.id==='custom-svg'?shape:null);
@@ -563,6 +610,8 @@ export function App() {
       lineSizeId:ids[0],borderSizeId:ids[0],fillSizeId:ids.at(-1),sizeRatios:syncRatiosForSelection(ids,ratios)});
     setManualSizeId(ids[0]);
     setHistory({shape,edits:[],cursor:0,floor:0});
+    setManualBase(false);
+    setUnsavedManual(false);
     selectTool(layoutMode==='density-gradient'?'gradient':'pan');
     setResult(null);
     setZoom(1);setPan({x:0,y:0});
@@ -579,15 +628,18 @@ export function App() {
           scale: scaleMm,
           layers: rawDxfSource.selectedLayers.length > 0 ? rawDxfSource.selectedLayers : undefined,
         });
+        if (!confirmDiscardManualEdits()) return;
         setRawDxfSource((prev) => (prev ? { ...prev, scale: scaleMm } : prev));
         setCustomShape(imported);
+        setManualBase(false);
+        setUnsavedManual(false);
         setSvgImportError(null);
         setAnnouncement(`DXF ölçeği güncellendi: 1 birim = ${scaleMm} mm`);
       } catch (err) {
         setSvgImportError(err instanceof Error ? err.message : 'DXF ölçeği uygulanamadı.');
       }
     },
-    [rawDxfSource],
+    [rawDxfSource, confirmDiscardManualEdits],
   );
 
   const handleToggleDxfLayer = useCallback(
@@ -603,12 +655,15 @@ export function App() {
           scale: rawDxfSource.scale,
           layers: next,
         });
+        if (!confirmDiscardManualEdits()) return;
         setRawDxfSource((prev) => (prev ? { ...prev, selectedLayers: next } : prev));
         setCustomShape(imported);
+        setManualBase(false);
+        setUnsavedManual(false);
         setSettings((prev) => ({
           ...prev,
           layoutMode:
-            imported.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line'
+            imported.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line' && prev.layoutMode !== 'multi-line'
               ? 'line'
               : prev.layoutMode,
         }));
@@ -617,14 +672,18 @@ export function App() {
         setSvgImportError(err instanceof Error ? err.message : 'DXF katman filtresi uygulanamadı.');
       }
     },
-    [rawDxfSource, customShape?.layers],
+    [rawDxfSource, customShape?.layers, confirmDiscardManualEdits],
   );
 
   const handleChangeCustomShapeWidth = useCallback((widthMm: number) => {
+    if (!customShape || !Number.isFinite(widthMm) || widthMm <= 0 || widthMm === customShape.widthMm || !confirmDiscardManualEdits()) return;
+    setManualBase(false);
+    setUnsavedManual(false);
     setCustomShape((prev) => (prev ? scaleShapePreset(prev, widthMm) : prev));
-  }, []);
+  }, [customShape, confirmDiscardManualEdits]);
 
   const handleToggleSize = useCallback((sizeId: string) => {
+    if (!confirmRecalculation()) return;
     setSettings((prev) => {
       const exists = prev.selectedSizeIds.includes(sizeId);
       const nextIds = exists
@@ -636,9 +695,10 @@ export function App() {
         sizeRatios: syncRatiosForSelection(nextIds, prev.sizeRatios, { normalizeOnRemove: exists }),
       };
     });
-  }, []);
+  }, [confirmRecalculation]);
 
   const handleSaveStone = useCallback((stone: StoneSizeSpec) => {
+    if (!confirmRecalculation()) return false;
     const exists = stoneCatalog.some((item) => item.id === stone.id);
     const next = exists ? stoneCatalog.map((item) => item.id === stone.id ? stone : item) : [...stoneCatalog, stone];
     setStoneCatalog(next);
@@ -654,25 +714,29 @@ export function App() {
     }
     const saved = saveStoneCatalog(next);
     setAnnouncement(saved ? `${stone.ssCode} taş ölçüleri güncellendi.` : 'Taş ölçüleri tarayıcıya kaydedilemedi; sayfa yenilenince kaybolabilir.');
-  }, [stoneCatalog]);
+    return true;
+  }, [stoneCatalog, confirmRecalculation]);
 
   const handleSelectLayoutMode = useCallback(
     (layoutMode: LayoutModeId) => {
-      const supportsOpenShape = layoutMode === 'line' || layoutMode === 'double-line';
+      if (layoutMode === settings.layoutMode || !confirmRecalculation()) return;
+      const supportsOpenShape = layoutMode === 'line' || layoutMode === 'double-line' || layoutMode === 'multi-line';
       setSettings((prev) => ({
         ...prev,
         layoutMode,
         shapeId: !supportsOpenShape && activeShape.isOpen ? 'heart' : prev.shapeId,
       }));
     },
-    [activeShape.isOpen],
+    [activeShape.isOpen, settings.layoutMode, confirmRecalculation],
   );
 
   const handleUpdateSettings = useCallback((patch: Partial<PlacementSettings>) => {
+    if (!confirmRecalculation()) return;
     setSettings((prev) => ({ ...prev, ...patch }));
-  }, []);
+  }, [confirmRecalculation]);
 
   const handleChangeRatio = useCallback((sizeId: string, value: number) => {
+    if (!confirmRecalculation()) return;
     setSettings((prev) => ({
       ...prev,
       sizeRatios: {
@@ -680,9 +744,10 @@ export function App() {
         [sizeId]: clampRatioValue(value),
       },
     }));
-  }, []);
+  }, [confirmRecalculation]);
 
   const handleNormalizeRatios = useCallback(() => {
+    if (!confirmRecalculation()) return;
     setSettings((prev) => ({
       ...prev,
       sizeRatios: normalizeRatiosTo100(
@@ -691,7 +756,7 @@ export function App() {
       ),
     }));
     setAnnouncement('Taş dağılım oranları %100 toplamına orantılandı.');
-  }, []);
+  }, [confirmRecalculation]);
 
   const handleChangeDisplayMode = useCallback((mode: PreviewDisplayMode) => {
     setDisplayMode(mode);
@@ -719,9 +784,10 @@ export function App() {
   }, []);
 
   const handleRerunWithNewSeed = useCallback(() => {
+    if (!confirmRecalculation()) return;
     setSettings((prev) => ({ ...prev, seed: prev.seed + 1 }));
     setAnnouncement('Yeni yerleşim varyasyonu üretildi.');
-  }, []);
+  }, [confirmRecalculation]);
 
   const handleOptimizeDensity = useCallback(() => {
     if (selectedSizes.length === 0 || activeShape.isOpen || isOptimizing) return;
@@ -888,7 +954,10 @@ export function App() {
     setAnnouncement('Optimize edilmiş yerleşim kalıcı olarak uygulandı.');
   }, [optimizedResult, requestKey]);
 
-  const isLineMode = settings.layoutMode === 'line' || settings.layoutMode === 'double-line';
+  const isLineMode =
+    settings.layoutMode === 'line' ||
+    settings.layoutMode === 'double-line' ||
+    settings.layoutMode === 'multi-line';
   const canOptimizeDensity = settings.layoutMode !== 'density-gradient' && (!settings.contourSizeId || settings.layoutMode==='free-mix') && !activeShape.isOpen && selectedSizes.length > 0 && !isOptimizing;
   const exportReason =
     status !== 'ready' || isOptimizing || !activeResult || completedKey.current !== requestKey
@@ -1021,7 +1090,7 @@ export function App() {
           onSaveStone={handleSaveStone}
           selectedSizeIds={settings.selectedSizeIds}
           onToggleSize={handleToggleSize}
-          layoutModes={activeShape.isOpen ? LAYOUT_MODES.filter(m=>m.id==='line'||m.id==='double-line') : LAYOUT_MODES}
+          layoutModes={activeShape.isOpen ? LAYOUT_MODES.filter(m=>m.id==='line'||m.id==='double-line'||m.id==='multi-line') : LAYOUT_MODES}
           selectedLayoutMode={settings.layoutMode}
           onSelectLayoutMode={handleSelectLayoutMode}
         />

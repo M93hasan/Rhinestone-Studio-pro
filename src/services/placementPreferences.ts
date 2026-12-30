@@ -20,10 +20,18 @@ export function loadPlacementPreferences(fallback: PlacementSettings, catalog: S
     if (validAxis(p.gradientAxis)) extras.gradientAxis = p.gradientAxis;
     if (typeof p.spreadLarge === 'boolean') extras.spreadLarge = p.spreadLarge;
     const optionalNumbers: Array<[keyof PlacementSettings, number, number]> = [
+      ['waveAmplitude',0,20], ['waveLength',2,100], ['multiLineRows',1,5], ['regionSplit',10,90],
       ['dispersion',0,100], ['startDensity',0,100], ['endDensity',0,100], ['diagonalAngle',-90,90], ['rowGap',0,10], ['ringGap',0,10], ['centerOffsetX',-50,50], ['centerOffsetY',-50,50], ['doubleLineOffset',0,10],
     ];
-    for (const [key,min,max] of optionalNumbers) if (numbersValid(p[key], min, max)) Object.assign(extras, { [key]: p[key] });
+    for (const [key,min,max] of optionalNumbers) {
+      if (numbersValid(p[key], min, max) && (key !== 'multiLineRows' || Number.isInteger(p[key]))) {
+        Object.assign(extras, { [key]: p[key] });
+      }
+    }
     const choices: Array<[keyof PlacementSettings, string[]]> = [
+      ['regionAxis',['vertical','horizontal']],
+      ['regionFirst',['natural-mixed','grid','honeycomb']],
+      ['regionSecond',['natural-mixed','grid','honeycomb']],
       ['gradientDirection',['right','left','up','down']],
       ['radialDirection',['uniform','center-dense','edge-dense']],
       ['doubleLineSide',['both','left','right']],

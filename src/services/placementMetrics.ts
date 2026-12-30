@@ -279,7 +279,10 @@ export function buildPlacementResultFromStones(params: {
     layoutWarning,
   } = params;
 
-  const isLineMode = settings.layoutMode === 'line' || settings.layoutMode === 'double-line';
+  const isLineMode =
+    settings.layoutMode === 'line' ||
+    settings.layoutMode === 'double-line' ||
+    settings.layoutMode === 'multi-line';
   const countsBySize: Record<string, number> = Object.fromEntries(sizes.map((s) => [s.id, 0]));
   for (const s of stones) {
     if (countsBySize[s.sizeId] !== undefined) countsBySize[s.sizeId]++;

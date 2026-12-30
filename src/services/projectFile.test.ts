@@ -53,6 +53,37 @@ describe('Bilgisayara proje kaydetme', () => {
     expect(loaded.result.boundary).toBeUndefined();
   });
 
+  it('eklenen yerleşim türlerini, bölge ayarlarını ve elle düzenleme bilgisini saklar', () => {
+    for (const layoutMode of ['wave-rows', 'zigzag-rows', 'mosaic', 'multi-line', 'stepped-rings', 'regional'] as const) {
+      const next = {
+        ...settings,
+        layoutMode,
+        regionSplit: 40,
+        regionAxis: 'horizontal' as const,
+        regionFirst: 'honeycomb' as const,
+        regionSecond: 'grid' as const,
+        waveAmplitude: 3,
+        waveLength: 20,
+        multiLineRows: 3,
+      };
+      const loaded = parseProject(serializeProject({ ...project, settings: next }));
+      expect(loaded.settings).toMatchObject({ ...next, shapeId: 'custom-svg' });
+      if (layoutMode === 'multi-line') expect(loaded.result.boundary).toBeUndefined();
+    }
+    expect(parseProject(serializeProject({ ...project, manualEdits: true })).manualEdits).toBe(true);
+    expect(parseProject(serializeProject({ ...project, manualEdits: false })).manualEdits).toBe(false);
+    expect(parseProject(serializeProject(project)).manualEdits).toBe(true);
+  });
+
+  it('mozaikte aynı çaptaki farklı renkli taşların renklerini korur', () => {
+    const red = { id: 'custom-red', ssCode: 'SS10 Kırmızı', label: 'Özel', stoneDiameter: 2.8, holeDiameter: 2.8, colorHex: '#dc2626' };
+    const blue = { id: 'custom-blue', ssCode: 'SS10 Mavi', label: 'Özel', stoneDiameter: 2.8, holeDiameter: 2.8, colorHex: '#2563eb' };
+    const mosaicSettings: PlacementSettings = { ...settings, layoutMode: 'mosaic', selectedSizeIds: [red.id, blue.id], lineSizeId: red.id, density: 100 };
+    const mosaicResult = calculatePlacement(shape, [red, blue], mosaicSettings);
+    const loaded = parseProject(serializeProject({ shape, settings: mosaicSettings, catalog: [red, blue], result: mosaicResult, rawDxfSource: null }));
+    expect(new Set(loaded.result.stones.map((s) => s.colorHex))).toEqual(new Set(['#dc2626', '#2563eb']));
+  });
+
   it('bozuk veriyi ve geçersiz taş konumlarını reddeder', () => {
     expect(() => parseProject('{')).toThrow();
     const value = JSON.parse(serializeProject(project));

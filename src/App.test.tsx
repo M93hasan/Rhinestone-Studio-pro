@@ -295,6 +295,65 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     expect(screen.getByRole('radio', { name: /İki taraf/i })).toBeInTheDocument();
   }, 15000);
 
+  it('dalga, bölgesel, mozaik, kademeli halka ve çok sıralı çizgi ayarlarını gösterir', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await startStudio();
+
+    await user.click(screen.getByRole('button', { name: /^Dalga Dizimi/i }));
+    expect(screen.getByLabelText('Dalga yüksekliği (mm)')).toBeInTheDocument();
+    expect(screen.getByLabelText('Dalga uzunluğu (mm)')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^Bölgesel Dizim/i }));
+    await user.selectOptions(screen.getByLabelText('İlk bölge'), 'honeycomb');
+    expect(screen.getByLabelText('İlk bölge')).toHaveValue('honeycomb');
+    expect(screen.getByLabelText('İkinci bölge')).toBeInTheDocument();
+    expect(screen.getByLabelText('Bölme noktası (%)')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^Çok Sıralı Çizgi Takibi/i }));
+    expect(screen.getByLabelText('Her taraftaki sıra sayısı')).toHaveValue(2);
+
+    await user.click(screen.getByRole('button', { name: /^Kademeli Halka/i }));
+    expect(screen.getByLabelText('Sıralar arası boşluk (mm)')).toBeInTheDocument();
+  }, 15000);
+
+  it('elle düzenlenmiş projeyi açar ve yeniden hesaplamadan önce onay ister', async () => {
+    const user = userEvent.setup();
+    const settings: PlacementSettings = {
+      shapeId: 'heart',
+      selectedSizeIds: ['ss10'],
+      lineSizeId: 'ss10',
+      layoutMode: 'free-mix',
+      gap: 0.4,
+      edgeGap: 0.8,
+      gapBasis: 'stone',
+      step: 1.5,
+      seed: 1,
+      density: 50,
+    };
+    const shape = SHAPE_PRESETS.find((item) => item.id === 'heart')!;
+    const initial = calculatePlacement(shape, STONE_SIZE_CATALOG.filter((item) => item.id === 'ss10'), settings);
+    const trimmed = { ...initial, stones: initial.stones.slice(1), totalStones: initial.stones.length - 1 };
+    const text = serializeProject({ shape, settings, catalog: STONE_SIZE_CATALOG, result: trimmed, rawDxfSource: null, manualEdits: true });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    try {
+      render(<App />);
+      await user.upload(screen.getByLabelText('Proje dosyası seç'), new File([text], 'manuel.rhinestone', { type: 'application/json' }));
+      await waitFor(() =>
+        expect(screen.getByRole('img', { name: new RegExp(`Klasik Kalp şekli içinde ${trimmed.totalStones} adet`, 'i') })).toBeInTheDocument(),
+      );
+      const grid = screen.getByRole('button', { name: /^Düzenli Izgara/i });
+      await user.click(grid);
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(grid).toHaveAttribute('aria-pressed', 'false');
+      await user.click(grid);
+      expect(confirm).toHaveBeenCalledTimes(2);
+      expect(grid).toHaveAttribute('aria-pressed', 'true');
+    } finally {
+      confirm.mockRestore();
+    }
+  }, 15000);
+
   it('manuel taş dağılım oranlarını günceller, %100e tamamlar, taş çıkarınca kalanlarla hesaplar ve görünüm değişiminde yerleşimi sıfırlamaz', async () => {
     const user = userEvent.setup();
     render(<App />);
