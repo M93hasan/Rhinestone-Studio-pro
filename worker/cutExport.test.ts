@@ -15,6 +15,19 @@ describe('sunucu kesim çıktısı', () => {
     expect(() => prepareCutExport([], 0.4)).toThrow();
     expect(() => prepareCutExport([{ x: 0, y: 0, stoneDiameter: 2, holeDiameter: 2 }], -1)).toThrow();
   });
+  it('DXF kapasite uyumsuzluğunu 5001 ve 20000 taş ile yakalar', () => {
+    const stones = Array.from({ length: 20000 }, (_, i) => ({
+      x: (i % 200) * 3, y: Math.floor(i / 200) * 3, stoneDiameter: 2, holeDiameter: 2,
+    }));
+    for (const count of [5001, 20000]) {
+      const parsed = parseString(prepareCutDxfExport(stones.slice(0, count), 0.4)) as {
+        header: { insUnits: number }; entities: Array<{ type: string; layer: string }>;
+      };
+      expect(parsed.header.insUnits).toBe(4);
+      expect(parsed.entities.filter(e => e.type === 'CIRCLE' && e.layer === 'HOLES')).toHaveLength(count);
+    }
+    expect(() => prepareCutDxfExport([...stones, { x: 0, y: 400, stoneDiameter: 2, holeDiameter: 2 }], 0.4)).toThrow(/taş sayısı/);
+  });
   it('DXF delikleriyle birlikte şekil ve açık referans çizgilerini korur', () => {
     const reference = { outlines: [{ points: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }], closed: true, layer: 'PARTS' }], openPaths: [{ points: [{ x: 1, y: 2 }, { x: 3, y: 4 }], layer: 'MARKS' }] };
     const text = prepareCutDxfExport([{ x: 5, y: 5, stoneDiameter: 2, holeDiameter: 2 }], 0.4, 10, reference);
