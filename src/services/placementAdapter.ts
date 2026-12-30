@@ -30,6 +30,7 @@ export class PlacementAdapter {
   private worker: Worker | null = null;
   private active: Job | null = null;
   private queued: Job | null = null;
+  private watchdog?: ReturnType<typeof setTimeout>;
   private latestRequestId = 0;
 
   private isHeavyJob(options?: OptimizationRunOptions): boolean {
@@ -60,6 +61,7 @@ export class PlacementAdapter {
   }
 
   private resetWorker() {
+    clearTimeout(this.watchdog); this.watchdog = undefined;
     this.worker?.terminate();
     this.worker = null;
   }
@@ -82,6 +84,7 @@ export class PlacementAdapter {
             return;
           }
 
+          clearTimeout(this.watchdog); this.watchdog = undefined;
           const finished = this.active;
           this.active = null;
           if (!finished.cancelled) {
@@ -184,6 +187,15 @@ export class PlacementAdapter {
           this.start(job);
         } else {
           this.queued = job;
+          // Synchronous code may never process the cancellation message.
+          if (!this.watchdog) this.watchdog = setTimeout(() => {
+            this.watchdog = undefined;
+            const next = this.queued;
+            if (!this.active?.cancelled || !next) return;
+            this.active = this.queued = null;
+            this.resetWorker();
+            this.start(next);
+          }, 350);
         }
       } else {
         this.start(job);

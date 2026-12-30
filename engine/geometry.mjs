@@ -173,13 +173,15 @@ export function validateSizes(sizes) {
 }
 
 export function validateGapBasis(gapBasis) {
-  if (!['stone', 'hole'].includes(gapBasis)) {
-    throw new Error('Choose stone or hole gap basis');
+  if (!['stone', 'hole', 'both'].includes(gapBasis)) {
+    throw new Error('Choose stone, hole or both gap basis');
   }
 }
 
-export const diameterFor = (size, gapBasis) =>
-  gapBasis === 'stone' ? size.stoneDiameter : size.holeDiameter;
+// Both physical stones and laser paths must fit. Keep the original fields for output.
+export const diameterFor = (size, gapBasis) => gapBasis === 'both'
+  ? Math.max(size.stoneDiameter, size.holeDiameter)
+  : gapBasis === 'stone' ? size.stoneDiameter : size.holeDiameter;
 
 export function createRng(seed) {
   let state = (Math.trunc(seed) || 1) >>> 0;

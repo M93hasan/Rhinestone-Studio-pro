@@ -6,7 +6,7 @@ export interface NaturalVariantOptions {
   sizes: StoneSize[];
   gap: number;
   edgeGap?: number;
-  gapBasis: 'stone' | 'hole';
+  gapBasis: 'stone' | 'hole' | 'both';
   step?: number;
   seed?: number;
   density?: number;

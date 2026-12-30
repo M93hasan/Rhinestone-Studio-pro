@@ -605,7 +605,7 @@ export function App() {
     if (catalog!==stoneCatalog) saveStoneCatalog(catalog);
     const same=ids.length===settings.selectedSizeIds.length && ids.every(id=>settings.selectedSizeIds.includes(id));
     const ratios=same && ids.some(id=>(settings.sizeRatios?.[id] ?? 0)>0) ? settings.sizeRatios : undefined;
-    setSettings({...settings,shapeId:shape.id,selectedSizeIds:ids,layoutMode,contourSizeId,
+    setSettings({...settings,sizeCounts:undefined,shapeId:shape.id,selectedSizeIds:ids,layoutMode,contourSizeId,
       lineSizeId:ids[0],borderSizeId:ids[0],fillSizeId:ids.at(-1),sizeRatios:syncRatiosForSelection(ids,ratios)});
     setManualSizeId(ids[0]);
     setHistory({shape,edits:[],cursor:0,floor:0});
@@ -691,6 +691,7 @@ export function App() {
       return {
         ...prev,
         selectedSizeIds: nextIds,
+        sizeCounts: prev.sizeCounts && Object.fromEntries(nextIds.map(id=>[id,prev.sizeCounts?.[id] ?? 0])),
         sizeRatios: syncRatiosForSelection(nextIds, prev.sizeRatios, { normalizeOnRemove: exists }),
       };
     });

@@ -165,6 +165,7 @@ export interface PlacementSettings {
   /** Rastgelelik / varyasyon tohumu */
   seed: number;
   /** Seçilen taş boyları için kullanıcı tanımlı adet yüzdeleri (%) */
+  sizeCounts?: Record<string, number>;
   sizeRatios?: Record<string, number>;
   /** Serbest Karışım modunda yerleşim kalitesi */
   optimizationLevel?: OptimizationLevel;
@@ -188,6 +189,7 @@ export interface PlacementSettings {
   regionFirst?: BorderFillType;
   /** Bölgesel dizimde ikinci bölge deseni */
   regionSecond?: BorderFillType;
+  regionThird?: BorderFillType;
   /** Geçiş yönü (yoğunluk ve boy geçişi modları için) */
   gradientAxis?: { start:Point2D; end:Point2D };
   gradientDirection?: GradientDirection;

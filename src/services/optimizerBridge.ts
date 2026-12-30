@@ -28,9 +28,10 @@ export interface OptimizerInput {
   sizes: StoneSizeSpec[];
   gap: number;
   edgeGap: number;
-  gapBasis: GapBasis;
+  gapBasis: GapBasis | 'both';
   step: number;
   seed: number;
+  targetCount?: number;
   ratios?: Record<string, number>;
   density?: number;
   spreadLarge?: boolean;
@@ -127,10 +128,9 @@ function deduplicateMultiComponentStones(
   stones: EngineStone[],
   sizes: StoneSizeSpec[],
   gap: number,
-  gapBasis: GapBasis,
 ): EngineStone[] {
   const diameter = (s: { stoneDiameter: number; holeDiameter: number }) =>
-    gapBasis === 'stone' ? s.stoneDiameter : s.holeDiameter;
+    Math.max(s.stoneDiameter,s.holeDiameter);
   const cellSize = Math.max(...sizes.map((s) => diameter(s))) + gap;
   const cells = new Map<string, EngineStone[]>();
   return stones.filter((stone) => {
@@ -251,9 +251,10 @@ export async function runNaturalMixedOptimization(params: {
           outer: components[0].outer,
           holes: components[0].holes,
           sizes: nonZeroSizes,
+          targetCount: settings.sizeCounts ? sizes.reduce((n,s)=>n+(settings.sizeCounts?.[s.id] ?? 0),0) : undefined,
           gap: settings.gap,
           edgeGap: settings.edgeGap,
-          gapBasis: settings.gapBasis,
+          gapBasis: sizes.some(s=>s.holeDiameter!==s.stoneDiameter) ? 'both' : settings.gapBasis,
           step: settings.step,
           seed: settings.seed,
           ratios: activeEngineRatios,
@@ -295,9 +296,10 @@ export async function runNaturalMixedOptimization(params: {
             outer: comp.outer,
             holes: comp.holes,
             sizes: nonZeroSizes,
+            targetCount: settings.sizeCounts ? sizes.reduce((n,s)=>n+(settings.sizeCounts?.[s.id] ?? 0),0) : undefined,
             gap: settings.gap,
             edgeGap: settings.edgeGap,
-            gapBasis: settings.gapBasis,
+            gapBasis: sizes.some(s=>s.holeDiameter!==s.stoneDiameter) ? 'both' : settings.gapBasis,
             step: settings.step,
             seed: settings.seed + idx * 17,
             ratios: activeEngineRatios,
@@ -318,7 +320,7 @@ export async function runNaturalMixedOptimization(params: {
         totalCompleted += compRes.metrics?.completedVariants ?? 1;
         externalWarnings.push(...(compRes.warnings ?? []));
       }
-      bestEngineStones = deduplicateMultiComponentStones(parts, nonZeroSizes, settings.gap, settings.gapBasis);
+      bestEngineStones = deduplicateMultiComponentStones(parts, nonZeroSizes, settings.gap);
       completedVariants = totalCompleted;
     }
   } else {

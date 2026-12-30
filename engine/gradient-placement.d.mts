@@ -8,7 +8,7 @@ export interface DensityGradientOptions {
   sizes: StoneSize[];
   gap: number;
   edgeGap?: number;
-  gapBasis: 'stone' | 'hole';
+  gapBasis: 'stone' | 'hole' | 'both';
   direction?: GradientDirection;
   axis?: {start:Point; end:Point};
   startDensity?: number;
@@ -23,7 +23,7 @@ export interface SizeGradientOptions {
   sizes: StoneSize[];
   gap: number;
   edgeGap?: number;
-  gapBasis: 'stone' | 'hole';
+  gapBasis: 'stone' | 'hole' | 'both';
   direction?: GradientDirection;
   step?: number;
   seed?: number;

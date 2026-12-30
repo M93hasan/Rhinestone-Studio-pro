@@ -12,7 +12,7 @@ export function audit(points,c) {
   // Also protect against a radius rounded upward by either exporter.
   const radius=p=>{
     const r=diameterFor(p,c.gapBasis)/2
-    return c.gapBasis==='hole'?Math.max(r,+r.toFixed(6)):r
+    return c.gapBasis==='stone'?r:Math.max(r,+(p.holeDiameter/2).toFixed(6))
   }
   const radii=ordered.map(radius)
   const maxD=stones.reduce((d,p)=>Math.max(d,p.stoneDiameter,p.holeDiameter),0)+0.000001

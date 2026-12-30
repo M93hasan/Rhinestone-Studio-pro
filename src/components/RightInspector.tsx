@@ -170,7 +170,7 @@ export function RightInspector({
     (mode === 'border-fill' && (settings.borderFillType ?? 'natural-mixed') === 'natural-mixed') ||
     (mode === 'regional' &&
       ((settings.regionFirst ?? 'grid') === 'natural-mixed' ||
-        (settings.regionSecond ?? 'natural-mixed') === 'natural-mixed'));
+        (settings.regionSecond ?? 'natural-mixed') === 'natural-mixed' || settings.regionThird==='natural-mixed'));
   const supportsRatios =
     mode === 'free-mix' ||
     (mode === 'border-fill' && (settings.borderFillType ?? 'natural-mixed') === 'natural-mixed');
@@ -1073,6 +1073,18 @@ export function RightInspector({
               <p className="text-[11px] text-[var(--studio-muted)]">
                 Bölge sınırında taşlar arası mesafe korunur.
               </p>
+              <label className="text-xs">Üçüncü bölge
+                <select value={settings.regionThird ?? ''} className="ml-2 rounded border p-1"
+                  onChange={e=>onUpdateSettings({regionThird:(e.target.value || undefined) as BorderFillType | undefined})}>
+                  <option value="">Kapalı</option>
+                  <option value="natural-mixed">Doğal karışık</option>
+                  <option value="grid">Izgara</option>
+                  <option value="honeycomb">Bal peteği</option>
+                </select>
+              </label>
+              <p className="text-xs">
+                {settings.regionThird && 'İlk bölgeden kalan alan iki eşit parçaya ayrılır.'}
+              </p>
             </div>
           )}
 
@@ -1224,7 +1236,21 @@ export function RightInspector({
           )}
 
           {/* Manuel Taş Dağılımı (%) */}
-          {supportsRatios && selectedSizes.length >= 1 && (
+          {mode==='free-mix' && <div className="space-y-2 text-xs">
+            <label><input type="checkbox" checked={!!settings.sizeCounts}
+              onChange={e=>onUpdateSettings({sizeCounts:e.target.checked
+                ? Object.fromEntries(selectedIds.map(id=>[id,0])) : undefined})} /> Kesin dolgu adedi</label>
+            {settings.sizeCounts && <>
+              <p>Adetler oran ve yoğunluğun yerini alır. Kontur ayrıca hesaplanır.</p>
+              {selectedSizes.map(size=><label key={size.id} className="flex justify-between">{size.ssCode} adet
+                <input type="number" min={0} max={20000} step={1} className="w-20 rounded border p-1"
+                  value={settings.sizeCounts?.[size.id] ?? 0}
+                  onChange={e=>onUpdateSettings({sizeCounts:{...settings.sizeCounts,
+                    [size.id]:Math.max(0,Math.min(20000,Math.floor(Number(e.target.value))))}})}/>
+              </label>)}
+            </>}
+          </div>}
+          {supportsRatios && !(mode==='free-mix' && settings.sizeCounts) && selectedSizes.length >= 1 && (
             <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] p-3">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--studio-ink)]">

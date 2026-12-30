@@ -109,12 +109,13 @@ describe('Gerçek motor bağlantısı', () => {
     expect(result.clearance?.checkedStones).toBe(result.totalStones);
   });
 
-  it('taş aralığı korunurken delik aralığı sorununu ayrı bildirir', () => {
+  it('delik daha büyükse iki aralığı da korur', () => {
     const shape = SHAPE_PRESETS.find(s => s.id === 'heart')!;
     const sizes = [{...STONE_SIZE_CATALOG[0], stoneDiameter:2, holeDiameter:4}];
     const result = calculatePlacement(shape, sizes, {...settings, gapBasis:'stone', step:1});
     expect(result.clearance?.stone.violations).toBe(0);
-    expect(result.clearance!.hole.violations).toBeGreaterThan(0);
+    expect(result.totalStones).toBeGreaterThan(0);
+    expect(result.clearance!.hole.violations).toBe(0);
   });
 
   it('açık çizgiyi tek seçilen taş boyuyla doldurur', () => {
@@ -378,3 +379,26 @@ describe('Gerçek motor bağlantısı', () => {
 });
 
 
+
+it('limits counts without changing either diameter and reports shortfalls', async()=>{
+  const {runPlacementAsync}=await import('./realPlacement');
+  const sizes=STONE_SIZE_CATALOG.slice(0,2).map(s=>({...s,holeDiameter:s.stoneDiameter+0.8}));
+  const ids=sizes.map(s=>s.id);
+  const run=(n:number)=>runPlacementAsync(SHAPE_PRESETS.find(s=>s.id==="heart")!,sizes,{
+    ...settings,selectedSizeIds:ids,sizeCounts:{[ids[0]]:n,[ids[1]]:3},gapBasis:'stone',density:10,
+  },{optimizationLevel:'quick',timeBudgetMs:1000});
+  const result=await run(7);
+  expect(result.countsBySize).toEqual({[ids[0]]:7,[ids[1]]:3});
+  expect(result.clearance?.hole.violations).toBe(0);
+  expect(result.boundary?.holeViolations).toBe(0);
+  expect((await run(19000)).layoutWarning).toContain('Eksik taşlar');
+  await expect(run(20000)).rejects.toThrow(/20.000/);
+},10000);
+
+it('keeps clearance between three zones',()=>{
+  const sizes=STONE_SIZE_CATALOG.slice(0,2);
+  const result=calculatePlacement(SHAPE_PRESETS.find(s=>s.id==="heart")!,sizes,{...settings,layoutMode:'regional',
+    regionFirst:'grid',regionSecond:'honeycomb',regionThird:'natural-mixed'});
+  expect(result.totalStones).toBeGreaterThan(0);
+  expect(result.clearance?.stone.violations).toBe(0);
+});

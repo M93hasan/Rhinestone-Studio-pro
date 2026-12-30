@@ -5,7 +5,7 @@ type FillInput = {
   holes?: Point[][];
   gap: number;
   edgeGap?: number;
-  gapBasis: 'stone' | 'hole';
+  gapBasis: 'stone' | 'hole' | 'both';
 };
 
 export function placeWavyRows(
@@ -34,6 +34,7 @@ export function placeRegional(
     axis?: 'vertical' | 'horizontal';
     split?: number;
     first?: 'grid' | 'honeycomb' | 'natural-mixed';
+    third?: 'grid' | 'honeycomb' | 'natural-mixed';
     second?: 'grid' | 'honeycomb' | 'natural-mixed';
   },
 ): PlacedStone[];
@@ -42,7 +43,7 @@ export function placeMultipleLines(v: {
   rings: { points: Point[]; closed: boolean }[];
   size: StoneSize;
   gap: number;
-  gapBasis: 'stone' | 'hole';
+  gapBasis: 'stone' | 'hole' | 'both';
   lineOffset?: number;
   side?: 'both' | 'left' | 'right';
   rowCount?: number;

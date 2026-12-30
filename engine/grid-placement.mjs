@@ -1,3 +1,4 @@
+import { diameterFor } from './geometry.mjs';
 // All coordinates and diameters are in millimetres.
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -128,8 +129,8 @@ export function placeGridStones({
   ) {
     throw new Error('Invalid size');
   }
-  if (!['stone', 'hole'].includes(gapBasis)) {
-    throw new Error('Choose stone or hole gap basis');
+  if (!['stone', 'hole', 'both'].includes(gapBasis)) {
+    throw new Error('Choose stone, hole or both gap basis');
   }
   if (!['grid', 'honeycomb'].includes(pattern)) {
     throw new Error('Choose grid or honeycomb pattern');
@@ -138,7 +139,7 @@ export function placeGridStones({
     throw new Error('Invalid settings');
   }
 
-  const diameter = gapBasis === 'stone' ? size.stoneDiameter : size.holeDiameter;
+  const diameter = diameterFor(size,gapBasis);
   const pitch = diameter + gap;
   if (!Number.isFinite(pitch) || pitch <= 0) throw new Error('Invalid spacing');
 

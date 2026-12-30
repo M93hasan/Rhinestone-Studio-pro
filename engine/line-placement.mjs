@@ -1,3 +1,4 @@
+import { diameterFor } from './geometry.mjs';
 /** Places one fixed stone size along a polyline. All dimensions are in mm. */
 export function placeAlongLine({ points, closed = false, size, gap, gapBasis, startOffset = 0, normalOffset = 0, refine = true }) {
   if (!Array.isArray(points) || points.length < 2 ||
@@ -5,7 +6,7 @@ export function placeAlongLine({ points, closed = false, size, gap, gapBasis, st
   if (!size || typeof size.id !== 'string' || !size.id ||
       !Number.isFinite(size.stoneDiameter) || size.stoneDiameter <= 0 ||
       !Number.isFinite(size.holeDiameter) || size.holeDiameter <= 0) throw new Error('Invalid size');
-  if (!['stone','hole'].includes(gapBasis)) throw new Error('Choose stone or hole gap basis');
+  if (!['stone','hole','both'].includes(gapBasis)) throw new Error('Choose stone, hole or both gap basis');
   if (!Number.isFinite(gap) || gap < 0 || !Number.isFinite(startOffset) || startOffset < 0 ||
       !Number.isFinite(normalOffset) || Math.abs(normalOffset) > 15 || typeof closed !== 'boolean' || typeof refine !== 'boolean') throw new Error('Invalid settings');
 
@@ -23,7 +24,7 @@ export function placeAlongLine({ points, closed = false, size, gap, gapBasis, st
     length += segmentLength;
   }
   if (!Number.isFinite(length)) throw new Error('Invalid line length');
-  const diameter = gapBasis === 'stone' ? size.stoneDiameter : size.holeDiameter;
+  const diameter = diameterFor(size,gapBasis);
   const minimum = diameter + gap;
   if (!Number.isFinite(minimum)) throw new Error('Invalid spacing');
   if (startOffset > length || (closed && startOffset >= length)) throw new Error('Start offset outside line');

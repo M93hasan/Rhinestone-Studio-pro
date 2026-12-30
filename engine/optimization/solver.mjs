@@ -186,7 +186,7 @@ function greedy(c,n,rng) {
         tryPoint(minX+inset+(col+row%2/2)*pitch,minY+inset+row*dy,0)
       }
     }
-    if (points.length) return c.density===100?points:shuffleInPlace(points,rng).slice(0,n)
+    if (points.length) return c.density===100 && !c.targetCount?points:shuffleInPlace(points,rng).slice(0,n)
   }
   for (let k=0;k<Math.min(n*20+50,500000) && points.length<n;k++) {
     if (!(k%256) && c.stop()) break
@@ -227,7 +227,16 @@ function bulkFill(c,best,accept,rng) {
   const candidates=c.active.slice().reverse()
   for (let k=0;k<limit;k++) {
     if (!(k%128) && c.stop()) break
-    const x=minX+rng()*width,y=minY+rng()*height
+    if (points.length>=c.targetCount) break
+    // Sample the exclusion ring of large stones as well as the entire sheet.
+    let x=minX+rng()*width,y=minY+rng()*height
+    if (c.mode==='free-fill' && c.active.length>1 && k%2===0) {
+      const anchor=points[(k/2)%best.stones.length]
+      const radius=anchor.r+c.active.at(-1).r+c.gap+2*c.pad
+      const angle=rng()*2*Math.PI
+      x=anchor.x+radius*Math.cos(angle)
+      y=anchor.y+radius*Math.sin(angle)
+    }
     const blocked=new Set()
     let available=c.wall(x,y)-c.edgeGap-c.pad
     if (available<c.active.at(-1).r) continue
@@ -267,11 +276,14 @@ export async function solve(input,options) {
   c.stop=()=> (cancelled ||= !!shouldCancel?.()) || elapsed()>=timeBudgetMs
   c.gapCache=new Map()
   let best=audit([],c)
-  const cap=Math.ceil(c.estimate*c.density/100)
+  c.targetCount=input.targetCount
+  if (c.targetCount!==undefined && (!Number.isSafeInteger(c.targetCount) || c.targetCount<1 || c.targetCount>20000))
+    throw Error('Invalid count')
+  const cap=c.targetCount ?? Math.ceil(c.estimate*c.density/100)
   const preview=onProgress && c.active.every(({size})=>
     typeof size.ssCode==='string' && typeof size.colorHex==='string')
   function accept(points) {
-    if (points.length<best.stones.length || !matches(c,points)) return false
+    if (points.length>c.targetCount || points.length<best.stones.length || !matches(c,points)) return false
     const next=audit(points,c)
     if (!next.valid || (points.length===best.stones.length &&
         next.metrics.stoneCoveragePercent<=best.metrics.stoneCoveragePercent)) return false
@@ -300,16 +312,17 @@ export async function solve(input,options) {
       if (preview && initial) report(current,0,true)
     }
     // A full staggered grid already meets the bulk target on regular stock.
-    if (c.active.length===1 && best.stones.length>=cap) {
+    if ((c.targetCount || c.active.length===1) && best.stones.length>=cap) {
       completed++
       break
     }
-    let n=c.density<100?cap:Math.max(best.stones.length+1,Math.round(cap*(1-(variant%3)*0.012)))
+    let n=c.targetCount || c.density<100?cap:Math.max(best.stones.length+1,Math.round(cap*(1-(variant%3)*0.012)))
     for (let attempt=0;n>best.stones.length && !c.stop() && attempt<(best.stones.length>=cap*0.94?2:12);attempt++) {
       const trial=start(c,n,rng)
       if (trial.length && relax(trial,c,700) && accept(trial)) break
       n-=Math.max(1,Math.ceil((n-best.stones.length)*0.08))
     }
+    if (c.targetCount && best.stones.length===cap) { completed++; break }
     if (c.density===100 && best.stones.length>=1000 && !c.stop()) {
       bulkFill(c,best,accept,rng)
     } else if (c.density===100 && !c.stop()) {

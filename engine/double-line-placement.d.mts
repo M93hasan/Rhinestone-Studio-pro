@@ -9,7 +9,7 @@ export interface DoubleLineOptions {
   rings: DoubleLineRing[];
   size: StoneSize;
   gap: number;
-  gapBasis: 'stone' | 'hole';
+  gapBasis: 'stone' | 'hole' | 'both';
   lineOffset?: number;
   side?: 'both' | 'left' | 'right';
 }
