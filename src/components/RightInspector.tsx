@@ -1,6 +1,12 @@
 import { MAX_CUT_EXPORT_STONES } from '../services/exportLimits';
 import {measure} from '../services/forms';
 import { ContourChoice } from './ContourChoice';
+import { MockupPanel } from './MockupPanel';
+import { CostPanel } from './CostPanel';
+import { FootwearPanel } from './FootwearPanel';
+import type { ProductMockupConfig } from '../services/productMockup';
+import type { StoneCostConfig } from '../services/costCalculator';
+import type { GradedShoeSizeResult } from '../services/footwearTools';
 import { BarChart3, CheckCircle2, Gauge, History, Percent, Redo2, Ruler, Shuffle, Square, Undo2 } from 'lucide-react';
 import {
   computeMaxRatioDeviation,
@@ -48,6 +54,13 @@ interface RightInspectorProps {
   onSelectComparisonView?: (view: 'previous' | 'optimized') => void;
   onRevertToPrevious?: () => void;
   onCommitOptimizedResult?: () => void;
+  mockup?: ProductMockupConfig | null;
+  onChangeMockup?: (next: ProductMockupConfig | null) => void;
+  costConfig?: StoneCostConfig;
+  onChangeCostConfig?: (next: StoneCostConfig) => void;
+  pairMirrorActive?: boolean;
+  onTogglePairMirror?: () => void;
+  onExportBatchItem?: (item: GradedShoeSizeResult) => Promise<void>;
 }
 
 const OPTIMIZATION_LEVELS: Array<{
@@ -170,6 +183,13 @@ export function RightInspector({
   onSelectComparisonView,
   onRevertToPrevious,
   onCommitOptimizedResult,
+  mockup,
+  onChangeMockup,
+  costConfig,
+  onChangeCostConfig,
+  pairMirrorActive = false,
+  onTogglePairMirror,
+  onExportBatchItem,
 }: RightInspectorProps) {
   const mode = settings.layoutMode;
   const isLineMode = mode === 'line' || mode === 'double-line' || mode === 'multi-line';
@@ -1623,6 +1643,39 @@ export function RightInspector({
           </tbody>
         </table>
       </section>
+
+      {costConfig && onChangeCostConfig && (
+        <>
+          <hr className="border-[var(--studio-border)]" />
+          <CostPanel
+            sizes={summarySizes}
+            countsBySize={result?.countsBySize ?? {}}
+            config={costConfig}
+            onChangeConfig={onChangeCostConfig}
+          />
+        </>
+      )}
+
+      {onChangeMockup && (
+        <>
+          <hr className="border-[var(--studio-border)]" />
+          <MockupPanel mockup={mockup ?? null} onChangeMockup={onChangeMockup} />
+        </>
+      )}
+
+      {onTogglePairMirror && onExportBatchItem && (
+        <>
+          <hr className="border-[var(--studio-border)]" />
+          <FootwearPanel
+            shape={shape}
+            selectedSizes={selectedSizes}
+            settings={settings}
+            pairMirrorActive={pairMirrorActive}
+            onTogglePairMirror={onTogglePairMirror}
+            onExportBatchItem={onExportBatchItem}
+          />
+        </>
+      )}
     </aside>
   );
 }

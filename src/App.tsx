@@ -32,6 +32,9 @@ import { MAX_CUT_EXPORT_STONES } from './services/exportLimits';
 import { clearAutosaveDraft, loadAutosaveDraft, saveAutosaveDraft, type AutosaveDraft } from './services/autosave';
 import { calculateRegionalLayersPlacement, type StudioRegionLayer } from './services/layersAndRegions';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
+import { loadLocalMockup, saveLocalMockup, type ProductMockupConfig } from './services/productMockup';
+import { loadCostConfig, saveCostConfig, type StoneCostConfig } from './services/costCalculator';
+import { mirrorShapeAndStones, type GradedShoeSizeResult } from './services/footwearTools';
 import { buildCutDxfExport, cutDxfFilename, shapeToDxfReference } from './services/dxfExport';
 import { importDxfShape, isDxfContent } from './services/dxfImport';
 import { importSvgShape, scaleShapePreset } from './services/svgImport';
@@ -118,6 +121,9 @@ export function App() {
   const [licenseDialogOpen, setLicenseDialogOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [regions, setRegions] = useState<StudioRegionLayer[]>([]);
+  const [mockup, setMockup] = useState<ProductMockupConfig | null>(() => loadLocalMockup());
+  const [costConfig, setCostConfig] = useState<StoneCostConfig>(() => loadCostConfig());
+  const [pairMirrorActive, setPairMirrorActive] = useState(false);
   const [adminDialogOpen, setAdminDialogOpen] = useState(() => isAdminLocation());
 
   const adapterRef = useRef<PlacementAdapter | null>(null);
@@ -1159,6 +1165,85 @@ export function App() {
     }
   }, [activeResult, activeLicense, backendMode, activeShape, refreshActiveLicense, canExportDxf, settings.gap]);
 
+  const handleChangeMockup = useCallback((next: ProductMockupConfig | null) => {
+    setMockup(next);
+    saveLocalMockup(next);
+  }, []);
+
+  const handleChangeCostConfig = useCallback((next: StoneCostConfig) => {
+    setCostConfig(next);
+    saveCostConfig(next);
+  }, []);
+
+  const mirroredView = useMemo(() => {
+    if (!pairMirrorActive || !activeResult) {
+      return { shape: activeShape, result: activeResult };
+    }
+    const mirrored = mirrorShapeAndStones(activeShape, activeResult.stones);
+    return {
+      shape: mirrored.shape,
+      result: { ...activeResult, stones: mirrored.stones },
+    };
+  }, [pairMirrorActive, activeShape, activeResult]);
+
+  const handleExportBatchItem = useCallback(
+    async (item: GradedShoeSizeResult) => {
+      if (!item.exportable || exporting.current) return;
+      if (!activeLicense) {
+        setErrorMessage('DXF indirmek için giriş yap.');
+        setLicenseDialogOpen(true);
+        return;
+      }
+      exporting.current = true;
+      try {
+        let dxfText: string;
+        let updatedLicense: EvaluatedLicense;
+        const fileNameBase = `${item.shape.name}-${item.side === 'left' ? 'sol' : 'sag'}`;
+        if (backendMode === 'cloudflare') {
+          const response = await fetch('/api/export/dxf', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              stones: item.result.stones,
+              gap: settings.gap,
+              heightMm: item.shape.heightMm,
+              reference: shapeToDxfReference(item.shape),
+            }),
+          });
+          const data = (await response.json()) as { dxf?: string; license?: EvaluatedLicense; error?: string };
+          if (!response.ok || !data.dxf || !data.license) throw new Error(data.error || 'DXF indirilemedi.');
+          dxfText = data.dxf;
+          updatedLicense = data.license;
+        } else {
+          dxfText = buildCutDxfExport(item.result.stones, fileNameBase, {
+            heightMm: item.shape.heightMm,
+            includeReference: true,
+            shape: item.shape,
+          }).dxfText;
+          updatedLicense = await consumeOneDownload(backendMode, activeLicense.licenseKey);
+        }
+        setActiveLicense(updatedLicense);
+        const blob = new Blob([dxfText], { type: 'application/dxf;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = cutDxfFilename(fileNameBase);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        const revoke = URL.revokeObjectURL.bind(URL);
+        window.setTimeout(() => revoke(url), 1000);
+        setAnnouncement(`${cutDxfFilename(fileNameBase)} indirildi.`);
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : 'Toplu DXF dosyası indirilemedi.');
+        await refreshActiveLicense();
+      } finally {
+        exporting.current = false;
+      }
+    },
+    [activeLicense, backendMode, settings.gap, refreshActiveLicense],
+  );
+
   useEffect(() => {
     if (!started || draft !== null || status !== 'ready' || isOptimizing || !activeResult || completedKey.current !== requestKey) {
       return;
@@ -1271,9 +1356,9 @@ export function App() {
         />
 
         <PreviewCanvas
-          shape={activeShape}
+          shape={mirroredView.shape}
           layoutModeName={LAYOUT_MODES.find((m) => m.id === settings.layoutMode)?.name}
-          result={activeResult}
+          result={mirroredView.result}
           status={status}
           optimizationProgress={isOptimizing ? optimizationProgress : null}
           errorMessage={errorMessage}
@@ -1282,6 +1367,7 @@ export function App() {
           onChangeZoom={setZoom}
           pan={pan}
           onChangePan={setPan}
+          mockup={mockup}
           tools={{
             tool, select:selectTool, commit:commitEdits, serial:()=>++editSerial.current, catalog:stoneCatalog, size:manualSize, choose:setManualSizeId,
             settings, update:handleUpdateSettings, ready, open:!!activeShape.isOpen, message:feedback,
@@ -1317,6 +1403,13 @@ export function App() {
           onSelectComparisonView={setComparisonView}
           onRevertToPrevious={handleRevertToPrevious}
           onCommitOptimizedResult={handleCommitOptimizedResult}
+          mockup={mockup}
+          onChangeMockup={handleChangeMockup}
+          costConfig={costConfig}
+          onChangeCostConfig={handleChangeCostConfig}
+          pairMirrorActive={pairMirrorActive}
+          onTogglePairMirror={() => setPairMirrorActive((prev) => !prev)}
+          onExportBatchItem={handleExportBatchItem}
         />
       </div>
 
