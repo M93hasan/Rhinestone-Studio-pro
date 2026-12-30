@@ -50,7 +50,25 @@ it('sends no geometry, ignores concurrent clicks and retries a failed handoff wi
   expect(click).toHaveBeenCalledTimes(2);
   expect(fetchMock.mock.calls).toHaveLength(2);
   expect(fetchMock.mock.calls[0]).toEqual(['/api/export/authorize',{
-    method:'POST',headers:{'Idempotency-Key':expect.any(String)},signal:expect.anything(),
+    method:'POST',headers:{'Idempotency-Key':expect.any(String),'X-License-Id':license.id},signal:expect.anything(),
   }]);
   expect(fetchMock.mock.calls[0][1]?.headers).toEqual(fetchMock.mock.calls[1][1]?.headers);
+});
+
+it('blocks DXF handoff on denial and reuses the request ID after a lost response',async()=>{
+  const fetchMock=vi.fn(async(_url:string,_options:RequestInit)=>Response.json({error:'Hak bitti'},{status:403}))
+    .mockRejectedValueOnce(new Error('offline'));
+  vi.stubGlobal('fetch',fetchMock);
+  vi.stubGlobal('URL',{createObjectURL:()=> 'blob:test',revokeObjectURL:vi.fn()});
+  const click=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+  const download=createDownloader();
+  const run=()=>download(()=>prepareFile('dxf',[stone],shape,0,null),'cloudflare',license);
+  await expect(run()).rejects.toThrow('offline');
+  await expect(run()).rejects.toThrow('Hak bitti');
+  expect(click).not.toHaveBeenCalled();
+  for (const [url,request] of fetchMock.mock.calls) {
+    expect(url).toBe('/api/export/authorize');
+    expect(request.body).toBeUndefined();
+    expect(request.headers).toEqual(fetchMock.mock.calls[0][1].headers);
+  }
 });

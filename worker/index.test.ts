@@ -13,7 +13,7 @@ import {
 vi.mock('./googleAuth', () => ({ getSession: vi.fn(), googleLogin: vi.fn(), logout: vi.fn() }));
 vi.mock('./licenseService', () => ({
   findLicenseByUserId: vi.fn(), consumeLicenseDownload: vi.fn(), createUserAndLicense: vi.fn(),
-  findLicenseByKey: vi.fn(), listAllLicenses: vi.fn(), registerTrialUser: vi.fn(),
+  listAllLicenses: vi.fn(),
   updateLicenseByAdmin: vi.fn(), updateUserStatusByAdmin: vi.fn(), buildBlockedReason: vi.fn(),
   verifyAdminCredentials: vi.fn(),
 }));
@@ -62,7 +62,7 @@ describe('Google oturumu ve SVG kotası', () => {
   });
   const key = 'abcd0123-0000-4000-8000-000000000000';
   const post = (path = 'authorize', body?: string, id = key) => call(request('/api/export/' + path, {
-    method: 'POST', headers: {Origin: 'https://example.com', 'Idempotency-Key': id}, body,
+    method: 'POST', headers: {Origin: 'https://example.com', 'Idempotency-Key': id, 'X-License-Id':'L'}, body,
   }));
   it('geometri, eski yollar ve hatalı kimlik için hak kullanmaz', async () => {
     vi.mocked(getSession).mockResolvedValue({userId:'u', email:'u@example.com',authMethod:'google'});
@@ -70,6 +70,8 @@ describe('Google oturumu ve SVG kotası', () => {
     for (const path of ['svg','dxf']) expect((await post(path)).status).toBe(404);
     expect((await post('authorize','{}')).status).toBe(400);
     expect((await post('authorize',undefined,'')).status).toBe(400);
+    vi.mocked(findLicenseByUserId).mockResolvedValue({id:'other'} as never);
+    expect((await post()).status).toBe(409);
     expect(consumeLicenseDownload).not.toHaveBeenCalled();
   });
   it('yalnız oturum lisansını kullanır ve kota reddini iletir', async () => {

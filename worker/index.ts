@@ -41,6 +41,25 @@ async function readJson<T>(request: Request): Promise<T> {
   }
 }
 
+// workerd can expose Content-Length: 0 as an empty stream instead of null.
+// Reject at the first byte, without parsing or buffering a design.
+async function hasPayload(request: Request): Promise<boolean> {
+  if (!request.body) return false;
+  const reader = request.body.getReader();
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) return false;
+      if (chunk.value.byteLength) {
+        await reader.cancel();
+        return true;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(request.url);
@@ -96,9 +115,12 @@ export default {
       if (pathname === '/api/export/authorize' && request.method === 'POST') {
         const session = await getSession(env.DB, request);
         if (!session) return jsonResponse({ error: 'Giriş yapın.' }, 401);
-        if (request.body !== null) return jsonResponse({ error: 'Geçersiz istek gövdesi.' }, 400);
+        if (await hasPayload(request)) return jsonResponse({ error: 'Geçersiz istek gövdesi.' }, 400);
         const license = await findLicenseByUserId(env.DB, session.userId);
         if (!license) return jsonResponse({ error: 'Lisans bulunamadı.' }, 404);
+        // A sign-in change in another tab must not charge the new account.
+        if (request.headers.get('X-License-Id') !== license.id)
+          return jsonResponse({ error: 'Hesap değişti. Sayfayı yenileyin.' }, 409);
         const id = request.headers.get('Idempotency-Key') ?? '';
         if (!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id))
           return jsonResponse({ error: 'Geçersiz işlem kimliği.' }, 400);

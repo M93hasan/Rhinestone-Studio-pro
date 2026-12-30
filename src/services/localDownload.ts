@@ -43,7 +43,7 @@ export function createDownloader() {
           retry = {text:file.text, license:license.id, id:crypto.randomUUID(), until:Date.now()+90_000};
         }
         const response = await fetch('/api/export/authorize', {
-          method:'POST', headers:{'Idempotency-Key':retry.id}, signal:AbortSignal.timeout(15000),
+          method:'POST', headers:{'Idempotency-Key':retry.id,'X-License-Id':license.id}, signal:AbortSignal.timeout(15000),
         });
         const data = await response.json() as {license?:EvaluatedLicense;error?:string};
         if (!response.ok || data.license?.id !== license.id)

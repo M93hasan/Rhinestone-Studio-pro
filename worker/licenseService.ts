@@ -284,39 +284,6 @@ export async function findLicenseById(
   return row ? evaluateLicense(row, now) : null;
 }
 
-export async function registerTrialUser(
-  db: D1Database,
-  input: { fullName: string; email: string; company?: string },
-  now = new Date(),
-): Promise<EvaluatedLicense> {
-  const email = input.email.trim().toLowerCase();
-  const fullName = input.fullName.trim();
-  if (!fullName || !email || !email.includes('@')) {
-    throw new Error('Geçerli ad soyad ve e-posta adresi gereklidir.');
-  }
-
-  const existing = await db
-    .prepare(`${SELECT_JOINED} WHERE u.email = ? ORDER BY l.created_at DESC LIMIT 1`)
-    .bind(email)
-    .first<LicenseJoinedRow>();
-  if (existing) {
-    throw new Error('Bu e-posta zaten kayıtlı. Lisans anahtarınız için yöneticiye başvurun.');
-  }
-
-  return createUserAndLicense(
-    db,
-    {
-      fullName,
-      email,
-      company: input.company ?? '',
-      licenseType: 'quota',
-      downloadLimit: DEFAULT_NEW_USER_DOWNLOADS,
-      notes: 'Yeni kullanıcı başlangıç 5 indirme hakkı',
-    },
-    now,
-  );
-}
-
 export async function createUserAndLicense(
   db: D1Database,
   input: AdminCreateUserInput,
