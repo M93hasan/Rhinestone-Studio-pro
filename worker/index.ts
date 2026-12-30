@@ -116,6 +116,17 @@ export default {
         if (!outcome.allowed) return jsonResponse({ error: outcome.reason, license: outcome.license }, 403);
         return jsonResponse({ dxf, license: outcome.license });
       }
+      // Geometry-free quota authorization for local file generation.
+      if (pathname === '/api/export/authorize' && request.method === 'POST') {
+        const session = await getSession(env.DB, request);
+        if (!session) return jsonResponse({ error: 'Giriş yapın.' }, 401);
+        if (request.body !== null) return jsonResponse({ error: 'Geçersiz istek gövdesi.' }, 400);
+        const license = await findLicenseByUserId(env.DB, session.userId);
+        if (!license) return jsonResponse({ error: 'Lisans bulunamadı.' }, 404);
+        const outcome = await consumeLicenseDownload(env.DB, license.licenseKey);
+        if (!outcome.allowed) return jsonResponse({ error: outcome.reason, license: outcome.license }, 403);
+        return jsonResponse({ license: outcome.license });
+      }
       // Eski lisans anahtarlı genel uç noktalar Google oturumuna geçişte kapalı tutulur.
       if (pathname.startsWith('/api/license/')) return jsonResponse({ error: 'Google ile giriş yapın.' }, 410);
 
