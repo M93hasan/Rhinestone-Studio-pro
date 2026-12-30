@@ -1,3 +1,4 @@
+import { ProductionPanel, type GradeExport } from './ProductionPanel';
 import {measure} from '../services/forms';
 import { ContourChoice } from './ContourChoice';
 import { BarChart3, CheckCircle2, Gauge, History, Percent, Ruler, Shuffle, Square } from 'lucide-react';
@@ -22,6 +23,7 @@ import type {
 } from '../types/studio';
 
 interface RightInspectorProps {
+  exportGrade?: GradeExport;
   shape: ShapePreset;
   settings: PlacementSettings;
   onUpdateSettings: (patch: Partial<PlacementSettings>) => void;
@@ -141,6 +143,7 @@ function singleStoneDescription(mode: LayoutModeId): string {
 }
 
 export function RightInspector({
+  exportGrade,
   shape,
   settings,
   onUpdateSettings,
@@ -1508,6 +1511,8 @@ export function RightInspector({
 
       <hr className="border-[var(--studio-border)]" />
 
+      {!!result?.stones.length && <ProductionPanel key={shape.id+shape.name+shape.widthMm}
+        sizes={summarySizes} stones={result.stones} width={shape.widthMm} exportGrade={exportGrade}/>}
       {/* Yerleşim özeti */}
       <section aria-labelledby="heading-summary">
         <h2

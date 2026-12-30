@@ -1,3 +1,4 @@
+import { MAX_CUT_EXPORT_STONES } from './exportLimits';
 import type { ProfileSpec } from '../../engine/stone-profile.mjs';
 import { checkClearances, type ClearanceStone } from '../../engine/clearance.mjs';
 import { exportCutSvg } from '../../engine/svg-export.mjs';
@@ -5,7 +6,7 @@ import { exportCutDxf, type DxfExportReference } from '../../engine/dxf-export.m
 
 /** Produces a cut SVG only after checking both physical and hole spacing. */
 function validateCut(stones: ClearanceStone[], gap: number): void {
-  if (!Array.isArray(stones) || stones.length === 0 || stones.length > 20000) {
+  if (!Array.isArray(stones) || stones.length === 0 || stones.length > MAX_CUT_EXPORT_STONES) {
     throw new Error('Geçersiz taş sayısı.');
   }
   if (!Number.isFinite(gap) || gap < 0 || gap > 1000) throw new Error('Geçersiz taş aralığı.');

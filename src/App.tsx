@@ -1,3 +1,5 @@
+import { MAX_CUT_EXPORT_STONES } from './services/exportLimits';
+import { gradeShoe, type ShoeGrade } from './services/production';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { blockedReason, composeEdits, manualStone, stoneAt, type Edit, type EditTool } from './services/manualPlacement';
 import { AdminPanelDialog } from './components/AdminPanelDialog';
@@ -962,6 +964,8 @@ export function App() {
   const exportReason =
     status !== 'ready' || isOptimizing || !activeResult || completedKey.current !== requestKey
       ? 'Güncel yerleşimin tamamlanmasını bekleyin.'
+      : activeResult.stones.length > MAX_CUT_EXPORT_STONES
+        ? 'Kesim için en fazla 20.000 taş seçin.'
       : activeResult.totalStones === 0
         ? 'Önce en az bir taş yerleştirin.'
         : (activeResult.metrics?.collisionCount ?? 0) > 0 ||
@@ -978,7 +982,7 @@ export function App() {
             : null;
   const canExportDxf = exportReason === null;
 
-  async function handleExport(format: CutFormat) {
+  async function handleExport(format: CutFormat, grade?: ShoeGrade) {
     if (!canExportDxf || !activeResult) return;
     if (!activeLicense) {
       setErrorMessage('İndirmek için giriş yap.');
@@ -986,8 +990,11 @@ export function App() {
       return;
     }
     try {
-      const result = await download(() => prepareFile(format, activeResult.stones, activeShape,
-        settings.gap, isLineMode ? null : settings.edgeGap), backendMode, activeLicense);
+      const result = await download(() => {
+        const job = grade ? gradeShoe(activeShape,activeResult.stones,grade)
+          : {shape:activeShape,stones:activeResult.stones};
+        return prepareFile(format,job.stones,job.shape,settings.gap,isLineMode ? null : settings.edgeGap);
+      }, backendMode, activeLicense);
       if (!result) return;
       setActiveLicense(result.updated);
       setErrorMessage(null);
@@ -1080,6 +1087,7 @@ export function App() {
         />
 
         <RightInspector
+          exportGrade={canExportDxf ? handleExport : undefined}
           shape={activeShape}
           settings={settings}
           onUpdateSettings={handleUpdateSettings}

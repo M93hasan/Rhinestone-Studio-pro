@@ -1,3 +1,4 @@
+import { MAX_CUT_EXPORT_STONES } from './exportLimits';
 import {stoneArea} from './forms';
 import { combineContour } from './contourLayer';
 import { absoluteAxis } from './gradientAxis';
@@ -574,7 +575,7 @@ export async function runPlacementAsync(
     const targets = settings.layoutMode === 'free-mix' ? settings.sizeCounts : undefined;
     const counts = Object.fromEntries(sizes.map(s => [s.id,targets?.[s.id] ?? 0]));
     const total = Object.values(counts).reduce((sum,n)=>sum+n,0);
-    if (targets && (total>20000 || Object.values(counts).some(n=>!Number.isSafeInteger(n) || n<0)))
+    if (targets && (total>MAX_CUT_EXPORT_STONES || Object.values(counts).some(n=>!Number.isSafeInteger(n) || n<0)))
       throw new Error('Taş adetleri tam sayı ve toplam en fazla 20.000 olmalı.');
     const start=performance.now();
     const result = await runNaturalMixedOptimization({

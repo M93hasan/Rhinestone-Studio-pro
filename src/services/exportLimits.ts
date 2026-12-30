@@ -1,0 +1,1 @@
+export const MAX_CUT_EXPORT_STONES = 20_000;
