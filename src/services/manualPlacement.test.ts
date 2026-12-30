@@ -29,12 +29,13 @@ it('rejects overlaps and outside points, then replaces just one stone after dele
   expect(loaded.settings.spreadLarge).toBe(true);
 });
 
-it('migrates saved laser sizes to the measured diameter without changing the source', () => {
+it('preserves a separately calibrated hole diameter through storage and export', () => {
   const legacy = {...catalog[0],stoneDiameter:3.15,holeDiameter:3.6};
   localStorage.setItem('rhinestone-stone-catalog-v1',JSON.stringify([legacy]));
   const item=loadStoneCatalog().find(s=>s.id===legacy.id)!;
-  expect(item.holeDiameter).toBe(3.15);
-  expect(exportCutSvg([manualStone(first,item,'x')])).toContain('r="1.575"');
+  expect(item.stoneDiameter).toBe(3.15);
+  expect(item.holeDiameter).toBe(3.6);
+  expect(exportCutSvg([manualStone(first,item,'x')])).toContain('r="1.8"');
   localStorage.clear();
 });
 

@@ -7,7 +7,7 @@ import {manualStone,stoneAt} from './manualPlacement';
 import {buildCutDxfExport} from './dxfExport';
 import {buildPlacementResultFromStones} from './placementMetrics';
 import {parseProject,serializeProject} from './projectFile';
-import {prepareCutDxfExport} from '../../worker/cutExport';
+import {prepareCutDxfExport} from './cutExport';
 import {calculatePlacement} from './realPlacement';
 import type {PlacementSettings,ShapePreset} from '../types/studio';
 

@@ -249,16 +249,7 @@ export async function verifyLicense(
   licenseKey: string,
 ): Promise<{ license: EvaluatedLicense; reason: string | null }> {
   const normalized = licenseKey.trim().toUpperCase();
-  if (mode === 'cloudflare') {
-    const res = await fetch('/api/license/verify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ licenseKey: normalized }),
-    });
-    const data = (await res.json()) as { license?: EvaluatedLicense; reason?: string | null; error?: string };
-    if (!res.ok || !data.license) throw new Error(data.error || 'Lisans doğrulanamadı.');
-    return { license: data.license, reason: data.reason ?? null };
-  }
+  if (mode === 'cloudflare') throw new Error('Hesabınızla giriş yapın.');
 
   const store = loadLocalStore();
   const found = store.find((l) => l.licenseKey === normalized);
@@ -271,16 +262,7 @@ export async function registerNewUserTrial(
   mode: BackendMode,
   input: { fullName: string; email: string; company?: string },
 ): Promise<EvaluatedLicense> {
-  if (mode === 'cloudflare') {
-    const res = await fetch('/api/license/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    });
-    const data = (await res.json()) as { license?: EvaluatedLicense; error?: string };
-    if (!res.ok || !data.license) throw new Error(data.error || 'Kullanıcı kaydı oluşturulamadı.');
-    return data.license;
-  }
+  if (mode === 'cloudflare') throw new Error('Hesabınızla giriş yapın.');
 
   return createAdminUserLicense('local', '', {
     ...input,
@@ -295,18 +277,7 @@ export async function consumeOneDownload(
   licenseKey: string,
 ): Promise<EvaluatedLicense> {
   const normalized = licenseKey.trim().toUpperCase();
-  if (mode === 'cloudflare') {
-    const res = await fetch('/api/license/consume-download', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ licenseKey: normalized }),
-    });
-    const data = (await res.json()) as { license?: EvaluatedLicense; error?: string };
-    if (!res.ok || !data.license) {
-      throw new Error(data.error || 'İndirme hakkı doğrulanamadı.');
-    }
-    return data.license;
-  }
+  if (mode === 'cloudflare') throw new Error('Hesabınızla giriş yapın.');
 
   const store = loadLocalStore();
   const idx = store.findIndex((l) => l.licenseKey === normalized);

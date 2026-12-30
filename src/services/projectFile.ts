@@ -4,7 +4,7 @@ import { checkBoundaries } from './boundaryCheck';
 import { computeActualRatios, computePlacementMetrics } from './placementMetrics';
 import { getNormalizedTargetRatios } from './ratioUtils';
 import { LAYOUT_MODES } from '../data/presets';
-import { laserSize, validStoneSize } from './stoneCatalog';
+import { validStoneSize } from './stoneCatalog';
 import type { PlacementResult, PlacementSettings, PreviewDisplayMode, ShapePreset, StoneSizeSpec } from '../types/studio';
 
 export const MAX_PROJECT_BYTES = 10 * 1024 * 1024;
@@ -67,7 +67,7 @@ export function parseProject(text: string): Project {
   if (!object(data) || data.format !== 'rhinestone-studio-project' || data.version !== 1 || (data.manualEdits !== undefined && typeof data.manualEdits !== 'boolean')) return fail();
   const s = data.shape, p = data.settings, c = data.catalog, r = data.result, d = data.rawDxfSource;
   if (!object(s) || !object(p) || !Array.isArray(c) || !object(r) || c.length < 1 || c.length > 150 || !c.every(validStoneSize) || new Set(c.map(x => x.id)).size !== c.length) return fail();
-  const catalog = (c as StoneSizeSpec[]).map(laserSize);
+  const catalog = (c as StoneSizeSpec[]);
   let vertices = 0;
   const ring = (v: unknown) => { if (!Array.isArray(v) || v.length > 20000 || !v.every(point)) return false; vertices += v.length; return true; };
   const rings = (v: unknown) => Array.isArray(v) && v.length <= 1000 && v.every(ring);
@@ -102,7 +102,7 @@ export function parseProject(text: string): Project {
   });
   if (d !== null && d !== undefined && (!object(d) || !string(d.text, MAX_PROJECT_BYTES) || !string(d.fileName) || !number(d.scale, 0.000001, 1e7) || !strings(d.selectedLayers))) return fail();
   const shape = { ...s, id: 'custom-svg' } as unknown as ShapePreset;
-  const settings = { ...p, gapBasis:'stone', shapeId: 'custom-svg', density: p.density ?? 100, lineOffset: p.lineOffset ?? 0 } as unknown as PlacementSettings;
+  const settings = { ...p, shapeId: 'custom-svg', density: p.density ?? 100, lineOffset: p.lineOffset ?? 0 } as unknown as PlacementSettings;
   for (const stone of stones) selected.add(stone.sizeId);
   const selectedSizes = catalog.filter(s => selected.has(s.id));
   const countsBySize: Record<string, number> = Object.fromEntries([...selected].map(id => [id, 0]));

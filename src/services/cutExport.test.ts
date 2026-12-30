@@ -1,9 +1,8 @@
-/// <reference path="../src/types/dxf.d.ts" />
 import { describe, expect, it } from 'vitest';
 import { prepareCutExport, prepareCutDxfExport } from './cutExport';
 import parseString from 'dxf/lib/parseString';
 
-describe('sunucu kesim çıktısı', () => {
+describe('yerel kesim çıktısı', () => {
   it('milimetre ölçülerini ve delik çapını korur', () => {
     expect(prepareCutExport([{ x: 3, y: 4, stoneDiameter: 3, holeDiameter: 4 }], 0.4)).toContain('r="2"');
   });
@@ -40,7 +39,7 @@ describe('sunucu kesim çıktısı', () => {
     expect(() => prepareCutDxfExport(stones, 0.4, 10, { outlines: [{ points: [{ x: 0, y: 0 }, { x: Infinity, y: 1 }, { x: 1, y: 1 }] }] })).toThrow(/Geçersiz/);
     expect(() => prepareCutDxfExport(stones, 0.4, 10, { outlines: [{ layer: 'PARTS\n0', points: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }] }] })).toThrow(/Geçersiz/);
   });
-  it('yüksekliği sıfır olan yatay çizgi için sunucu DXF çıktısı üretir', () => {
+  it('yüksekliği sıfır olan yatay çizgi için yerel DXF çıktısı üretir', () => {
     const stones = [{ x: 5, y: 0, stoneDiameter: 2, holeDiameter: 2 }];
     const reference = { outlines: [{ points: [{ x: 0, y: 0 }, { x: 20, y: 0 }], closed: false, layer: 'PARTS' }] };
     const text = prepareCutDxfExport(stones, 0.4, 0, reference);

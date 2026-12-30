@@ -37,7 +37,7 @@ describe('Bilgisayara proje kaydetme', () => {
   it('şekli, ayarları, özel taşları ve gerçek taş konumlarını geri yükler', () => {
     const loaded = parseProject(serializeProject(project));
     expect(loaded.shape.outer).toEqual(shape.outer);
-    expect(loaded.catalog).toEqual(catalog.map(s => ({ ...s, holeDiameter:s.stoneDiameter })));
+    expect(loaded.catalog).toEqual(catalog);
     expect(loaded.settings.density).toBe(50);
     expect(loaded.result.stones).toEqual(result.stones);
     expect(loaded.result.clearance).toEqual(result.clearance);

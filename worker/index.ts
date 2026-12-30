@@ -1,5 +1,4 @@
 import { getSession, googleLogin, logout } from './googleAuth';
-import { prepareCutExport, prepareCutDxfExport } from './cutExport';
 import { requestRegistrationOtp, consumeRegistrationOtp, RegistrationOtpError } from './registrationOtp';
 import { passwordLogin, passwordRegister, limitAdminLogin } from './passwordAuth';
 import { createAdminSession, hasAdminSession, removeAdminSession } from './adminSession';
@@ -94,36 +93,16 @@ export default {
         const license = await findLicenseByUserId(env.DB, session.userId);
         return jsonResponse({ license, isAdmin: false });
       }
-      if (pathname === '/api/export/svg' && request.method === 'POST') {
-        const session = await getSession(env.DB, request);
-        if (!session) return jsonResponse({ error: 'Giriş yapın.' }, 401);
-        const body = await readJson<{ stones: Array<{ x: number; y: number; stoneDiameter: number; holeDiameter: number }>; gap: number }>(request);
-        const svg = prepareCutExport(body.stones, body.gap);
-        const license = await findLicenseByUserId(env.DB, session.userId);
-        if (!license) return jsonResponse({ error: 'Lisans bulunamadı.' }, 404);
-        const outcome = await consumeLicenseDownload(env.DB, license.licenseKey);
-        if (!outcome.allowed) return jsonResponse({ error: outcome.reason, license: outcome.license }, 403);
-        return jsonResponse({ svg, license: outcome.license });
-      }
-      if (pathname === '/api/export/dxf' && request.method === 'POST') {
-        const session = await getSession(env.DB, request);
-        if (!session) return jsonResponse({ error: 'Giriş yapın.' }, 401);
-        const body = await readJson<{ stones: Array<{ x: number; y: number; stoneDiameter: number; holeDiameter: number }>; gap: number; heightMm?: number; reference?: unknown }>(request);
-        const dxf = prepareCutDxfExport(body.stones, body.gap, body.heightMm, body.reference);
-        const license = await findLicenseByUserId(env.DB, session.userId);
-        if (!license) return jsonResponse({ error: 'Lisans bulunamadı.' }, 404);
-        const outcome = await consumeLicenseDownload(env.DB, license.licenseKey);
-        if (!outcome.allowed) return jsonResponse({ error: outcome.reason, license: outcome.license }, 403);
-        return jsonResponse({ dxf, license: outcome.license });
-      }
-      // Geometry-free quota authorization for local file generation.
       if (pathname === '/api/export/authorize' && request.method === 'POST') {
         const session = await getSession(env.DB, request);
         if (!session) return jsonResponse({ error: 'Giriş yapın.' }, 401);
         if (request.body !== null) return jsonResponse({ error: 'Geçersiz istek gövdesi.' }, 400);
         const license = await findLicenseByUserId(env.DB, session.userId);
         if (!license) return jsonResponse({ error: 'Lisans bulunamadı.' }, 404);
-        const outcome = await consumeLicenseDownload(env.DB, license.licenseKey);
+        const id = request.headers.get('Idempotency-Key') ?? '';
+        if (!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id))
+          return jsonResponse({ error: 'Geçersiz işlem kimliği.' }, 400);
+        const outcome = await consumeLicenseDownload(env.DB, license.id, id);
         if (!outcome.allowed) return jsonResponse({ error: outcome.reason, license: outcome.license }, 403);
         return jsonResponse({ license: outcome.license });
       }

@@ -19,7 +19,6 @@ import {
 import { buildPlacementResultFromStones } from './services/placementMetrics';
 import { clampRatioValue, normalizeRatiosTo100, syncRatiosForSelection } from './services/ratioUtils';
 import {
-  consumeOneDownload,
   detectCloudflareBackend,
   formatLicenseBadge,
   getSavedLicenseKey,
@@ -28,7 +27,7 @@ import {
   verifyLicense,
 } from './services/licenseClient';
 import { PlacementAdapter } from './services/placementAdapter';
-import { buildCutDxfExport, cutDxfFilename } from './services/dxfExport';
+import { createDownloader, prepareFile, type CutFormat } from './services/localDownload';
 import { importDxfShape, isDxfContent } from './services/dxfImport';
 import { importSvgShape, scaleShapePreset } from './services/svgImport';
 import type { BackendMode, EvaluatedLicense } from './types/license';
@@ -100,7 +99,7 @@ export function App() {
 
   const completedKey = useRef<string | null>(null);
   const restoredProject = useRef<{ key: string; result: PlacementResult } | null>(null);
-  const exporting = useRef(false);
+  const [download] = useState(createDownloader);
   const latestResultRef = useRef<PlacementResult | null>(null);
   latestResultRef.current = result;
 
@@ -978,55 +977,26 @@ export function App() {
             : null;
   const canExportDxf = exportReason === null;
 
-  const handleExportDxf = useCallback(async () => {
-    if (!canExportDxf || !activeResult || exporting.current) return;
+  async function handleExport(format: CutFormat) {
+    if (!canExportDxf || !activeResult) return;
     if (!activeLicense) {
-      setErrorMessage('DXF indirmek için giriş yap.');
+      setErrorMessage('İndirmek için giriş yap.');
       setLicenseDialogOpen(true);
       return;
     }
-
-    exporting.current = true;
     try {
-      const dxfText = buildCutDxfExport(activeResult.stones, activeShape.name, {
-        heightMm: activeShape.heightMm,
-        includeReference: true,
-        shape: activeShape,
-        gap: settings.gap,
-      }).dxfText;
-      let updatedLicense: EvaluatedLicense;
-      if (backendMode === 'cloudflare') {
-        const response = await fetch('/api/export/authorize', { method: 'POST' });
-        const data = (await response.json()) as { license?: EvaluatedLicense; error?: string };
-        if (!response.ok || !data.license) throw new Error(data.error || 'İndirme hakkı doğrulanamadı.');
-        updatedLicense = data.license;
-      } else {
-        updatedLicense = await consumeOneDownload(backendMode, activeLicense.licenseKey);
-      }
-      setActiveLicense(updatedLicense);
-      const blob = new Blob([dxfText], { type: 'application/dxf;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = cutDxfFilename(activeShape.name);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      const revoke = URL.revokeObjectURL.bind(URL);
-      window.setTimeout(() => revoke(url), 1000);
+      const result = await download(() => prepareFile(format, activeResult.stones, activeShape,
+        settings.gap, isLineMode ? null : settings.edgeGap), backendMode, activeLicense);
+      if (!result) return;
+      setActiveLicense(result.updated);
       setErrorMessage(null);
-      setAnnouncement(
-        `Kesim DXF indirildi: ${cutDxfFilename(activeShape.name)} (${activeResult.stones.length} delik). ${formatLicenseBadge(updatedLicense)}`,
-      );
+      setAnnouncement(`İndirme başlatıldı: ${result.filename} (${activeResult.stones.length} delik). ${formatLicenseBadge(result.updated)}`);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'DXF dosyası oluşturulamadı.';
-      setErrorMessage(msg);
+      setErrorMessage(err instanceof Error ? err.message : 'Dosya oluşturulamadı.');
       await refreshActiveLicense();
-      setLicenseDialogOpen(true);
-    } finally {
-      exporting.current = false;
+      if (!activeLicense.canDownload) setLicenseDialogOpen(true);
     }
-  }, [activeResult, activeLicense, backendMode, activeShape, refreshActiveLicense, canExportDxf, settings.gap]);
+  }
 
   const setup=draft!==null;
   return (
@@ -1053,7 +1023,7 @@ export function App() {
         isOptimizing={isOptimizing}
         canExportDxf={canExportDxf}
         exportReason={exportReason}
-        onExportDxf={() => void handleExportDxf()}
+        onExportDxf={format => void handleExport(format)}
         licenseLabel={activeLicense ? formatLicenseBadge(activeLicense) : 'Hesap'}
         licenseActive={Boolean(activeLicense?.canDownload)}
         onOpenLicenseDialog={() => setLicenseDialogOpen(true)}

@@ -1,7 +1,7 @@
-import type { ProfileSpec } from '../engine/stone-profile.mjs';
-import { checkClearances, type ClearanceStone } from '../engine/clearance.mjs';
-import { exportCutSvg } from '../engine/svg-export.mjs';
-import { exportCutDxf, type DxfExportReference } from '../engine/dxf-export.mjs';
+import type { ProfileSpec } from '../../engine/stone-profile.mjs';
+import { checkClearances, type ClearanceStone } from '../../engine/clearance.mjs';
+import { exportCutSvg } from '../../engine/svg-export.mjs';
+import { exportCutDxf, type DxfExportReference } from '../../engine/dxf-export.mjs';
 
 /** Produces a cut SVG only after checking both physical and hole spacing. */
 function validateCut(stones: ClearanceStone[], gap: number): void {
@@ -15,9 +15,9 @@ function validateCut(stones: ClearanceStone[], gap: number): void {
   }
 }
 
-export function prepareCutExport(stones: ClearanceStone[], gap: number): string {
+export function prepareCutExport(stones: (ClearanceStone & ProfileSpec)[], gap: number, margin = 1): string {
   validateCut(stones, gap);
-  return exportCutSvg(stones, { margin: 1 });
+  return exportCutSvg(stones, { margin });
 }
 
 function validateReference(value: unknown): asserts value is DxfExportReference {

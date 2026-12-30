@@ -3,13 +3,13 @@ import parseString from 'dxf/lib/parseString';
 import {formSizes,stoneArea} from './forms';
 import {validStoneSize} from './stoneCatalog';
 import {buildCutDxfExport} from './dxfExport';
-import {prepareCutDxfExport} from '../../worker/cutExport';
+import {prepareCutDxfExport} from './cutExport';
 import {manualStone} from './manualPlacement';
 import {parseProject,serializeProject} from './projectFile';
 import {runPlacementAsync} from './realPlacement';
 import {SHAPE_PRESETS} from '../data/presets';
 
-it('exports each non-round profile as a closed, dimensioned laser path on client and Worker',()=>{
+it('exports each non-round profile as a closed, dimensioned laser path locally',()=>{
   const stones=formSizes.map((s,i)=>manualStone({x:20*i,y:20},s,String(i)));
   const {dxfText}=buildCutDxfExport(stones,'kesim',{heightMm:40});
   expect(prepareCutDxfExport(stones,0.4,40)).toBe(dxfText);

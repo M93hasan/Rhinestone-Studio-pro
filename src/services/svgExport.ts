@@ -1,4 +1,4 @@
-import { exportCutSvg } from '../../engine/svg-export.mjs';
+import { prepareCutExport } from './cutExport';
 import type { PlacedStone } from '../types/studio';
 
 export interface CutSvgExportResult {
@@ -39,11 +39,9 @@ export function buildCutSvgExport(
   stones: PlacedStone[],
   shapeName: string,
   marginMm = 1,
+  gap = 0,
 ): CutSvgExportResult {
-  const svgText = exportCutSvg(
-    stones.map((s) => ({ x: s.x, y: s.y, holeDiameter: s.holeDiameter })),
-    { margin: marginMm },
-  );
+  const svgText = prepareCutExport(stones, gap, marginMm);
   return {
     svgText,
     filename: cutSvgFilename(shapeName),

@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from 'react';
+import { memo, useState, useEffect, useRef } from 'react';
 import { Download, KeyRound, Maximize2, Sparkles, ZoomIn, ZoomOut } from 'lucide-react';
 import type { PreviewDisplayMode } from '../types/studio';
 import { BrandGemIcon, DisplayModeIcon } from './icons/StudioIcons';
@@ -16,7 +16,7 @@ interface HeaderBarProps {
   isOptimizing?: boolean;
   canExportDxf: boolean;
   exportReason: string | null;
-  onExportDxf: () => void;
+  onExportDxf: (format: 'dxf' | 'svg') => void;
   licenseLabel: string;
   licenseActive: boolean;
   onOpenLicenseDialog: () => void;
@@ -47,6 +47,7 @@ export const HeaderBar = memo(function HeaderBar({
   onOpenLicenseDialog,
   announcement,
 }: HeaderBarProps) {
+  const [format, setFormat] = useState<'dxf' | 'svg'>('dxf');
   const toolbarRef = useRef<HTMLDivElement>(null);
 
   // focusgroup özelliği desteklenmeyen tarayıcılar için tek Tab durağı + ok tuşları yedeği
@@ -208,18 +209,23 @@ export const HeaderBar = memo(function HeaderBar({
             <span>Doluluğu Optimize Et</span>
           </button>
 
+          <select aria-label="Kesim dosyası biçimi" value={format}
+            onChange={e => setFormat(e.target.value === 'svg' ? 'svg' : 'dxf')}>
+            <option value="dxf">DXF</option>
+            <option value="svg">SVG</option>
+          </select>
           <button
             type="button"
-            onClick={() => {
-              if (canExportDxf) onExportDxf();
+            onClick={event => {
+              if (canExportDxf && event.detail < 2) onExportDxf(format);
             }}
             aria-disabled={!canExportDxf}
-            title={exportReason ?? 'Gerçek taş ölçüleriyle R2000 milimetre DXF dosyası indir'}
+            title={exportReason ?? 'Milimetre ölçülerinde kesim dosyası indir'}
             aria-describedby="dxf-export-reason"
             className="studio-transition inline-flex items-center gap-1.5 rounded-lg border border-[var(--studio-border-strong)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--studio-ink)] hover:bg-[var(--studio-surface-subtle)] aria-disabled:cursor-not-allowed aria-disabled:opacity-45"
           >
             <Download className="h-3.5 w-3.5 text-[var(--studio-accent)]" aria-hidden="true" />
-            <span>DXF İndir</span>
+            <span>{format.toUpperCase()} İndir</span>
           </button>
         </div>
 
