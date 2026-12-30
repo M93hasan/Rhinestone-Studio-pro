@@ -1,6 +1,8 @@
-import {StrokeTools} from './StrokeTools';
-import {profile} from '../../engine/stone-profile.mjs';
-import {measure} from '../services/forms';
+import { cursors, names, useCanvasInteraction } from './canvasInteraction';
+import { stoneAt } from '../services/manualPlacement';
+import { StrokeTools } from './StrokeTools';
+import { profile } from '../../engine/stone-profile.mjs';
+import { measure } from '../services/forms';
 import { SelectionTools } from './SelectionTools';
 import { GradientHandles } from './GradientHandles';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
@@ -56,25 +58,17 @@ export const PreviewCanvas = memo(function PreviewCanvas({
   zoom,
   onChangeZoom,
   pan,
-  onChangePan, tools, editPoint,
+  onChangePan,
+  tools,
+  editPoint,
 }: PreviewCanvasProps) {
-  const editing = tools && (tools.tool==='add'||tools.tool==='erase') && tools.ready;
-  const [cursor, setCursor] = useState<Point2D | null>(null);
-  const candidate = cursor && editing && tools.tool === 'add' ? manualStone(cursor, tools.size, 'cursor') : null;
-  const allowed = candidate && tools && !blockedReason(shape, tools.settings, result?.stones ?? [], candidate);
+  const editing = tools && (tools.tool === 'add' || tools.tool === 'erase') && tools.ready;
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const baseLayerCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const spriteCacheRef = useRef<CrystalSpriteCache | null>(null);
-  const dragStartRef = useRef<{
-    clientX: number;
-    clientY: number;
-    panX: number;
-    panY: number;
-    scale: number;
-    moved: boolean;
-  } | null>(null);
-  const [hoveredStone, setHoveredStone] = useState<PlacedStone | null>(null);
+  const [resetMode, setResetMode] = useState(0);
+  const [selection, setSelection] = useState({ count: 0, size: '', mode: 'Seçim' });
   const [stageSize, setStageSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
 
   if (!spriteCacheRef.current) {
@@ -113,7 +107,7 @@ export const PreviewCanvas = memo(function PreviewCanvas({
       vy: cy - vh / 2,
       vw,
       vh,
-      str: `${(cx - vw / 2).toFixed(2)} ${(cy - vh / 2).toFixed(2)} ${vw.toFixed(2)} ${vh.toFixed(2)}`,
+      str: `${cx - vw / 2} ${cy - vh / 2} ${vw} ${vh}`,
     };
   }, [bounds, zoom, pan]);
 
@@ -121,25 +115,82 @@ export const PreviewCanvas = memo(function PreviewCanvas({
     return [ringToPath(shape.outer, shape.isOpen), ...shape.holes.map((hole) => ringToPath(hole))].join(' ');
   }, [shape]);
 
-  // O(1) spatial hash for instant stone hover hit-testing without DOM nodes
+  const tool = tools?.tool ?? 'pan';
+  const {
+    point: cursor,
+    moving,
+    space,
+    menu,
+    close,
+    cancel,
+  } = useCanvasInteraction(
+    stageRef,
+    viewBoxBox,
+    tool,
+    zoom,
+    pan,
+    onChangeZoom,
+    onChangePan,
+    editing ? editPoint : undefined,
+  );
+  const candidate = cursor && editing && tool === 'add' ? manualStone(cursor, tools.size, 'cursor') : null;
+  const allowed = candidate && tools && !blockedReason(shape, tools.settings, result?.stones ?? [], candidate);
   const hoverGrid = useMemo(() => {
     const grid = new Map<string, PlacedStone[]>();
-    const stones = result?.stones ?? [];
-    for (let i = 0; i < stones.length; i++) {
-      const s = stones[i];
-      const cx = Math.floor(s.x / HOVER_CELL_MM);
-      const cy = Math.floor(s.y / HOVER_CELL_MM);
-      const key = `${cx},${cy}`;
-      let list = grid.get(key);
-      if (!list) {
-        list = [];
-        grid.set(key, list);
-      }
-      list.push(s);
+    for (const s of result?.stones ?? []) {
+      const radius = Math.max(s.stoneDiameter, s.holeDiameter) / 2;
+      for (
+        let x = Math.floor((s.x - radius) / HOVER_CELL_MM);
+        x <= Math.floor((s.x + radius) / HOVER_CELL_MM);
+        x++
+      )
+        for (
+          let y = Math.floor((s.y - radius) / HOVER_CELL_MM);
+          y <= Math.floor((s.y + radius) / HOVER_CELL_MM);
+          y++
+        ) {
+          const key = x + ',' + y;
+          if (!grid.has(key)) grid.set(key, []);
+          grid.get(key)!.push(s);
+        }
     }
     return grid;
   }, [result?.stones]);
-
+  const hoveredStone =
+    cursor && tool !== 'add' && tool !== 'brush'
+      ? stoneAt(
+          hoverGrid.get(Math.floor(cursor.x / HOVER_CELL_MM) + ',' + Math.floor(cursor.y / HOVER_CELL_MM)) ?? [],
+          cursor,
+        )
+      : undefined;
+  const hit = menu && stoneAt(result?.stones ?? [], menu.point);
+  const selecting = tool === 'select' && !!result;
+  const active = space || moving ? names.pan : selecting ? selection.mode : names[tool];
+  const invalid =
+    (selecting && selection.mode === 'Taşıma' && hoveredStone?.locked) ||
+    (candidate && !allowed) ||
+    (tool === 'erase' && hoveredStone && (hoveredStone.locked || hoveredStone.groupId)) ||
+    (!tools?.ready && ['erase', 'add', 'brush', 'select'].includes(tool));
+  const pointer = moving
+    ? 'grabbing'
+    : space
+      ? 'grab'
+      : invalid
+        ? 'not-allowed'
+        : selecting && selection.mode === 'Kement'
+          ? cursors.lasso
+          : selecting && selection.mode === 'Çerçeve'
+            ? cursors.add
+            : selecting && (hoveredStone || selection.mode === 'Taşıma')
+              ? 'move'
+              : cursors[tool];
+  function fit() {
+    onChangePan({ x: 0, y: 0 });
+    onChangeZoom(1);
+  }
+  function magnify() {
+    onChangeZoom(Math.min(6, zoom * 1.25));
+  }
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
@@ -248,96 +299,6 @@ export const PreviewCanvas = memo(function PreviewCanvas({
     return () => window.cancelAnimationFrame(rafId);
   }, [hoveredStone, viewBoxBox, stageSize]);
 
-  const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (e.button !== 0 || !e.isPrimary) return;
-    setCursor(null);
-    const rect = e.currentTarget.getBoundingClientRect();
-    const transform = computeViewportTransform(viewBoxBox, rect.width, rect.height);
-    e.currentTarget.setPointerCapture(e.pointerId);
-    dragStartRef.current = {
-      clientX: e.clientX,
-      clientY: e.clientY,
-      panX: pan.x,
-      panY: pan.y,
-      scale: transform.scale,
-      moved:false,
-    };
-  };
-
-  const pointAt = (e: React.PointerEvent<SVGSVGElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const t = computeViewportTransform(viewBoxBox, rect.width, rect.height);
-    return {x:t.vx + (e.clientX-rect.left-t.offsetX)/t.scale, y:t.vy + (e.clientY-rect.top-t.offsetY)/t.scale};
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    const svg = e.currentTarget;
-    const rect = svg.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return;
-
-    if (dragStartRef.current) {
-      if (!dragStartRef.current.moved && Math.hypot(e.clientX-dragStartRef.current.clientX,e.clientY-dragStartRef.current.clientY)<5) return;
-      dragStartRef.current.moved = true;
-      const dx = (e.clientX - dragStartRef.current.clientX) / dragStartRef.current.scale;
-      const dy = (e.clientY - dragStartRef.current.clientY) / dragStartRef.current.scale;
-      onChangePan({
-        x: dragStartRef.current.panX + dx,
-        y: dragStartRef.current.panY + dy,
-      });
-      return;
-    }
-
-    if (editing && tools.tool === 'add') setCursor(pointAt(e));
-    if (!result?.stones.length) {
-      if (hoveredStone) setHoveredStone(null);
-      return;
-    }
-
-    const transform = computeViewportTransform(viewBoxBox, rect.width, rect.height);
-    const localX = e.clientX - rect.left;
-    const localY = e.clientY - rect.top;
-    const mx = transform.vx + (localX - transform.offsetX) / transform.scale;
-    const my = transform.vy + (localY - transform.offsetY) / transform.scale;
-    const cx = Math.floor(mx / HOVER_CELL_MM);
-    const cy = Math.floor(my / HOVER_CELL_MM);
-
-    let hit: PlacedStone | null = null;
-    let bestDist = Infinity;
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const list = hoverGrid.get(`${cx + dx},${cy + dy}`);
-        if (!list) continue;
-        for (let i = 0; i < list.length; i++) {
-          const s = list[i];
-          const r = Math.max(s.stoneDiameter, s.holeDiameter) / 2;
-          const dist = Math.hypot(s.x - mx, s.y - my);
-          if (dist <= r && dist < bestDist) {
-            bestDist = dist;
-            hit = s;
-          }
-        }
-      }
-    }
-
-    setHoveredStone((curr) => (curr?.id === hit?.id ? curr : hit));
-  };
-
-  const handlePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
-    const start = dragStartRef.current;
-    dragStartRef.current = null;
-    setHoveredStone(null);
-    if (editing && start && !start.moved && e.isPrimary && Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)<5) {
-      editPoint?.(pointAt(e));
-    }
-  };
-
-  const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
-    e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.12 : 0.89;
-    const next = Math.min(6, Math.max(0.4, Number((zoom * factor).toFixed(2))));
-    onChangeZoom(next);
-  };
-
   return (
     <main
       id="onizleme-alani"
@@ -362,24 +323,56 @@ export const PreviewCanvas = memo(function PreviewCanvas({
         <div className="flex items-center gap-3 text-[var(--studio-muted)]">
           <span className="inline-flex items-center gap-1">
             <Move className="h-3.5 w-3.5" aria-hidden="true" />
-            Sürükle / Tekerlek ile yakınlaş
+            Space + sürükle · Tekerlekle yakınlaş
           </span>
           {result && (
-            <span className="font-mono-num font-semibold text-[var(--studio-ink)]">
-              {result.totalStones} taş
-            </span>
+            <span className="font-mono-num font-semibold text-[var(--studio-ink)]">{result.totalStones} taş</span>
           )}
         </div>
       </div>
 
-      {tools && <CanvasTools {...tools} />}
-      {tools && (tools.tool==='measure'||(tools.tool==='brush'&&!shape.isOpen)) && stageRef.current && result && stageSize.width>0 && stageSize.height>0 &&
-        <StrokeTools key={tools.tool+shape.id} stage={stageRef.current} tools={tools} viewBox={viewBoxBox.str}
-          shape={shape} stones={result.stones} onWheel={handleWheel}
-          scale={computeViewportTransform(viewBoxBox,stageSize.width,stageSize.height).scale}/>}
-      {tools?.tool==='select' && stageRef.current && result && stageSize.width>0 && stageSize.height>0 &&
-        <SelectionTools onWheel={handleWheel} stage={stageRef.current} viewBox={viewBoxBox.str} shape={shape} tools={tools} stones={result.stones}
-          scale={computeViewportTransform(viewBoxBox,stageSize.width,stageSize.height).scale}/>}
+      {tools && (
+        <CanvasTools
+          {...tools}
+          select={(next) => {
+            if (next === 'select') setResetMode((v) => v + 1);
+            tools.select(next);
+          }}
+          fit={fit}
+          magnify={magnify}
+        />
+      )}
+      {tools &&
+        (tools.tool === 'measure' || (tools.tool === 'brush' && !shape.isOpen)) &&
+        stageRef.current &&
+        result &&
+        stageSize.width > 0 &&
+        stageSize.height > 0 && (
+          <StrokeTools
+            key={tools.tool + shape.id}
+            stage={stageRef.current}
+            tools={tools}
+            viewBox={viewBoxBox.str}
+            shape={shape}
+            stones={result.stones}
+            cursor={cursor}
+            cancel={cancel}
+            scale={computeViewportTransform(viewBoxBox, stageSize.width, stageSize.height).scale}
+          />
+        )}
+      {tools?.tool === 'select' && stageRef.current && result && stageSize.width > 0 && stageSize.height > 0 && (
+        <SelectionTools
+          resetMode={resetMode}
+          cancel={cancel}
+          report={setSelection}
+          stage={stageRef.current}
+          viewBox={viewBoxBox.str}
+          shape={shape}
+          tools={tools}
+          stones={result.stones}
+          scale={computeViewportTransform(viewBoxBox, stageSize.width, stageSize.height).scale}
+        />
+      )}
       {/* Hata bannerı */}
       {errorMessage && (
         <div
@@ -403,180 +396,247 @@ export const PreviewCanvas = memo(function PreviewCanvas({
       )}
 
       {/* SVG Tuval + Yüksek Performanslı Kristal Canvas Katmanı */}
-      <div ref={stageRef} className="relative flex-1 min-h-0">
-        {status === 'running' && (
-          <div className="pointer-events-none absolute left-3.5 top-3 z-20 flex items-center gap-3 rounded-lg border border-amber-200 bg-[var(--studio-accent-soft)]/95 px-3 py-1.5 text-xs text-[var(--studio-accent-strong)] shadow-sm">
-            <span className="font-medium">
-              {optimizationProgress
-                ? `Optimizasyon: %${Math.round(optimizationProgress.progressPercent)} (${optimizationProgress.currentVariant}/${optimizationProgress.totalVariants})`
-                : 'Yerleşim önizlemesi hesaplanıyor…'}
-            </span>
-            <progress
-              className="studio-progress h-1.5 w-24"
-              max={100}
-              value={optimizationProgress ? Math.round(optimizationProgress.progressPercent) : undefined}
-              aria-label="Yerleşim hesaplama durumu"
-            />
-          </div>
-        )}
-
-        <svg
-          id="onizleme-svg"
-          role="img"
-          aria-label={`${shape.name} şekli içinde ${result?.totalStones ?? 0} adet taş önizlemesi`}
-          viewBox={viewBoxBox.str}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={() => { dragStartRef.current = null; setCursor(null); }}
-          onPointerLeave={() => {
-            setCursor(null);
-            dragStartRef.current = null;
-            setHoveredStone(null);
-          }}
-          onWheel={handleWheel}
-          className={`block h-full w-full touch-none active:cursor-grabbing ${editing ? 'cursor-crosshair' : 'cursor-grab'}`}
+      <div className="relative flex-1 min-h-0">
+        <div
+          ref={stageRef}
+          style={{ cursor: pointer }}
+          className="absolute inset-0 select-none touch-none overflow-hidden"
         >
-          {/* Şekil dolgu ve dış sınır */}
-          <path
-            d={combinedPath}
-            fill={shape.isOpen ? 'none' : '#ffffff'}
-            fillOpacity="0.92"
-            fillRule="evenodd"
-            stroke="#5c5850"
-            strokeWidth={0.45 / Math.sqrt(zoom)}
-            strokeLinejoin="round"
-          />
-          {(shape.extraComponents ?? []).map((component, index) => (
+          {status === 'running' && (
+            <div className="pointer-events-none absolute left-3.5 top-3 z-20 flex items-center gap-3 rounded-lg border border-amber-200 bg-[var(--studio-accent-soft)]/95 px-3 py-1.5 text-xs text-[var(--studio-accent-strong)] shadow-sm">
+              <span className="font-medium">
+                {optimizationProgress
+                  ? `Optimizasyon: %${Math.round(optimizationProgress.progressPercent)} (${optimizationProgress.currentVariant}/${optimizationProgress.totalVariants})`
+                  : 'Yerleşim önizlemesi hesaplanıyor…'}
+              </span>
+              <progress
+                className="studio-progress h-1.5 w-24"
+                max={100}
+                value={optimizationProgress ? Math.round(optimizationProgress.progressPercent) : undefined}
+                aria-label="Yerleşim hesaplama durumu"
+              />
+            </div>
+          )}
+
+          <svg
+            id="onizleme-svg"
+            role="img"
+            aria-label={`${shape.name} şekli içinde ${result?.totalStones ?? 0} adet taş önizlemesi`}
+            viewBox={viewBoxBox.str}
+            className="block h-full w-full"
+          >
+            {/* Şekil dolgu ve dış sınır */}
             <path
-              key={index}
-              d={[ringToPath(component.outer), ...component.holes.map((h) => ringToPath(h))].join(' ')}
-              fill="#ffffff"
+              d={combinedPath}
+              fill={shape.isOpen ? 'none' : '#ffffff'}
               fillOpacity="0.92"
               fillRule="evenodd"
               stroke="#5c5850"
               strokeWidth={0.45 / Math.sqrt(zoom)}
               strokeLinejoin="round"
             />
-          ))}
+            {(shape.extraComponents ?? []).map((component, index) => (
+              <path
+                key={index}
+                d={[ringToPath(component.outer), ...component.holes.map((h) => ringToPath(h))].join(' ')}
+                fill="#ffffff"
+                fillOpacity="0.92"
+                fillRule="evenodd"
+                stroke="#5c5850"
+                strokeWidth={0.45 / Math.sqrt(zoom)}
+                strokeLinejoin="round"
+              />
+            ))}
 
-          {/* İç boşluk vurgusu */}
-          {[...shape.holes, ...(shape.extraComponents ?? []).flatMap((c) => c.holes)].map((hole, idx) => (
-            <path
-              key={`hole-${idx}`}
-              d={ringToPath(hole)}
-              fill="none"
-              stroke="#9a9488"
-              strokeWidth={0.38 / Math.sqrt(zoom)}
-              strokeDasharray="1.4 1.1"
-            />
-          ))}
+            {/* İç boşluk vurgusu */}
+            {[...shape.holes, ...(shape.extraComponents ?? []).flatMap((c) => c.holes)].map((hole, idx) => (
+              <path
+                key={`hole-${idx}`}
+                d={ringToPath(hole)}
+                fill="none"
+                stroke="#9a9488"
+                strokeWidth={0.38 / Math.sqrt(zoom)}
+                strokeDasharray="1.4 1.1"
+              />
+            ))}
 
-          {/* CAD detay konturları (DXF/SVG iç ve üst üste detaylar) */}
-          {(shape.detailContours ?? []).map((detail, idx) => (
-            <path
-              key={`detail-${idx}`}
-              data-detail-contour={idx}
-              d={ringToPath(detail.points)}
-              fill="none"
-              stroke={detail.strokeHex ?? '#0f766e'}
-              strokeWidth={0.36 / Math.sqrt(zoom)}
-              strokeLinejoin="round"
-            />
-          ))}
+            {/* CAD detay konturları (DXF/SVG iç ve üst üste detaylar) */}
+            {(shape.detailContours ?? []).map((detail, idx) => (
+              <path
+                key={`detail-${idx}`}
+                data-detail-contour={idx}
+                d={ringToPath(detail.points)}
+                fill="none"
+                stroke={detail.strokeHex ?? '#0f766e'}
+                strokeWidth={0.36 / Math.sqrt(zoom)}
+                strokeLinejoin="round"
+              />
+            ))}
 
-          {/* Açık çizgi ve işaret yolları */}
-          {(shape.openPaths ?? []).map((openPath, idx) => (
-            <path
-              key={`open-path-${idx}`}
-              data-open-path={idx}
-              d={ringToPath(openPath.points, true)}
-              fill="none"
-              stroke={openPath.strokeHex ?? '#b45309'}
-              strokeWidth={0.42 / Math.sqrt(zoom)}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          ))}
+            {/* Açık çizgi ve işaret yolları */}
+            {(shape.openPaths ?? []).map((openPath, idx) => (
+              <path
+                key={`open-path-${idx}`}
+                data-open-path={idx}
+                d={ringToPath(openPath.points, true)}
+                fill="none"
+                stroke={openPath.strokeHex ?? '#b45309'}
+                strokeWidth={0.42 / Math.sqrt(zoom)}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ))}
 
-          {/* Yardımcı CAD işaretleri (POINT, TEXT, MTEXT) */}
-          {(shape.auxMarks ?? []).map((mark, idx) => {
-            if (mark.kind === 'point') {
-              const r = 0.55 / Math.sqrt(zoom);
+            {/* Yardımcı CAD işaretleri (POINT, TEXT, MTEXT) */}
+            {(shape.auxMarks ?? []).map((mark, idx) => {
+              if (mark.kind === 'point') {
+                const r = 0.55 / Math.sqrt(zoom);
+                return (
+                  <g
+                    key={`aux-${idx}`}
+                    data-aux-mark="point"
+                    stroke="#475569"
+                    strokeWidth={0.25 / Math.sqrt(zoom)}
+                  >
+                    <line x1={mark.point.x - r} y1={mark.point.y} x2={mark.point.x + r} y2={mark.point.y} />
+                    <line x1={mark.point.x} y1={mark.point.y - r} x2={mark.point.x} y2={mark.point.y + r} />
+                  </g>
+                );
+              }
+              const fontSize = Math.max(1.2, mark.heightMm || 2.5);
               return (
-                <g
+                <text
                   key={`aux-${idx}`}
-                  data-aux-mark="point"
-                  stroke="#475569"
-                  strokeWidth={0.25 / Math.sqrt(zoom)}
+                  data-aux-mark={mark.kind}
+                  x={mark.point.x}
+                  y={mark.point.y}
+                  fontSize={fontSize}
+                  fill="#475569"
+                  transform={
+                    mark.rotationDeg ? `rotate(${-mark.rotationDeg} ${mark.point.x} ${mark.point.y})` : undefined
+                  }
                 >
-                  <line x1={mark.point.x - r} y1={mark.point.y} x2={mark.point.x + r} y2={mark.point.y} />
-                  <line x1={mark.point.x} y1={mark.point.y - r} x2={mark.point.x} y2={mark.point.y + r} />
-                </g>
+                  {mark.text}
+                </text>
               );
-            }
-            const fontSize = Math.max(1.2, mark.heightMm || 2.5);
-            return (
-              <text
-                key={`aux-${idx}`}
-                data-aux-mark={mark.kind}
-                x={mark.point.x}
-                y={mark.point.y}
-                fontSize={fontSize}
-                fill="#475569"
-                transform={
-                  mark.rotationDeg
-                    ? `rotate(${-mark.rotationDeg} ${mark.point.x} ${mark.point.y})`
-                    : undefined
-                }
-              >
-                {mark.text}
-              </text>
-            );
-          })}
-        </svg>
+            })}
+          </svg>
 
-        <canvas
-          ref={canvasRef}
-          aria-hidden="true"
-          data-display-mode={displayMode}
-          className="pointer-events-none absolute inset-0 block h-full w-full"
-        />
+          <canvas
+            ref={canvasRef}
+            aria-hidden="true"
+            data-display-mode={displayMode}
+            className="pointer-events-none absolute inset-0 block h-full w-full"
+          />
 
-        {/* Alt bilgi çubuğu */}
-        {tools?.tool === 'gradient' && tools.settings.layoutMode === 'density-gradient' && stageSize.width>0 && stageSize.height>0 &&
-          <GradientHandles shape={shape} tools={tools} viewBox={viewBoxBox.str}
-            scale={computeViewportTransform(viewBoxBox,stageSize.width,stageSize.height).scale}/>}
-        {candidate && <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" viewBox={viewBoxBox.str}>
-          {candidate.form && candidate.form!=='round'?<polygon
-            points={profile(candidate.form,candidate.width!,candidate.height!).points.map(p=>(p.x+candidate.x)+','+(p.y+candidate.y)).join(' ')}
-            fill={allowed?'#10b981':'#ef4444'} fillOpacity=".22" stroke={allowed?'#047857':'#dc2626'} strokeWidth="2" vectorEffect="non-scaling-stroke"/>:
-          <circle cx={candidate.x} cy={candidate.y} r={Math.max(candidate.stoneDiameter,candidate.holeDiameter)/2}
-            fill={allowed ? '#10b981' : '#ef4444'} fillOpacity=".22" stroke={allowed ? '#047857' : '#dc2626'}
-            strokeWidth="2" vectorEffect="non-scaling-stroke"/>}
-        </svg>}
-        <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface)]/95 px-2.5 py-1.5 text-xs text-[var(--studio-ink)] shadow-sm">
-            {hoveredStone ? (
-              <span className="font-mono-num">
-                <strong>{hoveredStone.ssCode}</strong> · {measure(hoveredStone)} · ({hoveredStone.x.toFixed(1)},{' '}
-                {hoveredStone.y.toFixed(1)})
-              </span>
-            ) : (
-              <span className="text-[var(--studio-muted)]">
-                Ölçüleri görmek için bir taşın üzerine gelin
-              </span>
+          {/* Alt bilgi çubuğu */}
+          {tools?.tool === 'gradient' &&
+            tools.settings.layoutMode === 'density-gradient' &&
+            stageSize.width > 0 &&
+            stageSize.height > 0 && (
+              <GradientHandles
+                cancel={cancel}
+                shape={shape}
+                tools={tools}
+                viewBox={viewBoxBox.str}
+                scale={computeViewportTransform(viewBoxBox, stageSize.width, stageSize.height).scale}
+              />
             )}
-          </div>
-
-          {status === 'ready' && result && (
-            <div className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface)]/95 px-2.5 py-1.5 text-[11px] font-medium text-[var(--studio-muted)] shadow-sm">
-              {result.isMockPreview ? 'Örnek Önizleme Verisi' : 'Motor Çıktısı'}
-            </div>
+          {candidate && (
+            <svg
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full"
+              viewBox={viewBoxBox.str}
+            >
+              {candidate.form && candidate.form !== 'round' ? (
+                <polygon
+                  points={profile(candidate.form, candidate.width!, candidate.height!)
+                    .points.map((p) => p.x + candidate.x + ',' + (p.y + candidate.y))
+                    .join(' ')}
+                  fill={allowed ? '#10b981' : '#ef4444'}
+                  fillOpacity=".22"
+                  stroke={allowed ? '#047857' : '#dc2626'}
+                  strokeWidth="2"
+                  vectorEffect="non-scaling-stroke"
+                />
+              ) : (
+                <circle
+                  cx={candidate.x}
+                  cy={candidate.y}
+                  r={candidate.stoneDiameter / 2}
+                  fill={allowed ? '#10b981' : '#ef4444'}
+                  fillOpacity=".22"
+                  stroke={allowed ? '#047857' : '#dc2626'}
+                  strokeWidth="2"
+                  vectorEffect="non-scaling-stroke"
+                />
+              )}
+            </svg>
           )}
         </div>
+        {menu && (
+          <div
+            data-canvas-menu
+            role="group"
+            aria-label="Tuval işlemleri"
+            style={{ left: menu.x, top: menu.y }}
+            className="absolute z-30 grid w-44 max-h-full overflow-auto rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface)] p-1 text-sm shadow-lg [&>button]:p-2 [&>button]:text-left [&>button:hover]:bg-[var(--studio-accent-soft)]"
+            onClick={close}
+          >
+            {tools && hit && (
+              <button
+                onClick={() => {
+                  tools.choose(hit.sizeId);
+                  tools.select('add');
+                }}
+              >
+                {hit.ssCode} ile ekle
+              </button>
+            )}
+            {tools && hit && (
+              <button
+                disabled={!tools.ready || !!hit.locked || !!hit.groupId}
+                onClick={() => tools.commit([{ kind: 'erase', stone: hit }])}
+              >
+                Bu taşı sil
+              </button>
+            )}
+            {tools && !hit && <button onClick={() => tools.select('add')}>Taş ekle</button>}
+            {tools && <button onClick={() => tools.select('select')}>Seç ve düzenle</button>}
+            <button onClick={fit}>Ekrana sığdır</button>
+          </div>
+        )}
+      </div>
+      <div
+        className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--studio-border)] bg-[var(--studio-surface)] px-3 py-2 text-xs tabular-nums"
+        aria-label="Tuval bilgileri"
+      >
+        <strong>{active}</strong>
+        <span>%{Math.round(zoom * 100)}</span>
+        <span>{cursor ? `X ${cursor.x.toFixed(2)} · Y ${cursor.y.toFixed(2)} mm` : 'X — · Y — mm'}</span>
+        {selecting && (
+          <span>
+            {selection.count} seçili {selection.size}
+          </span>
+        )}
+        {tools && (tool === 'add' || tool === 'brush') ? (
+          <span>
+            {tools.size.ssCode} · {measure(tools.size)}
+          </span>
+        ) : (
+          hoveredStone &&
+          (!selecting || !selection.count) && (
+            <span>
+              {hoveredStone.ssCode} · {measure(hoveredStone)}
+            </span>
+          )
+        )}
+        {status === 'ready' && result && (
+          <span className="ml-auto text-[var(--studio-muted)]">
+            {result.isMockPreview ? 'Örnek Önizleme Verisi' : 'Motor Çıktısı'}
+          </span>
+        )}
       </div>
     </main>
   );
 });
-
