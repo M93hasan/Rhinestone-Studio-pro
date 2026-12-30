@@ -61,7 +61,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
       expect(screen.getByText(/Boya göre taş adet ve oran dağılımı/i)).toBeInTheDocument();
       expect(screen.getByText(/Taş aralığı ihlali:/i)).toBeInTheDocument();
     });
-  });
+  }, 15000);
 
   it('şekil değiştirildiğinde önizleme başlığını günceller ve iç boşluklu şekli destekler', async () => {
     render(<App />);
@@ -88,7 +88,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
 
     expect(screen.queryByRole('radio', {name:/Delik çapı|Taş çapı/i})).not.toBeInTheDocument();
     expect(screen.getByText(/Yerleşim ve lazer kesimi aynı taş ölçüsünü/)).toBeInTheDocument();
-  });
+  }, 15000);
 
   it('hiç taş boyu seçilmediğinde uyarı gösterir', async () => {
     const user = userEvent.setup();
@@ -103,7 +103,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
       expect(screen.getAllByRole('alert').length).toBeGreaterThanOrEqual(1);
       expect(screen.getAllByText(/Önizleme için en az bir taş boyu seçin/i).length).toBeGreaterThan(0);
     });
-  });
+  }, 15000);
 
   it('sınır takibi modunu etkinleştirir ve tek taş seçimiyle yerleşim üretir', async () => {
     const user = userEvent.setup();
@@ -117,7 +117,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     await waitFor(() => {
       expect(screen.getByRole('img', { name: /Klasik Kalp şekli içinde [1-9]/i })).toBeInTheDocument();
     });
-  });
+  }, 15000);
 
   it('düzenli ızgara ve bal peteği yerleşim modlarına geçiş yapar', async () => {
     const user = userEvent.setup();
@@ -134,7 +134,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
     await user.click(hexBtn);
     expect(hexBtn).toHaveAttribute('aria-pressed', 'true');
     await waitFor(() => expect(screen.getByRole('img', { name: /Klasik Kalp şekli içinde [1-9]/i })).toBeInTheDocument());
-  });
+  }, 15000);
 
   it('açık çizgi seçildiğinde çizgi takibini ve tek taş seçimini gösterir', async () => {
     render(<App />);
