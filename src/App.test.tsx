@@ -1,4 +1,4 @@
-import { startStudio, finishSetup } from './test/startStudio';
+import { startStudio } from './test/startStudio';
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
@@ -66,7 +66,7 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
   it('şekil değiştirildiğinde önizleme başlığını günceller ve iç boşluklu şekli destekler', async () => {
     render(<App />);
     await startStudio();
-    expect(screen.queryByText('Çift Halka')).toBeNull();
+    expect(screen.getByRole('button', { name: /Çift Halka/i })).toBeInTheDocument();
     await waitFor(()=>expect(screen.getByText('Projeyi kaydet')).toBeEnabled(),{timeout:8000});
     await startStudio('Çift Halka');
     await waitFor(() => {
@@ -169,8 +169,6 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
       const file = new File([svgContent], 'kare-rozet.svg', { type: 'image/svg+xml' });
       const fileInput = screen.getByLabelText('SVG veya DXF dosyası seç');
       await user.upload(fileInput, file);
-      await screen.findByText('Kullanacağın taşları seç');
-      finishSetup();
 
       await waitFor(() => {
         expect(screen.getByRole('img', { name: /kare-rozet şekli içinde [1-9]/i })).toBeInTheDocument();
@@ -216,8 +214,6 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
       const dxfFile = new File([dxfContent], 'kalip-ornek.dxf', { type: 'application/dxf' });
       const fileInput = screen.getByLabelText('SVG veya DXF dosyası seç');
       await user.upload(fileInput, dxfFile);
-      await screen.findByText('Kullanacağın taşları seç');
-      finishSetup();
 
       await waitFor(() => {
         expect(screen.getByRole('img', { name: /kalip-ornek şekli içinde [1-9]/i })).toBeInTheDocument();
@@ -452,28 +448,61 @@ describe('Rhinestone Studio Pro Arayüzü', () => {
 
 
 
-it('önce dosya, sonra taşlar ve yerleşim seçilir, kontur bağımsız değişir',async()=>{
+it('uygulama açıldığında doğrudan çalışma alanına girer, dosya yükler ve konturu bağımsız değiştirir',async()=>{
   render(<App/>);
-  expect(screen.queryByText('Taş Boyları')).toBeNull();
+  expect(screen.getByText('Taş Boyları')).toBeInTheDocument();
   expect(screen.queryByText('Yerleşimi oluştur')).toBeNull();
   const text='<svg xmlns="http://www.w3.org/2000/svg" width="50mm" height="50mm" viewBox="0 0 50 50"><rect width="50" height="50"/></svg>';
   await userEvent.upload(screen.getByLabelText('SVG veya DXF dosyası seç'),new File([text],'test.svg',{type:'image/svg+xml'}));
-  const next=await screen.findByText('Yerleşim tipine geç');
-  expect(next).toBeDisabled();
-  fireEvent.click(screen.getByRole('checkbox',{name:/SS16/}));
-  fireEvent.click(next);
-  expect(screen.getByText('Yerleşimi oluştur')).toBeDisabled();
-  fireEvent.click(screen.getByText('Düzenli Izgara'));
+  await screen.findByRole('img',{name:/test şekli içinde [1-9]/});
+  fireEvent.click(screen.getByRole('button',{name:/^Düzenli Izgara/}));
   fireEvent.click(screen.getByLabelText('Kontura da taş diz'));
   fireEvent.change(screen.getByLabelText('Kontur taşı'),{target:{value:'ss10'}});
-  fireEvent.click(screen.getByText('Yerleşimi oluştur'));
-  await screen.findByRole('img',{name:/test şekli içinde [1-9]/});
-  expect(screen.getByRole('checkbox',{name:/SS10/})).not.toBeChecked();
   expect(screen.getByLabelText('Kontur taşı')).toHaveValue('ss10');
   fireEvent.change(screen.getByLabelText('Kontur taşı'),{target:{value:'ss6'}});
   expect(screen.getByLabelText('Kontur taşı')).toHaveValue('ss6');
-  fireEvent.click(screen.getByRole('checkbox',{name:/SS20/}));
   fireEvent.click(screen.getByRole('button',{name:/^Serbest Karışım/}));
   expect(screen.getByLabelText('Kontur taşı')).toHaveValue('ss6');
   await waitFor(()=>expect(screen.getByText('Projeyi kaydet')).toBeEnabled());
 },15000);
+
+it('parametre değişikliklerini geri alır ve yineler', async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await waitFor(() => expect(screen.getByText('Projeyi kaydet')).toBeEnabled(), { timeout: 8000 });
+
+  const undoBtn = screen.getByRole('button', { name: 'Ayarları geri al' });
+  const redoBtn = screen.getByRole('button', { name: 'Ayarları yinele' });
+  expect(undoBtn).toBeDisabled();
+
+  await user.click(screen.getByRole('button', { name: /^Düzenli Izgara/ }));
+  expect(undoBtn).toBeEnabled();
+
+  await user.click(undoBtn);
+  expect(redoBtn).toBeEnabled();
+  expect(screen.getByRole('button', { name: /^Serbest Karışım/ })).toHaveAttribute('aria-pressed', 'true');
+
+  await user.click(redoBtn);
+  expect(screen.getByRole('button', { name: /^Düzenli Izgara/ })).toHaveAttribute('aria-pressed', 'true');
+}, 15000);
+
+it('otomatik kayıtlı çalışmayı açılışta kurtarır', async () => {
+  const user = userEvent.setup();
+  const shape = SHAPE_PRESETS.find((item) => item.id === 'heart')!;
+  const settings: PlacementSettings = { shapeId: 'heart', selectedSizeIds: ['ss10'], lineSizeId: 'ss10', layoutMode: 'free-mix', gap: 0.4, edgeGap: 0.8, gapBasis: 'stone', step: 1.5, seed: 1, density: 45 };
+  const result = calculatePlacement(shape, STONE_SIZE_CATALOG.filter((item) => item.id === 'ss10'), settings);
+  localStorage.setItem(
+    'rhinestone-autosave-v1',
+    JSON.stringify({
+      savedAt: '2026-12-30T12:00:00.000Z',
+      project: serializeProject({ shape, settings, catalog: STONE_SIZE_CATALOG, result, rawDxfSource: null }),
+    }),
+  );
+
+  render(<App />);
+  const restoreBtn = await screen.findByRole('button', { name: 'Çalışmayı Kurtar' });
+  await user.click(restoreBtn);
+
+  await waitFor(() => expect(screen.getByLabelText(/Taş sıklığı/i)).toHaveValue('45'));
+  expect(screen.queryByRole('button', { name: 'Çalışmayı Kurtar' })).toBeNull();
+}, 15000);

@@ -29,6 +29,7 @@ import {
 } from './services/licenseClient';
 import { PlacementAdapter } from './services/placementAdapter';
 import { MAX_CUT_EXPORT_STONES } from './services/exportLimits';
+import { clearAutosaveDraft, loadAutosaveDraft, saveAutosaveDraft, type AutosaveDraft } from './services/autosave';
 import { buildCutDxfExport, cutDxfFilename, shapeToDxfReference } from './services/dxfExport';
 import { importDxfShape, isDxfContent } from './services/dxfImport';
 import { importSvgShape, scaleShapePreset } from './services/svgImport';
@@ -73,8 +74,13 @@ function isAdminLocation(): boolean {
 export function App() {
   const [stoneCatalog, setStoneCatalog] = useState<StoneSizeSpec[]>(loadStoneCatalog);
   const [settings, setSettings] = useState<PlacementSettings>(() => loadPlacementPreferences(INITIAL_SETTINGS, stoneCatalog));
-  const [started,setStarted]=useState(false);
-  const [draft,setDraft]=useState<{shape?:ShapePreset; source?:DxfSource} | null>({});
+  const [settingsHistory, setSettingsHistory] = useState<{ past: PlacementSettings[]; future: PlacementSettings[] }>({
+    past: [],
+    future: [],
+  });
+  const [started,setStarted]=useState(true);
+  const [draft,setDraft]=useState<{shape?:ShapePreset; source?:DxfSource} | null>(null);
+  const [recoveryDraft, setRecoveryDraft] = useState<AutosaveDraft | null>(() => loadAutosaveDraft());
   const [customShape, setCustomShape] = useState<ShapePreset | null>(null);
   const [rawDxfSource, setRawDxfSource] = useState<{
     text: string;
@@ -499,9 +505,46 @@ export function App() {
       const revoke = URL.revokeObjectURL.bind(URL);
       window.setTimeout(() => revoke(url), 1000);
       setUnsavedManual(false);
+      clearAutosaveDraft();
+      setRecoveryDraft(null);
       setAnnouncement('Proje bilgisayarınıza indirildi.');
     } catch (err) { setErrorMessage(err instanceof Error ? err.message : 'Proje kaydedilemedi.'); }
   }, [activeShape, settings, stoneCatalog, activeResult, rawDxfSource, displayMode, status, isOptimizing, requestKey, hasManualEdits]);
+
+  const restoreProjectData = useCallback((project: AutosaveDraft | ReturnType<typeof parseProject>) => {
+    adapterRef.current?.cancelCurrent(true);
+    setStarted(true);
+    setDraft(null);
+    const sizes = project.catalog.filter(s => project.settings.selectedSizeIds.includes(s.id) || s.id===project.settings.contourSizeId);
+    restoredProject.current = { key: JSON.stringify([project.shape, sizes, project.settings, runCounter]), result: project.result };
+    const restored: Edit[] = project.result.stones.filter(s => s.manual).map(stone => ({kind:'add',stone}));
+    setHistory({shape:project.shape, edits:restored.map(e=>[e]), cursor:restored.length, floor:restored.length});
+    setManualBase(project.manualEdits !== false && restored.length === 0);
+    setUnsavedManual(false);
+    selectTool('pan');
+    setStoneCatalog(project.catalog);
+    setManualSizeId(project.settings.selectedSizeIds[0]);
+    setCustomShape(project.shape);
+    setRawDxfSource(project.rawDxfSource);
+    setSettings(project.settings);
+    setSettingsHistory({ past: [], future: [] });
+    if (project.displayMode) {
+      setDisplayMode(project.displayMode==='holes'?'holes':'realistic');
+    }
+    setZoom(1); setPan({ x: 0, y: 0 }); setSvgImportError(null);
+  }, [runCounter]);
+
+  const handleRestoreAutosave = useCallback(() => {
+    if (!recoveryDraft) return;
+    restoreProjectData(recoveryDraft);
+    setRecoveryDraft(null);
+    setAnnouncement('Otomatik kayıtlı çalışma kurtarıldı.');
+  }, [recoveryDraft, restoreProjectData]);
+
+  const handleDismissAutosave = useCallback(() => {
+    clearAutosaveDraft();
+    setRecoveryDraft(null);
+  }, []);
 
   const handleOpenProject = useCallback(async (file: File, settingsOnly=false) => {
     try {
@@ -529,42 +572,28 @@ export function App() {
         setAnnouncement('Ayarlar mevcut şekle uygulandı.');
         return;
       }
-      if (started && !window.confirm('Açılan proje mevcut çalışmanın yerini alacak. Lazer kesiminde projedeki gerçek taş ölçüleri kullanılacak. Eski ayrı kesim payları uygulanmayacak. Devam edilsin mi?')) return;
-      adapterRef.current?.cancelCurrent(true);
-      setStarted(true);
-      setDraft(null);
-      const sizes = project.catalog.filter(s => project.settings.selectedSizeIds.includes(s.id) || s.id===project.settings.contourSizeId);
-      restoredProject.current = { key: JSON.stringify([project.shape, sizes, project.settings, runCounter]), result: project.result };
-      const restored: Edit[] = project.result.stones.filter(s => s.manual).map(stone => ({kind:'add',stone}));
-      setHistory({shape:project.shape, edits:restored.map(e=>[e]), cursor:restored.length, floor:restored.length});
-      setManualBase(project.manualEdits !== false && restored.length === 0);
-      setUnsavedManual(false);
-      selectTool('pan');
-      setStoneCatalog(project.catalog);
-      setManualSizeId(project.settings.selectedSizeIds[0]);
-      setCustomShape(project.shape);
-      setRawDxfSource(project.rawDxfSource);
-      setSettings(project.settings);
-      if (project.displayMode) {
-        setDisplayMode(project.displayMode==='holes'?'holes':'realistic');
-      }
-      setZoom(1); setPan({ x: 0, y: 0 }); setSvgImportError(null);
+      if (started && hasManualEdits && !window.confirm('Açılan proje mevcut çalışmanın yerini alacak. Lazer kesiminde projedeki gerçek taş ölçüleri kullanılacak. Eski ayrı kesim payları uygulanmayacak. Devam edilsin mi?')) return;
+      restoreProjectData(project);
+      setRecoveryDraft(null);
       setAnnouncement('Proje açıldı.');
     } catch (err) { setErrorMessage(err instanceof Error ? err.message : 'Proje açılamadı.'); }
-  }, [started,runCounter,activeShape,stoneCatalog]);
+  }, [started, hasManualEdits, activeShape, stoneCatalog, restoreProjectData]);
 
   const handleSelectShape = useCallback(
     (shapeId: string) => {
       if (shapeId === settings.shapeId || !confirmDiscardManualEdits()) return;
       const found = allShapes.find((s) => s.id === shapeId);
-      setSettings((prev) => ({
-        ...prev,
-        shapeId,
-        layoutMode:
-          found?.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line' && prev.layoutMode !== 'multi-line'
-            ? 'line'
-            : prev.layoutMode,
-      }));
+      setSettings((prev) => {
+        setSettingsHistory((h) => ({ past: [...h.past.slice(-49), prev], future: [] }));
+        return {
+          ...prev,
+          shapeId,
+          layoutMode:
+            found?.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line' && prev.layoutMode !== 'multi-line'
+              ? 'line'
+              : prev.layoutMode,
+        };
+      });
       setManualBase(false);
       setUnsavedManual(false);
       setZoom(1);
@@ -589,11 +618,36 @@ export function App() {
       const imported = isDxf ? importDxfShape(text, file.name, { scale: 1 }) : importSvgShape(text, file.name);
       setSvgImportError(null);
       setErrorMessage(null);
-      setDraft({shape:imported,source:isDxf ? {text,fileName:file.name,scale:1,selectedLayers:imported.layers ?? []} : undefined});
+      const dxfSource = isDxf ? { text, fileName: file.name, scale: 1, selectedLayers: imported.layers ?? [] } : null;
+      if (draft !== null) {
+        setDraft({ shape: imported, source: dxfSource ?? undefined });
+        return;
+      }
+      if (!confirmDiscardManualEdits()) return;
+      adapterRef.current?.cancelCurrent(true);
+      setCustomShape(imported);
+      setRawDxfSource(dxfSource);
+      setHistory({ shape: imported, edits: [], cursor: 0, floor: 0 });
+      setManualBase(false);
+      setUnsavedManual(false);
+      setZoom(1);
+      setPan({ x: 0, y: 0 });
+      setSettings((prev) => {
+        setSettingsHistory((h) => ({ past: [...h.past.slice(-49), prev], future: [] }));
+        return {
+          ...prev,
+          shapeId: imported.id,
+          layoutMode:
+            imported.isOpen && prev.layoutMode !== 'line' && prev.layoutMode !== 'double-line' && prev.layoutMode !== 'multi-line'
+              ? 'line'
+              : prev.layoutMode,
+        };
+      });
+      setAnnouncement(`${imported.name} çalışma alanına yüklendi.`);
     } catch (err) {
       setSvgImportError(err instanceof Error ? err.message : 'Dosya okunamadı.');
     }
-  }, []);
+  }, [draft, confirmDiscardManualEdits]);
 
   function startPlacement(ids:string[],layoutMode:LayoutModeId,catalog:StoneSizeSpec[],contourSizeId?:string) {
     const shape=draft?.shape;
@@ -683,9 +737,32 @@ export function App() {
     setCustomShape((prev) => (prev ? scaleShapePreset(prev, widthMm) : prev));
   }, [customShape, confirmDiscardManualEdits]);
 
+  const handleUndoSettings = useCallback(() => {
+    if (!confirmRecalculation()) return;
+    setSettingsHistory((h) => {
+      if (h.past.length === 0) return h;
+      const previous = h.past[h.past.length - 1];
+      setSettings(previous);
+      setAnnouncement('Son parametre değişikliği geri alındı.');
+      return { past: h.past.slice(0, -1), future: [settings, ...h.future.slice(0, 49)] };
+    });
+  }, [confirmRecalculation, settings]);
+
+  const handleRedoSettings = useCallback(() => {
+    if (!confirmRecalculation()) return;
+    setSettingsHistory((h) => {
+      if (h.future.length === 0) return h;
+      const next = h.future[0];
+      setSettings(next);
+      setAnnouncement('Parametre değişikliği yinelendi.');
+      return { past: [...h.past.slice(-49), settings], future: h.future.slice(1) };
+    });
+  }, [confirmRecalculation, settings]);
+
   const handleToggleSize = useCallback((sizeId: string) => {
     if (!confirmRecalculation()) return;
     setSettings((prev) => {
+      setSettingsHistory((h) => ({ past: [...h.past.slice(-49), prev], future: [] }));
       const exists = prev.selectedSizeIds.includes(sizeId);
       const nextIds = exists
         ? prev.selectedSizeIds.filter((id) => id !== sizeId)
@@ -705,6 +782,7 @@ export function App() {
     setStoneCatalog(next);
     if (!exists) {
       setSettings((prev) => {
+        setSettingsHistory((h) => ({ past: [...h.past.slice(-49), prev], future: [] }));
         const nextIds = [...prev.selectedSizeIds, stone.id];
         return {
           ...prev,
@@ -722,40 +800,52 @@ export function App() {
     (layoutMode: LayoutModeId) => {
       if (layoutMode === settings.layoutMode || !confirmRecalculation()) return;
       const supportsOpenShape = layoutMode === 'line' || layoutMode === 'double-line' || layoutMode === 'multi-line';
-      setSettings((prev) => ({
-        ...prev,
-        layoutMode,
-        shapeId: !supportsOpenShape && activeShape.isOpen ? 'heart' : prev.shapeId,
-      }));
+      setSettings((prev) => {
+        setSettingsHistory((h) => ({ past: [...h.past.slice(-49), prev], future: [] }));
+        return {
+          ...prev,
+          layoutMode,
+          shapeId: !supportsOpenShape && activeShape.isOpen ? 'heart' : prev.shapeId,
+        };
+      });
     },
     [activeShape.isOpen, settings.layoutMode, confirmRecalculation],
   );
 
   const handleUpdateSettings = useCallback((patch: Partial<PlacementSettings>) => {
     if (!confirmRecalculation()) return;
-    setSettings((prev) => ({ ...prev, ...patch }));
+    setSettings((prev) => {
+      setSettingsHistory((h) => ({ past: [...h.past.slice(-49), prev], future: [] }));
+      return { ...prev, ...patch };
+    });
   }, [confirmRecalculation]);
 
   const handleChangeRatio = useCallback((sizeId: string, value: number) => {
     if (!confirmRecalculation()) return;
-    setSettings((prev) => ({
-      ...prev,
-      sizeRatios: {
-        ...syncRatiosForSelection(prev.selectedSizeIds, prev.sizeRatios),
-        [sizeId]: clampRatioValue(value),
-      },
-    }));
+    setSettings((prev) => {
+      setSettingsHistory((h) => ({ past: [...h.past.slice(-49), prev], future: [] }));
+      return {
+        ...prev,
+        sizeRatios: {
+          ...syncRatiosForSelection(prev.selectedSizeIds, prev.sizeRatios),
+          [sizeId]: clampRatioValue(value),
+        },
+      };
+    });
   }, [confirmRecalculation]);
 
   const handleNormalizeRatios = useCallback(() => {
     if (!confirmRecalculation()) return;
-    setSettings((prev) => ({
-      ...prev,
-      sizeRatios: normalizeRatiosTo100(
-        syncRatiosForSelection(prev.selectedSizeIds, prev.sizeRatios),
-        prev.selectedSizeIds,
-      ),
-    }));
+    setSettings((prev) => {
+      setSettingsHistory((h) => ({ past: [...h.past.slice(-49), prev], future: [] }));
+      return {
+        ...prev,
+        sizeRatios: normalizeRatiosTo100(
+          syncRatiosForSelection(prev.selectedSizeIds, prev.sizeRatios),
+          prev.selectedSizeIds,
+        ),
+      };
+    });
     setAnnouncement('Taş dağılım oranları %100 toplamına orantılandı.');
   }, [confirmRecalculation]);
 
@@ -786,7 +876,10 @@ export function App() {
 
   const handleRerunWithNewSeed = useCallback(() => {
     if (!confirmRecalculation()) return;
-    setSettings((prev) => ({ ...prev, seed: prev.seed + 1 }));
+    setSettings((prev) => {
+      setSettingsHistory((h) => ({ past: [...h.past.slice(-49), prev], future: [] }));
+      return { ...prev, seed: prev.seed + 1 };
+    });
     setAnnouncement('Yeni yerleşim varyasyonu üretildi.');
   }, [confirmRecalculation]);
 
@@ -1043,6 +1136,24 @@ export function App() {
     }
   }, [activeResult, activeLicense, backendMode, activeShape, refreshActiveLicense, canExportDxf, settings.gap]);
 
+  useEffect(() => {
+    if (!started || draft !== null || status !== 'ready' || isOptimizing || !activeResult || completedKey.current !== requestKey) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      saveAutosaveDraft({
+        shape: activeShape,
+        settings,
+        catalog: stoneCatalog,
+        result: activeResult,
+        rawDxfSource: activeShape.id === 'custom-svg' ? rawDxfSource : null,
+        displayMode,
+        manualEdits: hasManualEdits,
+      });
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [started, draft, status, isOptimizing, activeResult, requestKey, activeShape, settings, stoneCatalog, rawDxfSource, displayMode, hasManualEdits]);
+
   const setup=draft!==null;
   return (
     <div className={setup ? 'setup-shell' : 'studio-shell'}>
@@ -1075,12 +1186,40 @@ export function App() {
         announcement={announcement}
       />
 
+      {recoveryDraft && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-300 bg-amber-50 px-4 py-2 text-xs text-amber-950"
+        >
+          <span>
+            Önceki oturumdan otomatik kaydedilmiş çalışma bulundu ({recoveryDraft.shape.name} ·{' '}
+            {recoveryDraft.result.totalStones} taş).
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleRestoreAutosave}
+              className="rounded-lg bg-amber-700 px-3 py-1 font-semibold text-white hover:bg-amber-800"
+            >
+              Çalışmayı Kurtar
+            </button>
+            <button
+              type="button"
+              onClick={handleDismissAutosave}
+              className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-100"
+            >
+              Yoksay
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="studio-workspace">
         <LeftSidebar
           onSaveProject={handleSaveProject}
           onOpenProject={handleOpenProject}
           projectSaveEnabled={status === 'ready' && !isOptimizing && !!activeResult && completedKey.current === requestKey}
-          shapes={[activeShape]}
+          shapes={allShapes}
           selectedShapeId={settings.shapeId}
           onSelectShape={handleSelectShape}
           onUploadSvgFile={handleUploadSvgFile}
@@ -1117,8 +1256,8 @@ export function App() {
           tools={{
             tool, select:selectTool, commit:commitEdits, serial:()=>++editSerial.current, catalog:stoneCatalog, size:manualSize, choose:setManualSizeId,
             settings, update:handleUpdateSettings, ready, open:!!activeShape.isOpen, message:feedback,
-            undo:history.cursor > history.floor ? () => stepHistory(-1) : undefined,
-            redo:history.cursor < history.edits.length ? () => stepHistory(1) : undefined,
+            undo:history.cursor > history.floor ? () => stepHistory(-1) : (settingsHistory.past.length > 0 ? handleUndoSettings : undefined),
+            redo:history.cursor < history.edits.length ? () => stepHistory(1) : (settingsHistory.future.length > 0 ? handleRedoSettings : undefined),
           }}
           editPoint={editPoint}
         />
@@ -1130,6 +1269,10 @@ export function App() {
           onRerunWithNewSeed={handleRerunWithNewSeed}
           onChangeRatio={handleChangeRatio}
           onNormalizeRatios={handleNormalizeRatios}
+          canUndoSettings={settingsHistory.past.length > 0}
+          canRedoSettings={settingsHistory.future.length > 0}
+          onUndoSettings={handleUndoSettings}
+          onRedoSettings={handleRedoSettings}
           selectedSizes={selectedSizes}
           catalog={stoneCatalog}
           summarySizes={summarySizes}
