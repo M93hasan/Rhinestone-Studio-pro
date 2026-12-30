@@ -10,14 +10,16 @@ const field='w-24 rounded border p-1 text-right';
 export function ProductionPanel({sizes,stones,width,exportGrade}:{
   sizes:StoneSizeSpec[];stones:PlacedStone[];width:number;exportGrade?:GradeExport;
 }) {
+  const [open,setOpen]=useState(false);
   const [config,setConfig]=useState(loadCostConfig);
   const [size,setSize]=useState('');
   const [target,setTarget]=useState('');
   const [format,setFormat]=useState<CutFormat>('dxf');
   const [mirror,setMirror]=useState(false);
-  const order=useMemo(()=>pairOrder(sizes,stones,config),[sizes,stones,config]);
-  return <details className="space-y-2 text-xs">
+  const order=useMemo(()=>open ? pairOrder(sizes,stones,config) : null,[open,sizes,stones,config]);
+  return <details onToggle={e=>setOpen(e.currentTarget.open)} className="space-y-2 text-xs">
     <summary className="cursor-pointer font-semibold">Ayakkabı üretimi ve taş maliyeti</summary>
+    {order && <>
     <p>Bir desen tek ayakkabıdır. Sipariş adedini çift olarak girin.</p>
     <CostPanel sizes={sizes} countsBySize={order.counts} config={config}
       onChangeConfig={next=>{setConfig(next);saveCostConfig(next);}}/>
@@ -41,5 +43,6 @@ export function ProductionPanel({sizes,stones,width,exportGrade}:{
         Tek indir</button>
     </div>
     <p>Her tek ayrı bir indirme hakkı kullanır.</p>
+    </>}
   </details>;
 }

@@ -10,7 +10,7 @@ Türkçe, tarayıcıda çalışan deneysel taş dizim uygulaması. Doğal karı�
 
 - Desteklenen SVG şekillerinde fiziksel birim ve viewBox ölçeği korunur. Fiziksel ölçü yoksa genişlik 80 mm varsayılır ve ekranda uyarı gösterilir. İçe aktarılan eğriler örneklenerek yaklaşık doğrularla temsil edilir.
 - Birbirinden ayrı kapalı şekiller korunur. Örtüşen bağımsız şekiller, birlikte açık ve kapalı çizgiler, birden fazla açık çizgi, bazı stil/kırpma özellikleri ve çok karmaşık çizimler açık hata ile reddedilir; dosya önce sadeleştirilmelidir.
-- Dışa aktarılan delikler ayrı SVG daireleridir. Taş ve delik aralığı ihlalleri giderilmeden indirme açılmaz. İndirme kontrolü, gerçek malzeme veya lazer ayarı için yeterlilik belgesi değildir.
+- DXF ve SVG yerel cihazda üretilir. Yuvarlak delikler SVG dairesi, özel biçimler çokgen olarak kaydedilir. Taş ve delik aralığı ihlalleri giderilmeden indirme açılmaz. İndirme kontrolü, gerçek malzeme veya lazer ayarı için yeterlilik belgesi değildir.
 - Çizgi takip modu tek boy taş kullanır; taş merkezleri hat üzerindedir ve kenar payı bu modda uygulanmaz.
 
 ## Bilinen sınırlar
@@ -26,3 +26,5 @@ Ana ekrandaki Giriş Yap düğmesinden Google veya e-posta ve şifreyle giriş y
 Yeni parola hesabı için Worker üzerinde `RESEND_API_KEY` (Secret) ve `RESEND_FROM_EMAIL` (Resend üzerinde doğrulanmış gönderici adresi, ör. destek@doğrulanmış-alan-adınız) tanımlanmalı; `0005_registration_otp.sql` D1 geçişi uygulanmalıdır. Gönderici adresi doğrulanmadan yayına almayın. Google girişi ve mevcut parola hesapları aynı kalır.
 Kayıt önce e-postaya 6 haneli kod gönderir; hesap, oturum ve 5 başlangıç hakkı ancak kod geçerli ve tek kullanımlık olarak tüketildiğinde oluşturulur. Kod 10 dakika geçerlidir; en fazla 5 doğrulama denemesi, e-posta başına 60 saniyelik tekrar gönderim aralığı, IP/e-posta hız sınırları ve uygulama düzeyinde 24 saatlik pencere başına 50 gönderim denemesi uygulanır. Kod HMAC ile saklanır, e-posta sağlayıcısının ham yanıtı veya kod loglanmaz. Gönderim kotası Resend hesabındaki diğer uygulamaların kullanımını kapsamaz; ücretli plan açılmaz. Mevcut kullanıcıların e-posta doğrulama durumu bu geçişle geriye dönük değiştirilmez.
 
+
+[Motor, üretim hesapları ve D1 geçiş notları](docs/engine-integration.md)
