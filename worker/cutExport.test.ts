@@ -19,7 +19,7 @@ describe('sunucu kesim çıktısı', () => {
     const stones = Array.from({ length: 20000 }, (_, i) => ({
       x: (i % 200) * 3, y: Math.floor(i / 200) * 3, stoneDiameter: 2, holeDiameter: 2,
     }));
-    for (const count of [5001, 20000]) {
+    for (const count of [5000, 5001, 20000]) {
       const parsed = parseString(prepareCutDxfExport(stones.slice(0, count), 0.4)) as {
         header: { insUnits: number }; entities: Array<{ type: string; layer: string }>;
       };
