@@ -28,7 +28,7 @@ import {
   verifyLicense,
 } from './services/licenseClient';
 import { PlacementAdapter } from './services/placementAdapter';
-import { buildCutDxfExport, cutDxfFilename, shapeToDxfReference } from './services/dxfExport';
+import { buildCutDxfExport, cutDxfFilename } from './services/dxfExport';
 import { importDxfShape, isDxfContent } from './services/dxfImport';
 import { importSvgShape, scaleShapePreset } from './services/svgImport';
 import type { BackendMode, EvaluatedLicense } from './types/license';
@@ -988,27 +988,19 @@ export function App() {
 
     exporting.current = true;
     try {
-      let dxfText: string;
+      const dxfText = buildCutDxfExport(activeResult.stones, activeShape.name, {
+        heightMm: activeShape.heightMm,
+        includeReference: true,
+        shape: activeShape,
+        gap: settings.gap,
+      }).dxfText;
       let updatedLicense: EvaluatedLicense;
       if (backendMode === 'cloudflare') {
-        const response = await fetch('/api/export/dxf', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ stones: activeResult.stones, gap: settings.gap, heightMm: activeShape.heightMm, reference: shapeToDxfReference(activeShape) }),
-        });
-        if (response.status === 404) {
-          throw new Error('Sunucu DXF uç noktası (/api/export/dxf) henüz Worker tarafında etkinleştirilmedi; daha sonra tekrar deneyin.');
-        }
-        const data = (await response.json()) as { dxf?: string; license?: EvaluatedLicense; error?: string };
-        if (!response.ok || !data.dxf || !data.license) throw new Error(data.error || 'DXF indirilemedi.');
-        dxfText = data.dxf;
+        const response = await fetch('/api/export/authorize', { method: 'POST' });
+        const data = (await response.json()) as { license?: EvaluatedLicense; error?: string };
+        if (!response.ok || !data.license) throw new Error(data.error || 'İndirme hakkı doğrulanamadı.');
         updatedLicense = data.license;
       } else {
-        dxfText = buildCutDxfExport(activeResult.stones, activeShape.name, {
-          heightMm: activeShape.heightMm,
-          includeReference: true,
-          shape: activeShape,
-        }).dxfText;
         updatedLicense = await consumeOneDownload(backendMode, activeLicense.licenseKey);
       }
       setActiveLicense(updatedLicense);
