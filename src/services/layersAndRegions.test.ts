@@ -76,3 +76,15 @@ describe('Gelişmiş katman ve bölge yönetimi', () => {
     expect(()=>parseProject(saved.replace('"x0":0','"x0":-1'))).toThrow();
   });
 });
+
+it('places a locked right region entirely on a detached second piece',()=>{
+  const square=(x:number)=>[{x,y:0},{x:x+30,y:0},{x:x+30,y:30},{x,y:30}];
+  const shape={...SHAPE_PRESETS[0],isOpen:false,outer:square(0),holes:[],widthMm:80,heightMm:30,
+    extraComponents:[{outer:square(50),holes:[]}]};
+  const region:StudioRegionLayer={id:'r',name:'Right',visible:true,locked:true,
+    boundsPct:{x0:50,x1:100,y0:0,y1:100},layoutMode:'grid',selectedSizeIds:['ss10']};
+  const result=calculateRegionalLayersPlacement(shape,[region],STONE_SIZE_CATALOG,
+    {shapeId:shape.id,layoutMode:'grid',selectedSizeIds:['ss10'],gap:.4,edgeGap:.8,gapBasis:'hole',step:1,seed:1});
+  expect(result.totalStones).toBeGreaterThan(0);
+  expect(result.stones.every(s=>s.locked && s.x>=50)).toBe(true);
+});

@@ -1,7 +1,7 @@
 import { Grid, relax } from './dynamics.mjs'
 
 // Intersections of two exclusion circles, for both possible tangent sites.
-function tangencies(a,b,r,visit) {
+export function tangencies(a,b,r,visit) {
   const dx=b.x-a.x, dy=b.y-a.y, d=Math.hypot(dx,dy)
   const u=a.r+r, v=b.r+r
   if (!d || d>u+v || d<Math.abs(u-v)) return

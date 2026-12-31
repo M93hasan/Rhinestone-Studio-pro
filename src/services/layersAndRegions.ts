@@ -74,8 +74,9 @@ export function clipPolygonToRect(
 }
 
 export function getShapeBounds(shape: ShapePreset): { minX: number; minY: number; maxX: number; maxY: number } {
-  const xs = shape.outer.map((p) => p.x);
-  const ys = shape.outer.map((p) => p.y);
+  const vertices = [shape,...(shape.extraComponents ?? [])].flatMap(c=>c.outer);
+  const xs = vertices.map((p) => p.x);
+  const ys = vertices.map((p) => p.y);
   return {
     minX: Math.min(...xs),
     minY: Math.min(...ys),
@@ -105,19 +106,23 @@ export function regionToWorldRect(
 
 export function buildRegionShape(shape: ShapePreset, region: StudioRegionLayer): ShapePreset | null {
   const rect = regionToWorldRect(shape, region.boundsPct);
-  const clippedOuter = clipPolygonToRect(shape.outer, rect);
-  if (clippedOuter.length < 3) return null;
-  const clippedHoles = shape.holes
-    .map((h) => clipPolygonToRect(h, rect))
-    .filter((h) => h.length >= 3);
+  const hasArea = (ring: Point2D[]) => ring.length>=3 && Math.abs(ring.reduce((sum,p,i)=>{
+    const q=ring[(i+1)%ring.length];
+    return sum+p.x*q.y-p.y*q.x;
+  },0))>1e-9;
+  const parts = [shape,...(shape.extraComponents ?? [])].map(c=>({
+    outer:clipPolygonToRect(c.outer,rect),
+    holes:c.holes.map(h=>clipPolygonToRect(h,rect)).filter(hasArea),
+  })).filter(c=>hasArea(c.outer));
+  if (!parts.length) return null;
   return {
     ...shape,
     id: `${shape.id}:${region.id}`,
     name: `${shape.name} · ${region.name}`,
-    outer: clippedOuter,
-    holes: clippedHoles,
-    hasHoles: clippedHoles.length > 0,
-    extraComponents: undefined,
+    outer: parts[0].outer,
+    holes: parts[0].holes,
+    hasHoles: parts.some(c=>c.holes.length>0),
+    extraComponents: parts.length>1 ? parts.slice(1) : undefined,
     widthMm: Number((rect.maxX - rect.minX).toFixed(1)),
     heightMm: Number((rect.maxY - rect.minY).toFixed(1)),
   };

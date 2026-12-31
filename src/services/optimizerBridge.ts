@@ -287,22 +287,25 @@ export async function runNaturalMixedOptimization(params: {
       completedVariants = optimizerResult.metrics?.completedVariants ?? maxVariants;
     } else {
       const parts: EngineStone[] = [];
+      const remaining = settings.sizeCounts && Object.fromEntries(nonZeroSizes.map(s=>[s.id,settings.sizeCounts?.[s.id] ?? 0]));
       let totalCompleted = 0;
       for (let idx = 0; idx < components.length; idx++) {
         if (shouldCancel?.()) break;
+        const targetCount = remaining ? Object.values(remaining).reduce((n,value)=>n+value,0) : undefined;
+        if (targetCount === 0) break;
         const comp = components[idx];
         const compRes = await registeredExternalOptimizer(
           {
             outer: comp.outer,
             holes: comp.holes,
             sizes: nonZeroSizes,
-            targetCount: settings.sizeCounts ? sizes.reduce((n,s)=>n+(settings.sizeCounts?.[s.id] ?? 0),0) : undefined,
+            targetCount,
             gap: settings.gap,
             edgeGap: settings.edgeGap,
             gapBasis: sizes.some(s=>s.holeDiameter!==s.stoneDiameter) ? 'both' : settings.gapBasis,
             step: settings.step,
             seed: settings.seed + idx * 17,
-            ratios: activeEngineRatios,
+            ratios: remaining ? {...remaining} : activeEngineRatios,
             density: settings.density ?? 100,
             spreadLarge: settings.spreadLarge,
             dispersion: settings.dispersion,
@@ -317,6 +320,9 @@ export async function runNaturalMixedOptimization(params: {
         );
         if (!compRes.valid) externalValid = false;
         parts.push(...(compRes.stones ?? []));
+        if (remaining) for (const stone of compRes.stones ?? []) {
+          remaining[stone.id] = Math.max(0,remaining[stone.id]-1);
+        }
         totalCompleted += compRes.metrics?.completedVariants ?? 1;
         externalWarnings.push(...(compRes.warnings ?? []));
       }

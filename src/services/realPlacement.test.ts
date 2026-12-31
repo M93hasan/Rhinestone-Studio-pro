@@ -402,3 +402,17 @@ it('keeps clearance between three zones',()=>{
   expect(result.totalStones).toBeGreaterThan(0);
   expect(result.clearance?.stone.violations).toBe(0);
 });
+
+it('shares exact quantities across disconnected pieces without resizing',async()=>{
+  const {runPlacementAsync}=await import('./realPlacement');
+  const rect=(x:number,w:number)=>[{x,y:0},{x:x+w,y:0},{x:x+w,y:w},{x,y:w}];
+  const shape={...SHAPE_PRESETS[0],isOpen:false,outer:rect(0,9),holes:[],widthMm:60,heightMm:40,
+    extraComponents:[{outer:rect(20,40),holes:[]}]};
+  const sizes=STONE_SIZE_CATALOG.filter(s=>['ss6','ss10'].includes(s.id));
+  const sizeCounts={ss6:12,ss10:8};
+  const result=await runPlacementAsync(shape,sizes,{...settings,selectedSizeIds:Object.keys(sizeCounts),sizeCounts},
+    {optimizationLevel:'quick',timeBudgetMs:2000});
+  expect(result.countsBySize).toEqual(sizeCounts);
+  expect(result.stones.some(s=>s.x<10)).toBe(true);
+  expect(result.stones.some(s=>s.x>20)).toBe(true);
+});
