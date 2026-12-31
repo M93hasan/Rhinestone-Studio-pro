@@ -46,7 +46,8 @@ export function unitToGrossPrice(unitPrice: number): number {
 }
 
 export function grossToUnitPrice(grossPrice: number): number {
-  return Number((Math.max(0, grossPrice) / STONES_PER_GROSS).toFixed(4));
+  // Round line totals only. Early rounding compounds across large orders.
+  return Math.max(0, grossPrice) / STONES_PER_GROSS;
 }
 
 export function calculateCostSummary(

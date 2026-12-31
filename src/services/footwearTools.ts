@@ -80,7 +80,12 @@ export function scaleShapeForEuSize(
   const majorDim = Math.max(b.width, b.height);
   const deltaSizes = targetEuSize - baseEuSize;
   const targetMajor = Math.max(10, majorDim + deltaSizes * EU_SIZE_LENGTH_STEP_MM);
-  const factor = targetMajor / majorDim;
+  return scaleTemplate(shape,targetMajor/majorDim,shape.name+' ('+targetEuSize+' No)');
+}
+
+export function scaleTemplate(shape:ShapePreset, factor:number, name:string):ShapePreset {
+  if (!Number.isFinite(factor) || factor<=0 || !(shape.widthMm>0 && shape.heightMm>0))
+    throw Error('Kalıp ölçüleri pozitif olmalı.');
   const scalePt = (p: Point2D): Point2D => ({
     x: p.x * factor,
     y: p.y * factor,
@@ -88,7 +93,7 @@ export function scaleShapeForEuSize(
 
   return {
     ...shape,
-    name: `${shape.name} (${targetEuSize} No)`,
+    name,
     outer: shape.outer.map(scalePt),
     holes: shape.holes.map((ring) => ring.map(scalePt)),
     extraComponents: shape.extraComponents?.map((c) => ({
@@ -117,6 +122,8 @@ export function generateShoeGradingBatch(args: {
   maxEuSize: number;
   includePairMirror: boolean;
   source?: PlacementResult;
+  /** When supplied, require measured template widths for every requested EU size. */
+  measuredWidthsMm?: Partial<Record<number,number>>;
 }): GradedShoeSizeResult[] {
   const { shape, sizes, settings, baseEuSize, minEuSize, maxEuSize, includePairMirror } = args;
   const start = Math.max(20, Math.min(50, Math.min(minEuSize, maxEuSize)));
@@ -124,7 +131,12 @@ export function generateShoeGradingBatch(args: {
   const batch: GradedShoeSizeResult[] = [];
 
   for (let eu = start; eu <= end; eu++) {
-    const gradedShape = scaleShapeForEuSize(shape, baseEuSize, eu);
+    const width=args.measuredWidthsMm?.[eu];
+    if (args.measuredWidthsMm && !(width && Number.isFinite(width) && width>0))
+      throw Error(eu+' numara için geçerli kalıp genişliği gerekli.');
+    const gradedShape = width !== undefined
+      ? scaleTemplate(shape,width/shape.widthMm,shape.name+' ('+eu+' No)')
+      : scaleShapeForEuSize(shape, baseEuSize, eu);
     // Keep manual edits, regional selections and exact quantities when grading a finished design.
     const factor=gradedShape.widthMm/shape.widthMm;
     const leftResult=args.source ? buildPlacementResultFromStones({
