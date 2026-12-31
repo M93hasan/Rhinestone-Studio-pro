@@ -46,6 +46,7 @@ export function createDownloader() {
           if (entry.until <= now) pending.delete(id);
           else if (entry.license === license.id && entry.text === file.text) requestId = id;
         }
+        const retrying = requestId !== undefined;
         if (!requestId) {
           if (pending.size >= 4) throw Error('Bekleyen indirmeleri tekrar deneyin veya 90 saniye bekleyin.');
           const id = crypto.randomUUID();
@@ -57,9 +58,8 @@ export function createDownloader() {
           method:'POST', headers:{'Idempotency-Key':requestId,'X-License-Id':license.id}, signal:AbortSignal.timeout(15000),
         });
         const data = await response.json() as {license?:EvaluatedLicense;error?:string};
-        if (!response.ok || data.license?.id !== license.id)
-        {
-          if (response.status >= 400 && response.status < 500) pending.delete(requestId);
+        if (!response.ok || data.license?.id !== license.id) {
+          if (!retrying && response.status >= 400 && response.status < 500) pending.delete(requestId);
           throw new Error(data.error || 'İndirme hakkı doğrulanamadı.');
         }
         updated = data.license;

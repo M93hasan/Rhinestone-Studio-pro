@@ -41,3 +41,12 @@ describe('Google kimlik doğrulaması', () => {
     await expect(googleLogin(db, await issue('our-client', false), 'our-client')).rejects.toThrow();
   });
 });
+
+it.each(['iat','exp'])('rejects a signed Google credential missing %s', async missing => {
+  const jwt = new SignJWT({email:'owner@example.com',email_verified:true})
+    .setProtectedHeader({alg:'RS256',kid:'test'}).setIssuer('https://accounts.google.com')
+    .setAudience('our-client').setSubject('google-subject');
+  if (missing==='iat') jwt.setExpirationTime('5m');
+  else jwt.setIssuedAt();
+  await expect(googleLogin(db,await jwt.sign(privateKey),'our-client')).rejects.toThrow(missing);
+});

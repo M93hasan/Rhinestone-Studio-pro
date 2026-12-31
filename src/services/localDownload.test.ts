@@ -66,6 +66,9 @@ it('blocks DXF handoff on denial and reuses the request ID after a lost response
   await expect(run()).rejects.toThrow('offline');
   await expect(run()).rejects.toThrow('Hak bitti');
   expect(click).not.toHaveBeenCalled();
+  fetchMock.mockResolvedValueOnce(Response.json({license}));
+  await run();
+  expect(click).toHaveBeenCalledOnce();
   for (const [url,request] of fetchMock.mock.calls) {
     expect(url).toBe('/api/export/authorize');
     expect(request.body).toBeUndefined();
