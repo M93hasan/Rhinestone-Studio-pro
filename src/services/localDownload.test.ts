@@ -72,3 +72,19 @@ it('blocks DXF handoff on denial and reuses the request ID after a lost response
     expect(request.headers).toEqual(fetchMock.mock.calls[0][1].headers);
   }
 });
+
+it('retains a lost SVG receipt across an unrelated DXF, then retires it on success', async () => {
+  const send = vi.fn(async (_url:string, _options:RequestInit) => Response.json({license}))
+    .mockRejectedValueOnce(Error('offline'));
+  vi.stubGlobal('fetch',send);
+  vi.stubGlobal('URL',{createObjectURL:()=> 'blob:test',revokeObjectURL:vi.fn()});
+  vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+  const download = createDownloader();
+  await expect(download(file,'cloudflare',license)).rejects.toThrow('offline');
+  await download(()=>prepareFile('dxf',[stone],shape,0,null),'cloudflare',license);
+  await download(file,'cloudflare',license);
+  await download(file,'cloudflare',license);
+  const ids = send.mock.calls.map(([,options]) => new Headers(options.headers).get('Idempotency-Key'));
+  expect(ids[2]).toBe(ids[0]);
+  expect(new Set(ids).size).toBe(3);
+});

@@ -24,7 +24,8 @@ export function prepareFile(format: CutFormat, stones: PlacedStone[], shape: Sha
 
 export function createDownloader() {
   let busy = false;
-  let retry: {text:string; license:string; id:string; until:number} | undefined;
+  // Keep ambiguous handoffs separate, without persisting or transmitting file data.
+  const pending = new Map<string, {text:string; license:string; until:number}>();
   return async (prepare: () => ReturnType<typeof prepareFile>, mode: BackendMode, license: EvaluatedLicense) => {
     if (busy) return;
     busy = true;
@@ -37,23 +38,36 @@ export function createDownloader() {
       link.href = url;
       link.download = file.filename;
       document.body.appendChild(link);
+      let requestId: string | undefined;
       let updated: EvaluatedLicense;
       if (mode === 'cloudflare') {
-        if (!retry || retry.text !== file.text || retry.license !== license.id || retry.until <= Date.now()) {
-          retry = {text:file.text, license:license.id, id:crypto.randomUUID(), until:Date.now()+90_000};
+        const now = Date.now();
+        for (const [id, entry] of pending) {
+          if (entry.until <= now) pending.delete(id);
+          else if (entry.license === license.id && entry.text === file.text) requestId = id;
+        }
+        if (!requestId) {
+          if (pending.size >= 4) throw Error('Bekleyen indirmeleri tekrar deneyin veya 90 saniye bekleyin.');
+          const id = crypto.randomUUID();
+          requestId = id;
+          pending.set(id, {text:file.text, license:license.id, until:now+90_000});
+          window.setTimeout(() => pending.delete(id), 90_000);
         }
         const response = await fetch('/api/export/authorize', {
-          method:'POST', headers:{'Idempotency-Key':retry.id,'X-License-Id':license.id}, signal:AbortSignal.timeout(15000),
+          method:'POST', headers:{'Idempotency-Key':requestId,'X-License-Id':license.id}, signal:AbortSignal.timeout(15000),
         });
         const data = await response.json() as {license?:EvaluatedLicense;error?:string};
         if (!response.ok || data.license?.id !== license.id)
+        {
+          if (response.status >= 400 && response.status < 500) pending.delete(requestId);
           throw new Error(data.error || 'İndirme hakkı doğrulanamadı.');
+        }
         updated = data.license;
       } else {
         updated = await consumeOneDownload(mode, license.licenseKey);
       }
       link.click();
-      retry = undefined;
+      if (requestId) pending.delete(requestId);
       return {updated, filename:file.filename};
     } finally {
       busy = false;
