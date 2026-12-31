@@ -1,4 +1,5 @@
 /** Experimental interface. Coordinates, diameters and distances are in mm. */
+export type GapBasis = 'stone' | 'hole' | 'both';
 export interface Point { x: number; y: number }
 export interface StoneSize { id: string; stoneDiameter: number; holeDiameter: number }
 export interface PlacementOptions {
@@ -7,8 +8,8 @@ export interface PlacementOptions {
   sizes: StoneSize[];
   gap: number;
   edgeGap?: number;
-  /** Applies to separation and boundary clearance; the other diameter is not checked. */
-  gapBasis: 'stone' | 'hole';
+  /** Use both for production to reserve the larger diameter. */
+  gapBasis: GapBasis;
   step?: number;
   seed?: number;
   refine?: boolean;

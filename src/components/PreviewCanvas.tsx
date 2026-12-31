@@ -15,6 +15,7 @@ import {
   drawHoveredStoneRing,
   renderStonesOnCanvas,
 } from '../services/crystalRenderer';
+import type { ProductMockupConfig } from '../services/productMockup';
 import type {
   OptimizationProgress,
   PlacedStone,
@@ -39,6 +40,7 @@ interface PreviewCanvasProps {
   onChangeZoom: (nextZoom: number) => void;
   pan: Point2D;
   onChangePan: (nextPan: Point2D) => void;
+  mockup?: ProductMockupConfig | null;
 }
 
 function ringToPath(ring: Point2D[], open = false): string {
@@ -61,6 +63,7 @@ export const PreviewCanvas = memo(function PreviewCanvas({
   onChangePan,
   tools,
   editPoint,
+  mockup,
 }: PreviewCanvasProps) {
   const editing = tools && (tools.tool === 'add' || tools.tool === 'erase') && tools.ready;
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -425,11 +428,29 @@ export const PreviewCanvas = memo(function PreviewCanvas({
             viewBox={viewBoxBox.str}
             className="block h-full w-full"
           >
+            {mockup?.visible && mockup.dataUrl && (() => {
+              const cx = bounds.minX + bounds.width / 2 + mockup.offsetXMm;
+              const cy = bounds.minY + bounds.height / 2 + mockup.offsetYMm;
+              const imgW = bounds.width * (mockup.scalePct / 100);
+              const imgH = bounds.height * (mockup.scalePct / 100);
+              return (
+                <image
+                  href={mockup.dataUrl}
+                  x={cx - imgW / 2}
+                  y={cy - imgH / 2}
+                  width={imgW}
+                  height={imgH}
+                  opacity={mockup.opacity / 100}
+                  preserveAspectRatio="xMidYMid meet"
+                  transform={mockup.rotationDeg ? `rotate(${mockup.rotationDeg} ${cx} ${cy})` : undefined}
+                />
+              );
+            })()}
             {/* Şekil dolgu ve dış sınır */}
             <path
               d={combinedPath}
               fill={shape.isOpen ? 'none' : '#ffffff'}
-              fillOpacity="0.92"
+              fillOpacity={mockup?.visible && mockup.dataUrl ? '0.2' : '0.92'}
               fillRule="evenodd"
               stroke="#5c5850"
               strokeWidth={0.45 / Math.sqrt(zoom)}

@@ -8,7 +8,7 @@ self.onmessage = async (event: MessageEvent<PlacementWorkerRequest>) => {
   const payload = event.data;
 
   if (payload.type === 'CANCEL_OPTIMIZATION') {
-    cancelledRequests.add(payload.requestId);
+    if (payload.requestId === activeRequestId) cancelledRequests.add(payload.requestId);
     return;
   }
 

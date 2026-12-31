@@ -3,7 +3,7 @@ import {
   validateAndNormalizePolygon, validateSizes, validateGapBasis
 } from '../geometry.mjs'
 import { boundary, Grid, relax } from './dynamics.mjs'
-import { insert } from './gaps.mjs'
+import { insert, tangencies } from './gaps.mjs'
 import { audit } from './audit.mjs'
 
 const levels = {quick:[1,500],balanced:[3,2000],dense:[8,5000],maximum:[20,15000],ultra:[50,60000]}
@@ -186,7 +186,7 @@ function greedy(c,n,rng) {
         tryPoint(minX+inset+(col+row%2/2)*pitch,minY+inset+row*dy,0)
       }
     }
-    if (points.length) return c.density===100?points:shuffleInPlace(points,rng).slice(0,n)
+    if (points.length) return c.density===100 && !c.targetCount?points:shuffleInPlace(points,rng).slice(0,n)
   }
   for (let k=0;k<Math.min(n*20+50,500000) && points.length<n;k++) {
     if (!(k%256) && c.stop()) break
@@ -213,6 +213,51 @@ function grow(c,best,accept,variant) {
   return insert(points,c,candidates,accept,variant)
 }
 
+function* fillSites(c,points,grid,rng) {
+  const count=points.length
+  if (rng) {
+    const {width,height,minX,minY}=c.bounds
+    for (let k=0;k<count*8;k++) {
+      // Sample the exclusion ring of large stones as well as the entire sheet.
+      let x=minX+rng()*width,y=minY+rng()*height
+      if (c.mode==='free-fill' && c.active.length>1 && k%2===0) {
+        const anchor=points[(k/2)%count]
+        const radius=anchor.r+c.active.at(-1).r+c.gap+2*c.pad
+        const angle=rng()*2*Math.PI
+        x=anchor.x+radius*Math.cos(angle)
+        y=anchor.y+radius*Math.sin(angle)
+      }
+      yield [x,y]
+    }
+    return
+  }
+  // Probe both normals. The signed distance test rejects the exterior,
+  // hole interiors and the wrong side of concave corners.
+  const r=c.active.at(-1).r, inset=r+c.edgeGap+2*c.pad
+  for (const ring of c.rings) for (let i=0;i<ring.length;i++) {
+    const a=ring[i], b=ring[(i+1)%ring.length]
+    const length=Math.hypot(b.x-a.x,b.y-a.y)
+    if (!length) continue
+    const dx=(b.x-a.x)/length, dy=(b.y-a.y)/length
+    const span=Math.max(0,length-2*inset), steps=Math.max(1,Math.ceil(span/r*3))
+    for (let j=0;j<=steps;j++) {
+      const t=(length-span)/2+span*j/steps
+      for (const d of [-inset,inset]) yield [a.x+t*dx-d*dy,a.y+t*dy+d*dx]
+    }
+  }
+  // Freeze the anchor set, but test each site against all accepted additions.
+  const anchors=new Set(points.slice(0,count))
+  for (let i=0;i<count;i++) {
+    if (!(i%64) && c.stop()) return
+    const a=points[i], sites=[]
+    anchors.delete(a)
+    grid.near(a.x,a.y,2,b=>{
+      if (anchors.has(b)) tangencies(a,b,r+c.gap+2*c.pad,(x,y)=>sites.push([x,y]))
+    })
+    yield* sites
+  }
+}
+
 // Large layouts amortize validation over a batch of local insertions.
 function bulkFill(c,best,accept,rng) {
   const grid=new Grid(c.cell+c.spread), counts=new Map()
@@ -222,12 +267,11 @@ function bulkFill(c,best,accept,rng) {
     counts.set(p.id,(counts.get(p.id)||0)+1)
     return q
   })
-  const {width,height,minX,minY}=c.bounds
-  const limit=points.length*8
   const candidates=c.active.slice().reverse()
-  for (let k=0;k<limit;k++) {
-    if (!(k%128) && c.stop()) break
-    const x=minX+rng()*width,y=minY+rng()*height
+  let k=0
+  for (const [x,y] of fillSites(c,points,grid,rng)) {
+    if (!(k++%128) && c.stop()) break
+    if (points.length>=(c.targetCount??20000)) break
     const blocked=new Set()
     let available=c.wall(x,y)-c.edgeGap-c.pad
     if (available<c.active.at(-1).r) continue
@@ -267,11 +311,14 @@ export async function solve(input,options) {
   c.stop=()=> (cancelled ||= !!shouldCancel?.()) || elapsed()>=timeBudgetMs
   c.gapCache=new Map()
   let best=audit([],c)
-  const cap=Math.ceil(c.estimate*c.density/100)
+  c.targetCount=input.targetCount
+  if (c.targetCount!==undefined && (!Number.isSafeInteger(c.targetCount) || c.targetCount<1 || c.targetCount>20000))
+    throw Error('Invalid count')
+  const cap=c.targetCount ?? Math.ceil(c.estimate*c.density/100)
   const preview=onProgress && c.active.every(({size})=>
     typeof size.ssCode==='string' && typeof size.colorHex==='string')
   function accept(points) {
-    if (points.length<best.stones.length || !matches(c,points)) return false
+    if (points.length>c.targetCount || points.length<best.stones.length || !matches(c,points)) return false
     const next=audit(points,c)
     if (!next.valid || (points.length===best.stones.length &&
         next.metrics.stoneCoveragePercent<=best.metrics.stoneCoveragePercent)) return false
@@ -300,20 +347,21 @@ export async function solve(input,options) {
       if (preview && initial) report(current,0,true)
     }
     // A full staggered grid already meets the bulk target on regular stock.
-    if (c.active.length===1 && best.stones.length>=cap) {
+    if ((c.targetCount || c.active.length===1) && best.stones.length>=cap) {
       completed++
       break
     }
-    let n=c.density<100?cap:Math.max(best.stones.length+1,Math.round(cap*(1-(variant%3)*0.012)))
+    let n=c.targetCount || c.density<100?cap:Math.max(best.stones.length+1,Math.round(cap*(1-(variant%3)*0.012)))
     for (let attempt=0;n>best.stones.length && !c.stop() && attempt<(best.stones.length>=cap*0.94?2:12);attempt++) {
       const trial=start(c,n,rng)
       if (trial.length && relax(trial,c,700) && accept(trial)) break
       n-=Math.max(1,Math.ceil((n-best.stones.length)*0.08))
     }
+    if (c.targetCount && best.stones.length===cap) { completed++; break }
     if (c.density===100 && best.stones.length>=1000 && !c.stop()) {
       bulkFill(c,best,accept,rng)
     } else if (c.density===100 && !c.stop()) {
-      for (let i=0;i<4 && !c.stop();i++) {
+      for (let i=0;i<(variant===1 && c.active.length>1 ? 12 : 4) && !c.stop();i++) {
         if (!grow(c,best,accept,variant)) break
       }
     }
@@ -323,7 +371,10 @@ export async function solve(input,options) {
     if (stale>=5 || (c.density<100 && best.stones.length===cap)) break
     if (variant<maxVariants) await new Promise(resolve=>setTimeout(resolve,0))
   }
+  if (c.density===100 && !c.targetCount && c.active.length>1 && best.stones.length && !c.stop())
+    bulkFill(c,best,accept)
   const warnings=[]
+  if (c.targetCount && best.stones.length<c.targetCount) warnings.push('count-target-unmet')
   if (cancelled) warnings.push('cancelled')
   else if (elapsed()>=timeBudgetMs) warnings.push('time-budget')
   if (!c.active.length) warnings.push('no-active-sizes')

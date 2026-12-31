@@ -170,3 +170,19 @@ describe('Worker hesaplama yönetimi', () => {
   });
 });
 
+
+it('restarts a worker that never acknowledges cancellation', async()=>{
+  vi.useFakeTimers();
+  vi.stubGlobal('Worker',TestWorker);
+  const adapter=new PlacementAdapter();
+  try {
+    const run=()=>adapter.runPreview(SHAPE_PRESETS[0],[STONE_SIZE_CATALOG[0]],settings);
+    const cancelled=expect(run()).rejects.toMatchObject({name:'AbortError'});
+    const latest=run();
+    await cancelled;
+    vi.advanceTimersByTime(351);
+    expect(TestWorker.instances[0].terminated).toBe(true);
+    TestWorker.instances[1].respond({totalStones:3});
+    expect(await latest).toMatchObject({totalStones:3});
+  } finally { adapter.dispose(); vi.useRealTimers(); }
+});

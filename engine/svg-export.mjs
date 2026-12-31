@@ -1,6 +1,7 @@
+import { orientedProfile } from './stone-profile.mjs';
 import { cutColors } from './cut-colors.mjs';
 /**
- * Experimental SVG with one circle per cut hole. Coordinates and diameters
+ * Experimental SVG with one path per cut hole. Coordinates and diameters
  * are millimetres. This function does not certify a design for production.
  */
 export function exportCutSvg(stones, { margin = 1 } = {}) {
@@ -23,6 +24,14 @@ export function exportCutSvg(stones, { margin = 1 } = {}) {
   maxX=Math.ceil(maxX*scale)/scale; maxY=Math.ceil(maxY*scale)/scale;
   const width=maxX-minX, height=maxY-minY;
   const colors=cutColors(stones);
-  const circles=holes.map((s,i) => `  <circle cx="${n(s.x)}" cy="${n(s.y)}" r="${n(s.r)}"${colors.size ? ` stroke="${colors.get(stones[i].holeDiameter).hex}"` : ""}/>`).join('\n');
+  const circles=holes.map((s,i) => {
+    const stone=stones[i];
+    const stroke=colors.size ? ` stroke="${colors.get(stone.holeDiameter).hex}"` : '';
+    if (!stone.form || stone.form==='round') return `  <circle cx="${n(s.x)}" cy="${n(s.y)}" r="${n(s.r)}"${stroke}/>`;
+    const {diameter,points}=orientedProfile(stone);
+    if (Math.abs(diameter-stone.holeDiameter)>1e-7) throw new Error('Geçersiz profil çapı.');
+    const path=points.map(p=>n(s.x+p.x)+','+n(s.y+p.y)).join(' ');
+    return `  <polygon points="${path}"${stroke}/>`;
+  }).join('\n');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}mm" height="${n(height)}mm" viewBox="${n(minX)} ${n(minY)} ${n(width)} ${n(height)}">\n<g fill="none" stroke="#000" stroke-width="0.1">\n${circles}\n</g>\n</svg>\n`;
 }

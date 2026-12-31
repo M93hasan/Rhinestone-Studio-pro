@@ -11,6 +11,7 @@ export function StoneCatalogEditor({ form, catalog, onSave, ref }: Props) {
   const [color, setColor] = useState('#7c3aed');
   const shaped=form!=='round';
   const fixed=['square','triangle','hexagon','octagon','star','heart'].includes(form);
+  const [hole, setHole] = useState('');
   const [stone, setStone] = useState('');
   const panel = useRef<HTMLDetailsElement>(null);
   const diameter = useRef<HTMLInputElement>(null);
@@ -25,6 +26,7 @@ export function StoneCatalogEditor({ form, catalog, onSave, ref }: Props) {
 
   function select(id: string) {
     const item = catalog.find((entry) => entry.id === id);
+    setHole(item && item.holeDiameter!==item.stoneDiameter ? String(item.holeDiameter) : '');
     setSelected(id); setName(item?.ssCode ?? ''); setStone(item ? String(item.width??item.stoneDiameter) : ''); setHeight(String(item?.height??'')); setColor(item?.colorHex ?? '#7c3aed'); setNotice(''); setError('');
   }
   function submit(event: React.FormEvent) {
@@ -39,7 +41,9 @@ export function StoneCatalogEditor({ form, catalog, onSave, ref }: Props) {
     if(shaped && (!Number.isFinite(h)||h<.1||h>100)){setError('Boy 0,1–100 mm aralığında olmalı.');return;}
     const d=shaped?profile(form,actual,h).diameter:actual;
     if(d>100){setError('Taşı çevreleyen daire 100 mm ölçüsünü aşıyor.');return;}
-    const applied = onSave({ ...(shaped?{form,width:actual,height:h}:{}), id: previous?.id ?? `custom-${crypto.randomUUID()}`, ssCode: cleanName, label: previous?.label ?? 'Özel', colorHex: color, stoneDiameter: d, holeDiameter: d });
+    const cut = shaped || !hole ? d : Number(hole);
+    if (!Number.isFinite(cut) || cut<0.1 || cut>100) return setError('Delik çapı 0,1–100 mm olmalı.');
+    const applied = onSave({ ...(shaped?{form,width:actual,height:h}:{}), id: previous?.id ?? `custom-${crypto.randomUUID()}`, ssCode: cleanName, label: previous?.label ?? 'Özel', colorHex: color, stoneDiameter: d, holeDiameter: cut });
     if (applied === false) return;
     if (!previous) select('new'); else setError('');
     setNotice(cleanName + ' · ' + actual + (shaped?' × '+h:'') + ' mm uygulandı.');
@@ -51,6 +55,7 @@ export function StoneCatalogEditor({ form, catalog, onSave, ref }: Props) {
       <label>Taş boyu<select aria-label="Düzenlenecek taş boyu" value={selected} onChange={(e) => select(e.target.value)} className="mt-1 w-full rounded border border-[var(--studio-border)] bg-[var(--studio-surface)] p-2"><option value="new">Yeni taş ekle</option>{catalog.filter(item=>(item.form??'round')===form).map((item) => <option key={item.id} value={item.id}>{item.ssCode}</option>)}</select></label>
       <label>Taş adı<input aria-label="Taş adı" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} className="mt-1 w-full rounded border border-[var(--studio-border)] bg-[var(--studio-surface)] p-2" /></label>
       <label>{shaped?'En (mm)':'Gerçek taş çapı (mm)'}<input ref={diameter} type="number" min="0.1" max="100" step="0.01" required value={stone} onChange={(e) => { setStone(e.target.value); setNotice(''); }} className="mt-1 w-full rounded border border-[var(--studio-border)] bg-[var(--studio-surface)] p-2" /></label>
+      {!shaped && <label>Delik çapı (mm)<input type="number" min="0.1" max="100" step="0.01" placeholder={stone || 'Taş çapı'} value={hole} onChange={e=>setHole(e.target.value)} className="mt-1 w-full rounded border border-stone-200 p-2" /></label>}
       {shaped && !fixed && <label>Boy (mm)<input className="mt-1 w-full rounded border border-stone-200 p-2" type="number" min="0.1" max="100" step="0.01" required value={height} onChange={e=>setHeight(e.target.value)}/></label>}
       <label className="flex items-center justify-between gap-2">Taş rengi<input aria-label="Taş rengi" type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-8 w-14 cursor-pointer rounded border border-[var(--studio-border)] bg-[var(--studio-surface)] p-0.5" /></label>
       {notice && <p aria-live="polite" className="text-emerald-700">{notice}</p>}

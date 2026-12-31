@@ -109,12 +109,13 @@ describe('Gerçek motor bağlantısı', () => {
     expect(result.clearance?.checkedStones).toBe(result.totalStones);
   });
 
-  it('taş aralığı korunurken delik aralığı sorununu ayrı bildirir', () => {
+  it('delik daha büyükse iki aralığı da korur', () => {
     const shape = SHAPE_PRESETS.find(s => s.id === 'heart')!;
     const sizes = [{...STONE_SIZE_CATALOG[0], stoneDiameter:2, holeDiameter:4}];
     const result = calculatePlacement(shape, sizes, {...settings, gapBasis:'stone', step:1});
     expect(result.clearance?.stone.violations).toBe(0);
-    expect(result.clearance!.hole.violations).toBeGreaterThan(0);
+    expect(result.totalStones).toBeGreaterThan(0);
+    expect(result.clearance!.hole.violations).toBe(0);
   });
 
   it('açık çizgiyi tek seçilen taş boyuyla doldurur', () => {
@@ -378,3 +379,40 @@ describe('Gerçek motor bağlantısı', () => {
 });
 
 
+
+it('limits counts without changing either diameter and reports shortfalls', async()=>{
+  const {runPlacementAsync}=await import('./realPlacement');
+  const sizes=STONE_SIZE_CATALOG.slice(0,2).map(s=>({...s,holeDiameter:s.stoneDiameter+0.8}));
+  const ids=sizes.map(s=>s.id);
+  const run=(n:number)=>runPlacementAsync(SHAPE_PRESETS.find(s=>s.id==="heart")!,sizes,{
+    ...settings,selectedSizeIds:ids,sizeCounts:{[ids[0]]:n,[ids[1]]:3},gapBasis:'stone',density:10,
+  },{optimizationLevel:'quick',timeBudgetMs:1000});
+  const result=await run(7);
+  expect(result.countsBySize).toEqual({[ids[0]]:7,[ids[1]]:3});
+  expect(result.clearance?.hole.violations).toBe(0);
+  expect(result.boundary?.holeViolations).toBe(0);
+  expect((await run(19000)).layoutWarning).toContain('Eksik taşlar');
+  await expect(run(20000)).rejects.toThrow(/20.000/);
+},10000);
+
+it('keeps clearance between three zones',()=>{
+  const sizes=STONE_SIZE_CATALOG.slice(0,2);
+  const result=calculatePlacement(SHAPE_PRESETS.find(s=>s.id==="heart")!,sizes,{...settings,layoutMode:'regional',
+    regionFirst:'grid',regionSecond:'honeycomb',regionThird:'natural-mixed'});
+  expect(result.totalStones).toBeGreaterThan(0);
+  expect(result.clearance?.stone.violations).toBe(0);
+});
+
+it('shares exact quantities across disconnected pieces without resizing',async()=>{
+  const {runPlacementAsync}=await import('./realPlacement');
+  const rect=(x:number,w:number)=>[{x,y:0},{x:x+w,y:0},{x:x+w,y:w},{x,y:w}];
+  const shape={...SHAPE_PRESETS[0],isOpen:false,outer:rect(0,9),holes:[],widthMm:60,heightMm:40,
+    extraComponents:[{outer:rect(20,40),holes:[]}]};
+  const sizes=STONE_SIZE_CATALOG.filter(s=>['ss6','ss10'].includes(s.id));
+  const sizeCounts={ss6:12,ss10:8};
+  const result=await runPlacementAsync(shape,sizes,{...settings,selectedSizeIds:Object.keys(sizeCounts),sizeCounts},
+    {optimizationLevel:'quick',timeBudgetMs:2000});
+  expect(result.countsBySize).toEqual(sizeCounts);
+  expect(result.stones.some(s=>s.x<10)).toBe(true);
+  expect(result.stones.some(s=>s.x>20)).toBe(true);
+});

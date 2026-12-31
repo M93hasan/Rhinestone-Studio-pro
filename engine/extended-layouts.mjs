@@ -155,6 +155,7 @@ export function placeRegional({
   split = 50,
   first = 'grid',
   second = 'natural-mixed',
+  third,
 }) {
   if (
     !['vertical', 'horizontal'].includes(axis) ||
@@ -162,6 +163,7 @@ export function placeRegional({
     split < 10 ||
     split > 90 ||
     !['grid', 'honeycomb', 'natural-mixed'].includes(first) ||
+    (third !== undefined && !['grid', 'honeycomb', 'natural-mixed'].includes(third)) ||
     !['grid', 'honeycomb', 'natural-mixed'].includes(second)
   ) {
     throw new Error('Invalid region settings');
@@ -173,13 +175,17 @@ export function placeRegional({
       ? placeStones({ outer, holes, sizes, gap, edgeGap, gapBasis, step, seed })
       : placeGridStones({ outer, holes, size: sizes[0], gap, edgeGap, gapBasis, pattern });
   const byId = new Map(sizes.map((s) => [s.id, s]));
-  for (const [index, pattern] of [first, second].entries()) {
-    for (const stone of generate(pattern)) {
+  const patterns = third ? [first, second, third] : [first, second];
+  const cache = new Map();
+  for (const [index, pattern] of patterns.entries()) {
+    if (!cache.has(pattern)) cache.set(pattern, generate(pattern));
+    for (const stone of cache.get(pattern)) {
       const percent =
         axis === 'vertical'
           ? ((stone.x - b.minX) / b.width) * 100
           : ((stone.y - b.minY) / b.height) * 100;
-      if ((index === 0 && percent >= split) || (index === 1 && percent < split)) continue;
+      const zone = percent < split ? 0 : third && percent >= (split+100)/2 ? 2 : 1;
+      if (index !== zone) continue;
       const size = byId.get(stone.id);
       if (size) tryPlace(ctx, stone, size, gapBasis);
     }

@@ -1,3 +1,4 @@
+import { diameterFor } from './geometry.mjs';
 // All coordinates and diameters are in millimetres.
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -222,8 +223,8 @@ export function placeContourStones({
   ) {
     throw new Error('Invalid size');
   }
-  if (!['stone', 'hole'].includes(gapBasis)) {
-    throw new Error('Choose stone or hole gap basis');
+  if (!['stone', 'hole', 'both'].includes(gapBasis)) {
+    throw new Error('Choose stone, hole or both gap basis');
   }
   if (
     ![gap, edgeGap].every(Number.isFinite) ||
@@ -236,7 +237,7 @@ export function placeContourStones({
     throw new Error('Invalid settings');
   }
 
-  const diameter = gapBasis === 'stone' ? size.stoneDiameter : size.holeDiameter;
+  const diameter = diameterFor(size,gapBasis);
   const minDistance = diameter + gap;
   const radius = diameter / 2;
   const boundaryReq = radius + edgeGap;

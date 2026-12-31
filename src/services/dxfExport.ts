@@ -1,5 +1,6 @@
+import { prepareCutDxfExport } from './cutExport';
 import parseString from 'dxf/lib/parseString';
-import { exportCutDxf, type DxfExportReference } from '../../engine/dxf-export.mjs';
+import { type DxfExportReference } from '../../engine/dxf-export.mjs';
 import type { PlacedStone, ShapePreset } from '../types/studio';
 
 export interface CutDxfExportResult {
@@ -62,17 +63,11 @@ export function shapeToDxfReference(shape: ShapePreset): DxfExportReference {
 export function buildCutDxfExport(
   stones: PlacedStone[],
   shapeName: string,
-  options?: { heightMm?: number; includeReference?: boolean; shape?: ShapePreset },
+  options?: { heightMm?: number; includeReference?: boolean; shape?: ShapePreset; gap?: number },
 ): CutDxfExportResult {
   const reference = options?.includeReference && options.shape ? shapeToDxfReference(options.shape) : undefined;
-  const dxfText = exportCutDxf(
-    stones.map((s) => ({ angle:s.angle,form:s.form,width:s.width,height:s.height,x: s.x, y: s.y, holeDiameter: s.holeDiameter })),
-    {
-      heightMm: options?.heightMm ?? options?.shape?.heightMm,
-      includeReference: Boolean(reference),
-      reference,
-    },
-  );
+  const dxfText = prepareCutDxfExport(stones, options?.gap ?? 0,
+    options?.heightMm ?? options?.shape?.heightMm, reference);
 
   // M93hasan/nesting doğrulama politikası: üretilen DXF'in milimetre birimini ve
   // delik sayısını dxf ayrıştırıcısı ile geri-oku (round-trip) kontrolünden geçir.

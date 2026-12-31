@@ -267,20 +267,6 @@ export async function listAllLicenses(db: D1Database, now = new Date()): Promise
   return (result.results ?? []).map((row) => evaluateLicense(row, now));
 }
 
-export async function findLicenseByKey(
-  db: D1Database,
-  licenseKey: string,
-  now = new Date(),
-): Promise<EvaluatedLicense | null> {
-  const normalized = licenseKey.trim().toUpperCase();
-  if (!normalized) return null;
-  const row = await db
-    .prepare(`${SELECT_JOINED} WHERE l.license_key = ? LIMIT 1`)
-    .bind(normalized)
-    .first<LicenseJoinedRow>();
-  return row ? evaluateLicense(row, now) : null;
-}
-
 export async function findLicenseByUserId(db: D1Database, userId: string, now = new Date()): Promise<EvaluatedLicense | null> {
   const row = await db.prepare(`${SELECT_JOINED} WHERE u.id = ? ORDER BY l.created_at DESC LIMIT 1`).bind(userId).first<LicenseJoinedRow>();
   return row ? evaluateLicense(row, now) : null;
@@ -296,39 +282,6 @@ export async function findLicenseById(
     .bind(licenseId)
     .first<LicenseJoinedRow>();
   return row ? evaluateLicense(row, now) : null;
-}
-
-export async function registerTrialUser(
-  db: D1Database,
-  input: { fullName: string; email: string; company?: string },
-  now = new Date(),
-): Promise<EvaluatedLicense> {
-  const email = input.email.trim().toLowerCase();
-  const fullName = input.fullName.trim();
-  if (!fullName || !email || !email.includes('@')) {
-    throw new Error('Geçerli ad soyad ve e-posta adresi gereklidir.');
-  }
-
-  const existing = await db
-    .prepare(`${SELECT_JOINED} WHERE u.email = ? ORDER BY l.created_at DESC LIMIT 1`)
-    .bind(email)
-    .first<LicenseJoinedRow>();
-  if (existing) {
-    throw new Error('Bu e-posta zaten kayıtlı. Lisans anahtarınız için yöneticiye başvurun.');
-  }
-
-  return createUserAndLicense(
-    db,
-    {
-      fullName,
-      email,
-      company: input.company ?? '',
-      licenseType: 'quota',
-      downloadLimit: DEFAULT_NEW_USER_DOWNLOADS,
-      notes: 'Yeni kullanıcı başlangıç 5 indirme hakkı',
-    },
-    now,
-  );
 }
 
 export async function createUserAndLicense(
@@ -488,50 +441,32 @@ export async function updateUserStatusByAdmin(
     .run();
 }
 
+// D1 serializes the conditional insert and its charge_export trigger as one write.
+// A retry can recover a lost reply even when the original charge used the last slot.
 export async function consumeLicenseDownload(
-  db: D1Database,
-  licenseKey: string,
-  now = new Date(),
-): Promise<{ allowed: boolean; license: EvaluatedLicense; reason?: string }> {
-  const found = await findLicenseByKey(db, licenseKey, now);
-  if (!found) {
-    throw new Error('Lisans anahtarı bulunamadı.');
+  db: D1Database, licenseId: string, requestId: string, now = new Date(),
+) {
+  const issued = now.toISOString();
+  const cutoff = new Date(now.getTime() - 120_000).toISOString();
+  await db.batch([
+    db.prepare('DELETE FROM export_receipts WHERE issued_at < ?').bind(cutoff),
+    db.prepare(`INSERT INTO export_receipts (license_id, request_id, issued_at)
+      SELECT id, ?, ? FROM licenses
+      WHERE id = ? AND status = 'active'
+        AND julianday(starts_at) <= julianday(?)
+        AND (download_limit IS NULL OR downloads_used < download_limit)
+        AND (license_type != 'timed' OR julianday(expires_at) > julianday(?))
+        AND EXISTS (SELECT 1 FROM users WHERE users.id = licenses.user_id AND users.status = 'active')
+      ON CONFLICT(license_id, request_id) DO NOTHING`)
+      .bind(requestId, issued, licenseId, issued, issued),
+  ]);
+  const receipt = await db.prepare(
+    'SELECT 1 FROM export_receipts WHERE license_id = ? AND request_id = ? AND issued_at >= ?'
+  ).bind(licenseId, requestId, cutoff).first();
+  const license = await findLicenseById(db, licenseId, now);
+  if (!license) throw new Error('Lisans kaydı bulunamadı.');
+  if (receipt && (license.canDownload || license.effectiveState === 'quota_exhausted')) {
+    return { allowed: true, license };
   }
-  if (!found.canDownload) {
-    return {
-      allowed: false,
-      license: found,
-      reason: buildBlockedReason(found),
-    };
-  }
-
-  const nowIso = now.toISOString();
-  const updateResult = await db
-    .prepare(
-      `UPDATE licenses
-       SET downloads_used = downloads_used + 1, updated_at = ?
-       WHERE id = ? AND status = 'active'
-         AND (download_limit IS NULL OR downloads_used < download_limit)
-         AND (license_type != 'timed' OR (julianday(expires_at) > julianday(?)))
-         AND EXISTS (SELECT 1 FROM users WHERE users.id = licenses.user_id AND users.status = 'active')`,
-    )
-    .bind(nowIso, found.id, nowIso)
-    .run();
-
-  if (!updateResult.meta || updateResult.meta.changes === 0) {
-    const refreshed = await findLicenseById(db, found.id, now);
-    if (!refreshed) throw new Error('Lisans kaydı bulunamadı.');
-    return {
-      allowed: false,
-      license: refreshed,
-      reason: buildBlockedReason(refreshed),
-    };
-  }
-
-  const updated = await findLicenseById(db, found.id, now);
-  if (!updated) throw new Error('Lisans güncellenemedi.');
-  return { allowed: true, license: updated };
+  return { allowed: false, license, reason: buildBlockedReason(license) };
 }
-
-
-

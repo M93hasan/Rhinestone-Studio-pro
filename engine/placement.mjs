@@ -1,3 +1,4 @@
+import { diameterFor } from './geometry.mjs';
 // All coordinates and diameters are in millimetres.
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -72,12 +73,12 @@ export function placeStones({ outer, holes = [], sizes, gap, edgeGap = 0, gapBas
   holes = holes.map(unclose);
   validateRings(outer, holes);
   if (!Array.isArray(sizes) || sizes.length === 0 || sizes.some(s => !s || typeof s.id !== 'string' || !s.id || !Number.isFinite(s.stoneDiameter) || s.stoneDiameter <= 0 || !Number.isFinite(s.holeDiameter) || s.holeDiameter <= 0)) throw new Error('Invalid sizes');
-  if (!['stone', 'hole'].includes(gapBasis)) throw new Error('Choose stone or hole gap basis');
+  if (!['stone', 'hole', 'both'].includes(gapBasis)) throw new Error('Choose stone, hole or both gap basis');
   if (![gap, edgeGap, step, seed].every(Number.isFinite) || gap < 0 || edgeGap < 0 || step <= 0 || typeof refine !== 'boolean') throw new Error('Invalid settings');
   if (!Array.isArray(existingStones)) throw new Error('Invalid existingStones');
   if (ratios !== undefined && (ratios === null || typeof ratios !== 'object' || Array.isArray(ratios))) throw new Error('Invalid ratios');
 
-  const diameter = s => gapBasis === 'stone' ? s.stoneDiameter : s.holeDiameter;
+  const diameter = s => diameterFor(s,gapBasis);
   const hasRatios = ratios !== undefined;
   let activeSizes = [...sizes].sort((a, b) => diameter(b) - diameter(a));
   const targetFrac = new Map();

@@ -15,7 +15,7 @@ export interface GridPlacementOptions {
   size: StoneSize;
   gap: number;
   edgeGap?: number;
-  gapBasis: 'stone' | 'hole';
+  gapBasis: 'stone' | 'hole' | 'both';
   pattern?: 'grid' | 'honeycomb';
 }
 

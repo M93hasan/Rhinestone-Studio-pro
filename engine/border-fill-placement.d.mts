@@ -10,7 +10,7 @@ export interface BorderFillOptions {
   fillSize?: StoneSize;
   gap: number;
   edgeGap?: number;
-  gapBasis: 'stone' | 'hole';
+  gapBasis: 'stone' | 'hole' | 'both';
   step?: number;
   seed?: number;
   ratios?: Record<string, number>;

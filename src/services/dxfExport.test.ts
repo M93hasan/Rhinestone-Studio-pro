@@ -1,12 +1,12 @@
 import parseString from 'dxf/lib/parseString';
 import { describe, expect, it } from 'vitest';
 import { buildCutDxfExport, shapeToDxfReference } from './dxfExport';
-import { prepareCutDxfExport } from '../../worker/cutExport';
+import { prepareCutDxfExport } from './cutExport';
 import { SHAPE_PRESETS } from '../data/presets';
 import type { PlacedStone, ShapePreset } from '../types/studio';
 
 describe('DXF kesim çıktısı (R2000 mm)', () => {
-  it('hazır açık ve kapalı şekillerde sunucu ve yerel referans çıktıları eşleşir', () => {
+  it('hazır açık ve kapalı şekillerde alt ve üst seviye referans çıktıları eşleşir', () => {
     const stones: PlacedStone[] = [{ id: 'ss10-1', x: 10, y: 10, sizeId: 'ss10', ssCode: 'SS10', stoneDiameter: 2.8, holeDiameter: 3, colorHex: '#0f766e' }];
     for (const shape of SHAPE_PRESETS) {
       const local = buildCutDxfExport(stones, shape.name, { includeReference: true, shape }).dxfText;

@@ -1,6 +1,12 @@
+import { ProductionPanel, type GradeExport } from './ProductionPanel';
+import { MAX_CUT_EXPORT_STONES } from '../services/exportLimits';
 import {measure} from '../services/forms';
 import { ContourChoice } from './ContourChoice';
-import { BarChart3, CheckCircle2, Gauge, History, Percent, Ruler, Shuffle, Square } from 'lucide-react';
+import { MockupPanel } from './MockupPanel';
+import { FootwearPanel } from './FootwearPanel';
+import type { ProductMockupConfig } from '../services/productMockup';
+import type { GradedShoeSizeResult } from '../services/footwearTools';
+import { BarChart3, CheckCircle2, Gauge, History, Percent, Redo2, Ruler, Shuffle, Square, Undo2 } from 'lucide-react';
 import {
   computeMaxRatioDeviation,
   isRatioWithinTolerance,
@@ -22,12 +28,17 @@ import type {
 } from '../types/studio';
 
 interface RightInspectorProps {
+  exportGrade?: GradeExport;
   shape: ShapePreset;
   settings: PlacementSettings;
   onUpdateSettings: (patch: Partial<PlacementSettings>) => void;
   onRerunWithNewSeed: () => void;
   onChangeRatio?: (sizeId: string, value: number) => void;
   onNormalizeRatios?: () => void;
+  canUndoSettings?: boolean;
+  canRedoSettings?: boolean;
+  onUndoSettings?: () => void;
+  onRedoSettings?: () => void;
   selectedSizes: StoneSizeSpec[];
   catalog: StoneSizeSpec[];
   summarySizes?: StoneSizeSpec[];
@@ -43,6 +54,11 @@ interface RightInspectorProps {
   onSelectComparisonView?: (view: 'previous' | 'optimized') => void;
   onRevertToPrevious?: () => void;
   onCommitOptimizedResult?: () => void;
+  mockup?: ProductMockupConfig | null;
+  onChangeMockup?: (next: ProductMockupConfig | null) => void;
+  pairMirrorActive?: boolean;
+  onTogglePairMirror?: () => void;
+  onExportBatchItem?: (item: GradedShoeSizeResult) => Promise<boolean>;
 }
 
 const OPTIMIZATION_LEVELS: Array<{
@@ -141,12 +157,17 @@ function singleStoneDescription(mode: LayoutModeId): string {
 }
 
 export function RightInspector({
+  exportGrade,
   shape,
   settings,
   onUpdateSettings,
   onRerunWithNewSeed,
   onChangeRatio,
   onNormalizeRatios,
+  canUndoSettings = false,
+  canRedoSettings = false,
+  onUndoSettings,
+  onRedoSettings,
   selectedSizes, catalog,
   summarySizes = selectedSizes,
   result,
@@ -161,6 +182,11 @@ export function RightInspector({
   onSelectComparisonView,
   onRevertToPrevious,
   onCommitOptimizedResult,
+  mockup,
+  onChangeMockup,
+  pairMirrorActive = false,
+  onTogglePairMirror,
+  onExportBatchItem,
 }: RightInspectorProps) {
   const mode = settings.layoutMode;
   const isLineMode = mode === 'line' || mode === 'double-line' || mode === 'multi-line';
@@ -170,7 +196,7 @@ export function RightInspector({
     (mode === 'border-fill' && (settings.borderFillType ?? 'natural-mixed') === 'natural-mixed') ||
     (mode === 'regional' &&
       ((settings.regionFirst ?? 'grid') === 'natural-mixed' ||
-        (settings.regionSecond ?? 'natural-mixed') === 'natural-mixed'));
+        (settings.regionSecond ?? 'natural-mixed') === 'natural-mixed' || settings.regionThird==='natural-mixed'));
   const supportsRatios =
     mode === 'free-mix' ||
     (mode === 'border-fill' && (settings.borderFillType ?? 'natural-mixed') === 'natural-mixed');
@@ -423,13 +449,39 @@ export function RightInspector({
 
       {/* Ölçü ve aralık ayarları */}
       <section aria-labelledby="heading-settings">
-        <h2
-          id="heading-settings"
-          className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--studio-muted)]"
-        >
-          <Ruler className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Ölçü ve Yerleşim Ayarları</span>
-        </h2>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2
+            id="heading-settings"
+            className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--studio-muted)]"
+          >
+            <Ruler className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Ölçü ve Yerleşim Ayarları</span>
+          </h2>
+          {(onUndoSettings || onRedoSettings) && (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={!canUndoSettings}
+                onClick={onUndoSettings}
+                aria-label="Ayarları geri al"
+                title="Ayarları geri al"
+                className="rounded-md border border-[var(--studio-border)] bg-white p-1 text-[var(--studio-ink)] hover:bg-[var(--studio-surface-subtle)] disabled:opacity-40"
+              >
+                <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                disabled={!canRedoSettings}
+                onClick={onRedoSettings}
+                aria-label="Ayarları yinele"
+                title="Ayarları yinele"
+                className="rounded-md border border-[var(--studio-border)] bg-white p-1 text-[var(--studio-ink)] hover:bg-[var(--studio-surface-subtle)] disabled:opacity-40"
+              >
+                <Redo2 className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </div>
 
         <div className="flex flex-col gap-4">
           {!shape.isOpen && mode!=='contour' && mode!=='border-fill' &&
@@ -1073,6 +1125,18 @@ export function RightInspector({
               <p className="text-[11px] text-[var(--studio-muted)]">
                 Bölge sınırında taşlar arası mesafe korunur.
               </p>
+              <label className="text-xs">Üçüncü bölge
+                <select value={settings.regionThird ?? ''} className="ml-2 rounded border p-1"
+                  onChange={e=>onUpdateSettings({regionThird:(e.target.value || undefined) as BorderFillType | undefined})}>
+                  <option value="">Kapalı</option>
+                  <option value="natural-mixed">Doğal karışık</option>
+                  <option value="grid">Izgara</option>
+                  <option value="honeycomb">Bal peteği</option>
+                </select>
+              </label>
+              <p className="text-xs">
+                {settings.regionThird && 'İlk bölgeden kalan alan iki eşit parçaya ayrılır.'}
+              </p>
             </div>
           )}
 
@@ -1224,7 +1288,21 @@ export function RightInspector({
           )}
 
           {/* Manuel Taş Dağılımı (%) */}
-          {supportsRatios && selectedSizes.length >= 1 && (
+          {mode==='free-mix' && <div className="space-y-2 text-xs">
+            <label><input type="checkbox" checked={!!settings.sizeCounts}
+              onChange={e=>onUpdateSettings({sizeCounts:e.target.checked
+                ? Object.fromEntries(selectedIds.map(id=>[id,0])) : undefined})} /> Kesin dolgu adedi</label>
+            {settings.sizeCounts && <>
+              <p>Adetler oran ve yoğunluğun yerini alır. Kontur ayrıca hesaplanır.</p>
+              {selectedSizes.map(size=><label key={size.id} className="flex justify-between">{size.ssCode} adet
+                <input type="number" min={0} max={20000} step={1} className="w-20 rounded border p-1"
+                  value={settings.sizeCounts?.[size.id] ?? 0}
+                  onChange={e=>onUpdateSettings({sizeCounts:{...settings.sizeCounts,
+                    [size.id]:Math.max(0,Math.min(20000,Math.floor(Number(e.target.value))))}})}/>
+              </label>)}
+            </>}
+          </div>}
+          {supportsRatios && !(mode==='free-mix' && settings.sizeCounts) && selectedSizes.length >= 1 && (
             <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] p-3">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--studio-ink)]">
@@ -1482,6 +1560,8 @@ export function RightInspector({
 
       <hr className="border-[var(--studio-border)]" />
 
+      {!!result?.stones.length && <ProductionPanel key={shape.id+shape.name+shape.widthMm}
+        sizes={summarySizes} stones={result.stones} width={shape.widthMm} exportGrade={exportGrade}/>}
       {/* Yerleşim özeti */}
       <section aria-labelledby="heading-summary">
         <h2
@@ -1509,6 +1589,12 @@ export function RightInspector({
             </div>
           </div>
         </div>
+
+        {result && result.totalStones > MAX_CUT_EXPORT_STONES && (
+          <p role="status" className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs text-amber-900">
+            Dışa aktarma kapasitesi: Tek DXF veya SVG dosyası en fazla {MAX_CUT_EXPORT_STONES.toLocaleString('tr-TR')} taş destekler. Taş sayısını azaltın veya tasarımı bölgelere ayırın.
+          </p>
+        )}
 
         {contourCount>0 && result && <p className="my-2 text-xs text-stone-600">
           Kontur {contourCount} taş · Diğer {result.totalStones-contourCount} taş. Oranlar tüm taşları kapsar.
@@ -1582,6 +1668,28 @@ export function RightInspector({
           </tbody>
         </table>
       </section>
+
+      {onChangeMockup && (
+        <>
+          <hr className="border-[var(--studio-border)]" />
+          <MockupPanel mockup={mockup ?? null} onChangeMockup={onChangeMockup} />
+        </>
+      )}
+
+      {onTogglePairMirror && onExportBatchItem && (
+        <>
+          <hr className="border-[var(--studio-border)]" />
+          <FootwearPanel
+            source={result}
+            shape={shape}
+            selectedSizes={summarySizes}
+            settings={settings}
+            pairMirrorActive={pairMirrorActive}
+            onTogglePairMirror={onTogglePairMirror}
+            onExportBatchItem={onExportBatchItem}
+          />
+        </>
+      )}
     </aside>
   );
 }

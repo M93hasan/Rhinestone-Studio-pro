@@ -31,6 +31,7 @@ export function loadPlacementPreferences(fallback: PlacementSettings, catalog: S
     const choices: Array<[keyof PlacementSettings, string[]]> = [
       ['regionAxis',['vertical','horizontal']],
       ['regionFirst',['natural-mixed','grid','honeycomb']],
+      ['regionThird',['natural-mixed','grid','honeycomb']],
       ['regionSecond',['natural-mixed','grid','honeycomb']],
       ['gradientDirection',['right','left','up','down']],
       ['radialDirection',['uniform','center-dense','edge-dense']],

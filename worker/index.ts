@@ -1,5 +1,4 @@
 import { getSession, googleLogin, logout } from './googleAuth';
-import { prepareCutExport, prepareCutDxfExport } from './cutExport';
 import { requestRegistrationOtp, consumeRegistrationOtp, RegistrationOtpError } from './registrationOtp';
 import { passwordLogin, passwordRegister, limitAdminLogin } from './passwordAuth';
 import { createAdminSession, hasAdminSession, removeAdminSession } from './adminSession';
@@ -39,6 +38,25 @@ async function readJson<T>(request: Request): Promise<T> {
     return (await request.json()) as T;
   } catch {
     throw new Error('Geçersiz JSON gövdesi.');
+  }
+}
+
+// workerd can expose Content-Length: 0 as an empty stream instead of null.
+// Reject at the first byte, without parsing or buffering a design.
+async function hasPayload(request: Request): Promise<boolean> {
+  if (!request.body) return false;
+  const reader = request.body.getReader();
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) return false;
+      if (chunk.value.byteLength) {
+        await reader.cancel();
+        return true;
+      }
+    }
+  } finally {
+    reader.releaseLock();
   }
 }
 
@@ -94,27 +112,21 @@ export default {
         const license = await findLicenseByUserId(env.DB, session.userId);
         return jsonResponse({ license, isAdmin: false });
       }
-      if (pathname === '/api/export/svg' && request.method === 'POST') {
+      if (pathname === '/api/export/authorize' && request.method === 'POST') {
         const session = await getSession(env.DB, request);
         if (!session) return jsonResponse({ error: 'Giriş yapın.' }, 401);
-        const body = await readJson<{ stones: Array<{ x: number; y: number; stoneDiameter: number; holeDiameter: number }>; gap: number }>(request);
-        const svg = prepareCutExport(body.stones, body.gap);
+        if (await hasPayload(request)) return jsonResponse({ error: 'Geçersiz istek gövdesi.' }, 400);
         const license = await findLicenseByUserId(env.DB, session.userId);
         if (!license) return jsonResponse({ error: 'Lisans bulunamadı.' }, 404);
-        const outcome = await consumeLicenseDownload(env.DB, license.licenseKey);
+        // A sign-in change in another tab must not charge the new account.
+        if (request.headers.get('X-License-Id') !== license.id)
+          return jsonResponse({ error: 'Hesap değişti. Sayfayı yenileyin.' }, 409);
+        const id = request.headers.get('Idempotency-Key') ?? '';
+        if (!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id))
+          return jsonResponse({ error: 'Geçersiz işlem kimliği.' }, 400);
+        const outcome = await consumeLicenseDownload(env.DB, license.id, id);
         if (!outcome.allowed) return jsonResponse({ error: outcome.reason, license: outcome.license }, 403);
-        return jsonResponse({ svg, license: outcome.license });
-      }
-      if (pathname === '/api/export/dxf' && request.method === 'POST') {
-        const session = await getSession(env.DB, request);
-        if (!session) return jsonResponse({ error: 'Giriş yapın.' }, 401);
-        const body = await readJson<{ stones: Array<{ x: number; y: number; stoneDiameter: number; holeDiameter: number }>; gap: number; heightMm?: number; reference?: unknown }>(request);
-        const dxf = prepareCutDxfExport(body.stones, body.gap, body.heightMm, body.reference);
-        const license = await findLicenseByUserId(env.DB, session.userId);
-        if (!license) return jsonResponse({ error: 'Lisans bulunamadı.' }, 404);
-        const outcome = await consumeLicenseDownload(env.DB, license.licenseKey);
-        if (!outcome.allowed) return jsonResponse({ error: outcome.reason, license: outcome.license }, 403);
-        return jsonResponse({ dxf, license: outcome.license });
+        return jsonResponse({ license: outcome.license });
       }
       // Eski lisans anahtarlı genel uç noktalar Google oturumuna geçişte kapalı tutulur.
       if (pathname.startsWith('/api/license/')) return jsonResponse({ error: 'Google ile giriş yapın.' }, 410);

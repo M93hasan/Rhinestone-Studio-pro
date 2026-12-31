@@ -6,7 +6,7 @@ export interface DiagonalRowsOptions {
   size: StoneSize;
   gap: number;
   edgeGap?: number;
-  gapBasis: 'stone' | 'hole';
+  gapBasis: 'stone' | 'hole' | 'both';
   angleDeg?: number;
   rowGap?: number;
 }
@@ -17,7 +17,7 @@ export interface CenterPatternOptions {
   size: StoneSize;
   gap: number;
   edgeGap?: number;
-  gapBasis: 'stone' | 'hole';
+  gapBasis: 'stone' | 'hole' | 'both';
   centerOffsetX?: number;
   centerOffsetY?: number;
   ringGap?: number;
@@ -29,7 +29,7 @@ export interface RadialOutwardOptions {
   sizes: StoneSize[];
   gap: number;
   edgeGap?: number;
-  gapBasis: 'stone' | 'hole';
+  gapBasis: 'stone' | 'hole' | 'both';
   centerOffsetX?: number;
   centerOffsetY?: number;
   density?: number;

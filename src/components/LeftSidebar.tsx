@@ -1,8 +1,10 @@
 import {FormTabs} from './FormTabs';
+import { LayerRegionPanel } from './LayerRegionPanel';
+import type { StudioRegionLayer } from '../services/layersAndRegions';
 import type {Form} from '../../engine/stone-profile.mjs';
 import {measure} from '../services/forms';
 import { useState, useRef } from 'react';
-import { Pencil, CircleDot, FileUp, Layers, Shapes, Sparkles } from 'lucide-react';
+import { Pencil, CircleDot, FileUp, Layers, Search, Shapes, Sparkles } from 'lucide-react';
 import type { LayoutModeId, LayoutModeOption, ShapePreset, StoneSizeSpec } from '../types/studio';
 import { LayoutPatternIcon, ShapeThumbnail } from './icons/StudioIcons';
 import { StoneCatalogEditor } from './StoneCatalogEditor';
@@ -31,6 +33,8 @@ interface LeftSidebarProps {
   layoutModes: LayoutModeOption[];
   selectedLayoutMode: LayoutModeId;
   onSelectLayoutMode: (mode: LayoutModeId) => void;
+  regions?: StudioRegionLayer[];
+  onChangeRegions?: (next: StudioRegionLayer[]) => void;
 }
 
 export function LeftSidebar({
@@ -57,8 +61,12 @@ export function LeftSidebar({
   layoutModes,
   selectedLayoutMode,
   onSelectLayoutMode,
+  regions = [],
+  onChangeRegions,
 }: LeftSidebarProps) {
   const [form,setForm]=useState<Form>('round');
+  const [stoneQuery, setStoneQuery] = useState('');
+  const [stoneFilter, setStoneFilter] = useState<'all' | 'selected'>('all');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const editor = useRef<{ edit: (id: string) => void }>(null);
   const templateRef = useRef<HTMLInputElement>(null);
@@ -327,8 +335,45 @@ export function LeftSidebar({
         </div>
 
         <FormTabs value={form} change={setForm} catalog={stoneCatalog} ids={selectedSizeIds}/>
+        <div className="mb-2 flex items-center gap-1.5">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--studio-muted)]" aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Taş kataloğunda ara"
+              value={stoneQuery}
+              onChange={(e) => setStoneQuery(e.target.value)}
+              placeholder="Taş ara (SS10, 2.8)..."
+              className="w-full rounded-lg border border-[var(--studio-border)] bg-white py-1 pl-7 pr-2 text-xs text-[var(--studio-ink)]"
+            />
+          </div>
+          <button
+            type="button"
+            aria-pressed={stoneFilter === 'selected'}
+            onClick={() => setStoneFilter((prev) => (prev === 'all' ? 'selected' : 'all'))}
+            className={`shrink-0 rounded-lg border px-2 py-1 text-[11px] font-semibold ${
+              stoneFilter === 'selected'
+                ? 'border-[var(--studio-accent)] bg-[var(--studio-accent-soft)] text-[var(--studio-accent-strong)]'
+                : 'border-[var(--studio-border)] bg-white text-[var(--studio-muted)]'
+            }`}
+          >
+            Seçili
+          </button>
+        </div>
         <div className="flex flex-col gap-1.5">
-          {stoneCatalog.filter(s=>(s.form??'round')===form).map((stone) => {
+          {stoneCatalog
+            .filter((s) => (s.form ?? 'round') === form)
+            .filter((s) => stoneFilter === 'all' || selectedSizeIds.includes(s.id))
+            .filter((s) => {
+              const q = stoneQuery.trim().toLowerCase();
+              if (!q) return true;
+              return (
+                s.ssCode.toLowerCase().includes(q) ||
+                s.label.toLowerCase().includes(q) ||
+                measure(s).toLowerCase().includes(q)
+              );
+            })
+            .map((stone) => {
             const checked = selectedSizeIds.includes(stone.id);
             const checkboxId = `stone-size-${stone.id}`;
             return (
@@ -385,6 +430,19 @@ export function LeftSidebar({
           </p>
         )}
       </section>
+
+      {onChangeRegions && (
+        <>
+          <hr className="border-[var(--studio-border)]" />
+          <LayerRegionPanel
+            regions={regions}
+            catalog={stoneCatalog}
+            defaultSizeIds={selectedSizeIds}
+            defaultLayoutMode={selectedLayoutMode}
+            onChangeRegions={onChangeRegions}
+          />
+        </>
+      )}
 
       <hr className="border-[var(--studio-border)]" />
 

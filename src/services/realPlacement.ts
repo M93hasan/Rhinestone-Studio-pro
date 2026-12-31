@@ -1,3 +1,4 @@
+import { MAX_CUT_EXPORT_STONES } from './exportLimits';
 import {stoneArea} from './forms';
 import { combineContour } from './contourLayer';
 import { absoluteAxis } from './gradientAxis';
@@ -88,14 +89,14 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
   if (settings.layoutMode === 'line') {
     const size = sizes.find((s) => s.id === settings.lineSizeId) ?? sizes[0];
     const rings = buildPathRings(shape);
-    const diameter = settings.gapBasis === 'stone' ? size.stoneDiameter : size.holeDiameter;
+    const diameter = Math.max(size.stoneDiameter,size.holeDiameter);
     const minDistance = diameter + settings.gap;
     const cells = new Map<string, EngineStone[]>();
     placed = rings
       .flatMap((r) => {
         const pts = cleanLinePoints(r.points, r.closed);
         if (r.closed ? pts.length < 3 : pts.length < 2) return [];
-        return placeAlongLine({ points: pts, closed: r.closed, size, gap: settings.gap, gapBasis: settings.gapBasis, normalOffset: settings.lineOffset ?? 0 }).stones;
+        return placeAlongLine({ points: pts, closed: r.closed, size, gap: settings.gap, gapBasis: 'both', normalOffset: settings.lineOffset ?? 0 }).stones;
       })
       .reduce<EngineStone[]>((kept, stone) => {
         const x = Math.floor(stone.x / minDistance);
@@ -123,7 +124,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
       rings: buildPathRings(shape),
       size,
       gap: settings.gap,
-      gapBasis: settings.gapBasis,
+      gapBasis: 'both',
       lineOffset: settings.doubleLineOffset ?? 1.0,
       side: settings.doubleLineSide ?? 'both',
       rowCount: settings.multiLineRows ?? 2,
@@ -135,7 +136,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
       rings,
       size,
       gap: settings.gap,
-      gapBasis: settings.gapBasis,
+      gapBasis: 'both',
       lineOffset: settings.doubleLineOffset ?? 1.0,
       side: settings.doubleLineSide ?? 'both',
     });
@@ -151,7 +152,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
           size,
           gap: settings.gap,
           edgeGap: settings.edgeGap,
-          gapBasis: settings.gapBasis,
+          gapBasis: 'both',
           amplitude: settings.waveAmplitude ?? 2,
           wavelength: settings.waveLength ?? 16,
           zigzag: settings.layoutMode === 'zigzag-rows',
@@ -165,7 +166,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
           sizes,
           gap: settings.gap,
           edgeGap: settings.edgeGap,
-          gapBasis: settings.gapBasis,
+          gapBasis: 'both',
         }),
       );
     } else if (settings.layoutMode === 'stepped-rings') {
@@ -176,7 +177,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
           sizes,
           gap: settings.gap,
           edgeGap: settings.edgeGap,
-          gapBasis: settings.gapBasis,
+          gapBasis: 'both',
           ringGap: settings.ringGap ?? 0.8,
         }),
       );
@@ -188,12 +189,13 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
           sizes,
           gap: settings.gap,
           edgeGap: settings.edgeGap,
-          gapBasis: settings.gapBasis,
+          gapBasis: 'both',
           step: settings.step,
           seed: settings.seed,
           axis: settings.regionAxis ?? 'vertical',
           split: settings.regionSplit ?? 50,
           first: settings.regionFirst ?? 'grid',
+          third: settings.regionThird,
           second: settings.regionSecond ?? 'natural-mixed',
         }),
       );
@@ -206,7 +208,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
           size,
           gap: settings.gap,
           edgeGap: settings.edgeGap,
-          gapBasis: settings.gapBasis,
+          gapBasis: 'both',
         }),
       );
     } else if (settings.layoutMode === 'grid' || settings.layoutMode === 'honeycomb') {
@@ -219,7 +221,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
           size,
           gap: settings.gap,
           edgeGap: settings.edgeGap,
-          gapBasis: settings.gapBasis,
+          gapBasis: 'both',
           pattern,
         }),
       );
@@ -232,7 +234,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
           sizes,
           gap: settings.gap,
           edgeGap: settings.edgeGap,
-          gapBasis: settings.gapBasis,
+          gapBasis: 'both',
           direction: settings.gradientDirection ?? 'right',
           axis,
           startDensity: settings.startDensity ?? 100,
@@ -252,7 +254,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
           sizes,
           gap: settings.gap,
           edgeGap: settings.edgeGap,
-          gapBasis: settings.gapBasis,
+          gapBasis: 'both',
           direction: settings.gradientDirection ?? 'right',
           step: Math.max(0.6, settings.step * 0.6),
           seed: settings.seed,
@@ -267,7 +269,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
           size,
           gap: settings.gap,
           edgeGap: settings.edgeGap,
-          gapBasis: settings.gapBasis,
+          gapBasis: 'both',
           angleDeg: settings.diagonalAngle ?? 45,
           rowGap: settings.rowGap ?? 1.0,
         }),
@@ -292,7 +294,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
           fillSize,
           gap: settings.gap,
           edgeGap: settings.edgeGap,
-          gapBasis: settings.gapBasis,
+          gapBasis: 'both',
           step: settings.step,
           seed: settings.seed,
           ratios: fillType === 'natural-mixed' ? activeEngineRatios : undefined,
@@ -310,7 +312,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
                 size,
                 gap: settings.gap,
                 edgeGap: settings.edgeGap,
-                gapBasis: settings.gapBasis,
+                gapBasis: 'both',
                 centerOffsetX: settings.centerOffsetX ?? 0,
                 centerOffsetY: settings.centerOffsetY ?? 0,
                 ringGap: settings.ringGap ?? 0.8,
@@ -321,7 +323,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
                 size,
                 gap: settings.gap,
                 edgeGap: settings.edgeGap,
-                gapBasis: settings.gapBasis,
+                gapBasis: 'both',
                 centerOffsetX: settings.centerOffsetX ?? 0,
                 centerOffsetY: settings.centerOffsetY ?? 0,
                 ringGap: settings.ringGap ?? 0.8,
@@ -343,7 +345,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
           sizes,
           gap: settings.gap,
           edgeGap: settings.edgeGap,
-          gapBasis: settings.gapBasis,
+          gapBasis: 'both',
           centerOffsetX: settings.centerOffsetX ?? 0,
           centerOffsetY: settings.centerOffsetY ?? 0,
           density: settings.density ?? 75,
@@ -362,7 +364,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
           sizes,
           gap: settings.gap,
           edgeGap: settings.edgeGap,
-          gapBasis: settings.gapBasis,
+          gapBasis: 'both',
           step: settings.step,
           seed: settings.seed,
           ratios: activeEngineRatios,
@@ -373,7 +375,7 @@ export function calculatePlacement(shape: ShapePreset, sizes: StoneSizeSpec[], s
 
   if (components.length > 1 && !isLineMode) {
     const diameter = (s: { stoneDiameter: number; holeDiameter: number }) =>
-      settings.gapBasis === 'stone' ? s.stoneDiameter : s.holeDiameter;
+      Math.max(s.stoneDiameter,s.holeDiameter);
     const cellSize = Math.max(...sizes.map((s) => diameter(s))) + settings.gap;
     const cells = new Map<string, EngineStone[]>();
     placed = placed.filter((stone) => {
@@ -570,18 +572,38 @@ export async function runPlacementAsync(
   if (shouldUseOptimizer) {
     const optimizationLevel = options?.optimizationLevel ?? settings.optimizationLevel ?? 'dense';
     const ratioMode = options?.ratioMode ?? settings.ratioMode ?? 'balanced';
-    return runNaturalMixedOptimization({
+    const targets = settings.layoutMode === 'free-mix' ? settings.sizeCounts : undefined;
+    const counts = Object.fromEntries(sizes.map(s => [s.id,targets?.[s.id] ?? 0]));
+    const total = Object.values(counts).reduce((sum,n)=>sum+n,0);
+    if (targets && (total>MAX_CUT_EXPORT_STONES || Object.values(counts).some(n=>!Number.isSafeInteger(n) || n<0)))
+      throw new Error('Taş adetleri tam sayı ve toplam en fazla 20.000 olmalı.');
+    const start=performance.now();
+    const result = await runNaturalMixedOptimization({
       shape,
       sizes,
-      settings,
+      settings: targets ? {...settings,sizeRatios:counts,density:100} : {...settings,sizeCounts:undefined},
       optimizationLevel,
-      ratioMode,
+      ratioMode: targets ? 'strict' : ratioMode,
       timeBudgetMs: options?.timeBudgetMs,
       maxVariants: options?.maxVariants,
       initialStoneCount: options?.initialStoneCount,
       onProgress: options?.onProgress,
       shouldCancel: options?.shouldCancel,
     });
+    if (!targets) return result;
+    // Several disconnected pieces share a single count budget.
+    const remaining = {...counts};
+    const stones = result.stones.filter(s => {
+      if (!remaining[s.sizeId]) return false;
+      remaining[s.sizeId]--;
+      return true;
+    });
+    const missing = sizes.filter(s=>remaining[s.id]).map(s=>s.ssCode+' × '+remaining[s.id]);
+    return buildPlacementResultFromStones({shape,sizes,stones,settings:{...settings,sizeRatios:counts},
+      elapsedMs:performance.now()-start,optimizationLevel,ratioMode:'strict',
+      completedVariants:result.metrics?.completedVariants,
+      layoutWarning: missing.length ? 'Hedefe ulaşılamadı. Eksik taşlar: '+missing.join(', ')
+        : !total ? 'En az bir adet girin.' : undefined});
   }
 
   const result = calculatePlacement(shape, sizes, settings);

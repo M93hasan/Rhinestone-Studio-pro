@@ -38,7 +38,7 @@ export async function createUserSession(db: D1Database, userId: string, authMeth
 
 export async function googleLogin(db: D1Database, credential: string, clientId: string): Promise<{ userId: string; cookie: string }> {
   if (!clientId || !credential || credential.length > 12000) throw new Error('Google girişi yapılandırılmamış veya geçersiz.');
-  const { payload } = await jwtVerify(credential, keys, { issuer: ['https://accounts.google.com', 'accounts.google.com'], audience: clientId });
+  const { payload } = await jwtVerify(credential, keys, { issuer: ['https://accounts.google.com', 'accounts.google.com'], audience: clientId, algorithms: ['RS256'], requiredClaims: ['exp', 'iat'] });
   if (!payload.sub || typeof payload.email !== 'string' || payload.email_verified !== true) throw new Error('Doğrulanmış Google hesabı gerekli.');
   const email = payload.email.toLowerCase();
   let identity = await db.prepare('SELECT user_id AS userId FROM google_identities WHERE google_sub=?')
